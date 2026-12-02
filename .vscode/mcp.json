@@ -1,10 +1,4 @@
 {
   "servers": {
-    "io.github.fallow/fallow-mcp": {
-      "command": "npx",
-      "args": [
-        "fallow-mcp"
-      ]
-    }
   }
 }
