@@ -4,7 +4,7 @@ Database and edge-function rules. Read the root `AGENTS.md` first for setup, the
 
 Supabase provides Postgres, Auth, Storage, and Realtime. Declarative schemas in `supabase/schemas/**` are the preferred source of truth. Migrations under `supabase/migrations/**` record each change; they are usually generated from the schemas but can also be written by hand. Edge functions are Deno modules in `supabase/functions/**`.
 
-Supabase changes quickly: verify CLI usage with `--help` and consult current docs before implementing. Supabase documentation pages can be fetched as Markdown by appending `.md` to the URL.
+Supabase changes quickly: verify CLI usage with `--help` and consult current docs before implementing. Database commands (`db push`/`pull`/`dump`, `gen types`) target the local stack unless `--remote` is passed, and hosted changes prompt, so unattended runs need `--yes`. Supabase documentation pages can be fetched as Markdown by appending `.md` to the URL.
 
 ## Commands
 

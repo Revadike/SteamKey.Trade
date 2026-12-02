@@ -17,12 +17,6 @@ export default {
 
   ssr: false,
 
-  experimental: {
-    // Avoid Nuxt's inline `#entry` import map: extensions or edge injections can start modules before Firefox accepts the map.
-    // @see https://github.com/nuxt/nuxt/pull/33075
-    entryImportMap: false
-  },
-
   app: {
     head: {
       title: siteName,
@@ -78,6 +72,12 @@ export default {
     transpile: ['vuetify']
   },
 
+  experimental: {
+    // Avoid Nuxt's inline `#entry` import map: extensions or edge injections can start modules before Firefox accepts the map.
+    // @see https://github.com/nuxt/nuxt/pull/33075
+    entryImportMap: false
+  },
+
   compatibilityDate: '2024-08-13',
 
   nitro: {
@@ -96,7 +96,6 @@ export default {
         '@supabase/supabase-js',
 
         // Vue Devtools
-        '@vue/devtools-core',
         '@vue/devtools-kit',
 
         // JSON Schema

@@ -21,7 +21,7 @@ There is no test runner. Do not run `npm test`.
 ## Imports and aliases
 
 - `~`/`@` resolve to `app/`; `~~`/`@@` resolve to the repository root.
-- Components, composables, stores, and Vuetify components are auto-imported.
+- Components, composables, stores, and Vuetify components are auto-imported; Vuetify's `useLayout` is exposed as `useVLayout` because Nuxt ships its own `useLayout`.
 - `app/assets/js/*` is **not** auto-imported: `import { formatDate } from '~/assets/js/format'`.
 - ESLint reads the generated `.nuxt/eslint.config.mjs`; if lint fails with a missing config, run `npx nuxt prepare`.
 

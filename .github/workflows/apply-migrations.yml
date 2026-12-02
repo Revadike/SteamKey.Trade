@@ -23,4 +23,4 @@ jobs:
           node-version: '20'
 
       - name: Apply migrations
-        run: npx supabase@latest db push --db-url "${{ secrets.SUPABASE_DB_URL }}" --debug
+        run: npx supabase@latest db push --remote="${{ secrets.SUPABASE_DB_URL }}" --yes --debug

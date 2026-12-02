@@ -11,7 +11,7 @@ Agents combine this file with the nearest area file. If they disagree, the area 
 
 ## Setup
 
-Prerequisites: Node.js 24 (also enforced by `engines`), Docker, npm.
+Prerequisites: Node.js 24 (also enforced by `engines`), Docker, npm. Keep `vuetify` on 3.x and `cropperjs` on 1.6.x: their next majors are rewrites.
 
 ```bash
 npm install                        # runs nuxt prepare via postinstall

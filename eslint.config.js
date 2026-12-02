@@ -11,7 +11,6 @@ export default withNuxt(
       'array-callback-return': 'error',
       'dot-notation': 'error',
       'func-style': ['error', 'expression', { allowArrowFunctions: true }],
-      'import/no-named-as-default': 'off',
       'no-console': ['error', { allow: ['warn', 'error', 'info'] }],
       'object-shorthand': ['error', 'always'],
       'prefer-arrow-callback': ['error', { allowNamedFunctions: false, allowUnboundThis: true }],
@@ -28,7 +27,6 @@ export default withNuxt(
       '@stylistic/brace-style': ['error', '1tbs', { allowSingleLine: false }],
       '@stylistic/comma-dangle': ['error', 'never'],
       '@stylistic/comma-spacing': ['error', { before: false, after: true }],
-      '@stylistic/import/no-named-as-default': 'off',
       '@stylistic/indent': ['error', 2, { SwitchCase: 1 }],
       '@stylistic/key-spacing': ['error', { beforeColon: false, afterColon: true }],
       '@stylistic/keyword-spacing': 'error',
@@ -53,11 +51,7 @@ export default withNuxt(
       '@stylistic/space-in-parens': ['error', 'never'],
       '@stylistic/space-infix-ops': 'error',
       '@stylistic/spaced-comment': ['error', 'always'],
-      '@stylistic/template-curly-spacing': ['error', 'never'],
-
-      // Turned off for eslint@9.39.0
-      // @see https://github.com/eslint/eslint/issues/20272
-      '@typescript-eslint/unified-signatures': 'off'
+      '@stylistic/template-curly-spacing': ['error', 'never']
     }
   },
   {

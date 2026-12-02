@@ -3,10 +3,6 @@
   import { isAspectRatio, isNumeric } from '~/assets/js/validate';
 
   const props = defineProps({
-    modelValue: {
-      type: Object,
-      default: () => ({})
-    },
     label: {
       type: String,
       default: undefined
@@ -53,10 +49,9 @@
   let cropper;
 
   const internalValue = defineModel({
-    type: Object
+    type: Object,
+    default: () => ({})
   });
-
-  internalValue.value = props.modelValue;
 
   const overDropzone = ref(false);
   const preview = ref(null);
