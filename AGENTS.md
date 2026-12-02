@@ -1,0 +1,130 @@
+# AGENTS.md
+
+SteamKey.Trade is a community platform for trading Steam product keys. Users keep keys in an encrypted vault, build collections (library, wishlist, tradelist, blacklist), and trade with each other. A Nuxt 4 SPA talks directly to Supabase (Postgres, Auth, Storage, Realtime) under RLS; Deno edge functions handle login, Steam/GG.deals ingestion, sync, and privileged operations.
+
+This file covers shared setup, the shared ORM, git, boundaries, and what "done" means. Two focused files add area rules:
+
+- `app/AGENTS.md` — Nuxt/Vue/Vuetify client.
+- `supabase/AGENTS.md` — database, schemas, migrations, SQL, edge functions.
+
+Agents combine this file with the nearest area file. If they disagree, the area file and explicit user instructions win.
+
+## Setup
+
+Prerequisites: Node.js 24 (also enforced by `engines`), Docker, npm.
+
+```bash
+npm install                        # runs nuxt prepare via postinstall
+npm run supabase:start             # local Supabase stack in Docker
+# copy .env.example -> .env.local; fill SUPABASE_URL and SUPABASE_KEY from `npx supabase status`
+# copy supabase/.env.example -> supabase/.env.local (edge function secrets)
+npm run dev:local                  # Nuxt dev server + edge function watcher
+```
+
+Local endpoints: Nuxt `:3000`, Supabase API `:54321`, Postgres `:54322`, Studio `:54323`, Inbucket (mail) `:54324`.
+
+Environment files:
+
+- `.env.local` — local client config copied from `.env.example` (`HOST`, `PORT`, `SITE_NAME`, `SITE_URL`, `SITE_DESCRIPTION`, `SUPABASE_URL`, `SUPABASE_KEY`).
+- `.env.prod` — production client config used by `npm run dev:prod`.
+- `supabase/.env.local` / `supabase/.env.prod` — function secrets.
+
+## Commands
+
+| Command                                                | What it does                                                              |
+| ------------------------------------------------------ | ------------------------------------------------------------------------- |
+| `npm run dev:local`                                    | Edge functions watcher + Nuxt dev server.                                 |
+| `npm run dev:prod`                                     | Nuxt dev server against the **live** database (read-only use).            |
+| `npm run lint`                                         | `eslint .` + `supabase db lint`; requires the local stack.                |
+| `npm run lint:fix`                                     | `eslint . --fix`.                                                         |
+| `npx eslint <path>`                                    | Lint a single file or folder while iterating.                             |
+| `npm run build` / `npm run start`                      | Production build / serve (Nitro `cloudflare-pages`).                      |
+| `npm run generate` / `npm run preview`                 | Static generation / preview.                                              |
+| `npm run supabase:start` / `stop` / `status` / `reset` | Local stack lifecycle; `reset` replays migrations and seed.               |
+| `npm run supabase:diff`                                | `stop` → `db diff -f patch` → `start`; regenerates a migration. Slow.     |
+| `npm run supabase:pull` / `push`                       | Pull local schema changes / apply migrations locally.                     |
+| `npm run supabase:types`                               | Regenerate `app/types/database.types.ts`.                                 |
+| `npm run supabase:dump`                                | Dump remote data to `supabase/seed.sql` and local schema.                 |
+| `npm run supabase:deploy`                              | Deploy functions, secrets, and migrations to production.                  |
+| `npm run deploy`                                       | `git:merge` (merge `develop` into `master`, push) then `supabase:deploy`. |
+| `npm run cache:clear`                                  | Delete `.nuxt` and `node_modules/.cache`.                                 |
+
+There is **no test framework and no test script**. Do not run `npm test`.
+
+Migrations are always named `patch`: `npx supabase migration new patch` generates `<UTC timestamp>_patch.sql`, or use `npm run supabase:diff`. The two earliest migrations are historical exceptions. Never invent descriptive suffixes; see `supabase/AGENTS.md`.
+
+## Shared architecture: the ORM
+
+The entity layer lives in `supabase/functions/_entities/*` and is used by **both** the browser and edge functions. `app/composables/orm.js` wraps each class so the Supabase client is pre-bound:
+
+```js
+const { App, Collection, Review, Trade, TradeMessage, User, VaultEntry } = useORM();
+const user = new User(userId);     // client-bound (browser)
+await user.load();
+```
+
+In edge functions the same classes are constructed with an explicit client: `new User(supabaseAdmin, userId)`.
+
+`BaseEntity` behaviour that is easy to get wrong:
+
+- `fields` maps camelCase properties to snake_case columns. Every key becomes a tracked instance property; **assigning a property missing from `schema.properties` throws**.
+- `schema` is the Ajv validation schema and the source of UI `labels` (`title`) and `descriptions`. Keep titles/descriptions meaningful — tables and forms read them.
+- Lifecycle: `new Entity(idString)` is an existing, unloaded row; `new Entity({ ... })` without `id` is new; `load()` throws for new entities; `save()` sends only dirty fields and no-ops when nothing changed; `delete()`, `toObject()`.
+- Statics: `query(client, filters)` takes Supabase builder calls, e.g. `[{ filter: 'eq', params: [User.fields.steamId, id] }, { filter: 'limit', params: [10] }]`; also `create`, `update`, `delete`, `fromDB`, `toDB`.
+- Metadata: `table`, `fields`, `labels`, `descriptions`, `icons`, `colors`, `enums`, `shortLabels`.
+- Relation descriptors such as `User.statistics`, `User.preferences`, `Collection.apps`, `Collection.relations`, `Trade.apps`, `Trade.activity`, `Trade.views`, `VaultEntry.values` are `{ table, fields }` and are referenced as `` `${Entity.relation.table}.${Entity.relation.fields.x}` `` in select strings and filters.
+
+**Add or rename a column (spans both runtimes):**
+
+1. Change the declarative schema and RLS in `supabase/schemas/**`.
+2. Generate and review a `patch` migration; apply it locally.
+3. Update the entity `fields`, `schema`, and any relation descriptor.
+4. Regenerate types when needed: `npm run supabase:types`.
+5. Update the UI that reads the field (headers, slots, labels, forms).
+6. Validate: `npm run lint` and `npm run build`.
+
+## Shared behaviour: auth and the vault
+
+- Login is Steam OpenID → `login` edge function → `supabase.auth.verifyOtp({ token_hash, type: 'email' })`. Redirects are handled by Nuxt middleware (`supabase.redirect: false`); the intended path is stored as `auth.fromPath`. Protected pages use `definePageMeta({ middleware: 'authenticated' })`.
+- `useAuthStore` holds the user, preferences, notification count, and the vault password with an expiry timer. `app/plugins/02.auth.js` forwards `onAuthStateChange`; the store clears Nuxt data so per-user caches do not leak.
+- Vault values are encrypted in the browser; the server only stores ciphertext. The RSA private key is encrypted with the vault password (PBKDF2 + AES) in `credentials`, and the public key lives on the user. `reset_vault` is a privileged RPC; after it succeeds the client clears the password and public key and calls `clearNuxtData()`.
+
+## Definition of done
+
+- `npx eslint <changed files>` passes (or `npm run lint:fix`).
+- `npm run build` passes when client config, routes, or dependencies changed.
+- Database/function changes: migrations apply via `push`/`reset`, and `npm run lint` passes with the local stack running.
+- The affected screen or function was exercised against the local stack.
+- No tests exist; never claim verification you did not run.
+
+## Boundaries
+
+- ✅ **Always:** read the nearest `AGENTS.md`; keep schemas, migrations, entities, and UI metadata in sync; verify against the local stack.
+- ⚠️ **Ask first:** anything production-facing (`npm run dev:prod` writes, `npm run supabase:deploy`, `npm run deploy`, `git:merge`), destructive SQL, new dependencies (check `package.json` first; browser ones may need `vite.optimizeDeps.include`), and auth/vault changes.
+- 🚫 **Never:** commit secrets or real env files (`.env*` except `.env.example`, `supabase/.env*`, `proxies.txt`); hand-edit generated files (`.nuxt/**`, `app/types/database.types.ts`, `supabase/seed.sql`); rewrite an applied migration; disable RLS; use a service-role key in the browser; point development tools at the production database.
+
+## Agent Guidelines
+
+These apply everywhere; `app/AGENTS.md` and `supabase/AGENTS.md` add stack-specific do's and don'ts.
+
+### Do's
+
+- **Reuse and DRY:** reuse existing code before adding new code, and extract shared logic instead of duplicating it.
+- **Keep it small:** prefer the simplest implementation that solves the problem.
+- **Document what is not obvious:** JSDoc for functions, composables, and complex components.
+- **Keep these files current:** update the relevant AGENTS.md when conventions, workflows, or architecture change.
+
+### Don'ts
+
+- **No decorative comments:** no `// ---` or visual separator blocks; keep comments functional and brief.
+- **No bloat:** no unnecessary variables, helpers, or abstractions.
+- **No repetition:** do not duplicate logic or markup.
+
+### Iron rule
+
+Be consistent, DRY, reuse wherever possible, minimize bloat and keep the code as simple as possible.
+
+## Git
+
+- `develop` is the working branch; pull requests target `develop`.
+- `master` is production. Pushes to `master` apply migrations and deploy functions via GitHub Actions; `npm run deploy` merges `develop` into `master` first.

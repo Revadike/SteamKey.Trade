@@ -1,0 +1,125 @@
+# app/AGENTS.md
+
+Nuxt client rules. Read the root `AGENTS.md` first for setup, the shared ORM, and repository-wide boundaries.
+
+Nuxt 4 (`app/` is the source directory) with Vue 3 and Vuetify 3, plain JavaScript. `ssr: false`: everything renders in the browser and reads Supabase through RLS.
+
+Before using an unfamiliar Nuxt or Vuetify API, check the current documentation (nuxt.com, vuetifyjs.com). Nuxt 4 differs from older training data, and Vuetify's deprecation linter is not always right.
+
+## Commands
+
+```bash
+npm run dev:local                 # Nuxt dev server + edge function watcher (needs local Supabase)
+npx eslint app/pages/apps.vue     # lint one file while iterating
+npm run lint:fix                  # autofix the whole repo
+npm run build                     # production build (Nitro cloudflare-pages)
+npm run generate                  # static generation
+```
+
+There is no test runner. Do not run `npm test`.
+
+## Imports and aliases
+
+- `~`/`@` resolve to `app/`; `~~`/`@@` resolve to the repository root.
+- Components, composables, stores, and Vuetify components are auto-imported.
+- `app/assets/js/*` is **not** auto-imported: `import { formatDate } from '~/assets/js/format'`.
+- ESLint reads the generated `.nuxt/eslint.config.mjs`; if lint fails with a missing config, run `npx nuxt prepare`.
+
+## Data access: pick the right layer
+
+| Need | Use |
+| --- | --- |
+| Entity read/write, entity business rules | `useORM()` instance: `new User(id)`, `load()`, `save()` |
+| A reusable read shared by components | a new named entry in the `useSupabaseData` registry (`app/composables/data.js`) |
+| A one-off read in a component that already uses `useLazyAsyncData` | `useLazyAsyncData` with a unique, stable key (match the surrounding file) |
+| The data source for `TableData` (server pagination/filter/sort) | `queryGetter` returning a Supabase query builder |
+| Anything needing secrets, service role, Steam, or admin rights | `supabase.functions.invoke('<function>')` |
+
+`useSupabaseData(name, params, options)` entries define `key()`, an async `handler`, `cache`, and optional `defaultOptions`; it wraps `useAsyncData` with `{ lazy: true, server: false, deep: true, dedupe: 'defer' }`.
+
+```js
+const { data: counts, refresh } = useSupabaseData('vault-counts');
+```
+
+- Add new server reads as registry entries instead of ad-hoc fetches.
+- Keys must be stable and user-scoped when the data is user-specific; the auth store calls `clearNuxtData()` on login/logout so caches cannot leak between sessions. Do not bypass that.
+- `new User(id)` works because `useORM()` pre-binds the Supabase client; that is the default. Passing a client (`new Trade(supabase, id)`) is supported when a component already holds one, but do not create a second client.
+
+## Tables
+
+`TableData` is generic; `TableApps` and `TableCollections` wrap it.
+
+- Pass `queryGetter` (a Supabase query builder with filters applied) and `headers`.
+- Joined columns use `` `${Entity.table}.${Entity.fields.x}` `` in both the header `value` and the slot name (`#[`item.${...}`]`).
+- Use `map-item` for async per-row transforms (e.g. decrypting vault values) and `Entity.labels`/`Entity.fields` instead of hard-coded strings.
+- `filters-in-url`, `sort-in-url`, `filters-in-header` and `quick-filters` (`{ fields: [{ field, operation, value }] }`) sync table state to the query string; `useTablesStore` persists sort and page size.
+- PostgREST constraints: a column used in an embedded filter must be included in the `!inner` projection, and top-level `order` cannot target an embedded relation's column — sort on parent columns.
+
+## Pages and components
+
+- `<script setup>` order: imports, props/globals/composables, logic, then page metadata (`title`, `breadcrumbs`, `useSeoMeta`, `definePageMeta`, `useHead`). Longer pages keep metadata at the end; several short pages (`apps`, `collections`, `privacy`, `terms`) declare it first — follow the file you are editing.
+- Page chrome: `<s-page-content :breadcrumbs="breadcrumbs">` with `#actions`/`#breadcrumbs` slots. Shared primitives use the `S` prefix; domain components live in `app/components/<Domain>/`.
+- Component tags are kebab-case (`<table-data>`, `<s-page-content>`).
+- For a new external link that should open in a new tab, call `navigateTo(url, { external: true, open: { target: '_blank' } })` from a handler in `<script setup>`. Some existing code still uses `window.open` (`TableData` row links) or a raw `<a href>` for non-HTTP schemes (`steam://` in `DialogConnectDiscord`); follow the surrounding file.
+- Protected pages: `definePageMeta({ middleware: 'authenticated' })`. Auth redirects live in `app/middleware/*`, not the Supabase module (`redirect: false`).
+- User feedback: `snackbarStore.set('success' | 'error' | 'warning' | 'info', message)` (the default type is `info`).
+- URL-backed UI state: `useSearchParam(key, default, { get, set })`.
+- Vault values are only readable while the password is unlocked; handle the masked/locked state and never persist the password.
+
+## Style: only the non-obvious parts
+
+ESLint enforces formatting: 2-space indent, single quotes, semicolons, no trailing commas, arrow functions (`const fn = () => {}`), alphabetical attributes, one attribute per line, `script` → `template` → `style`.
+
+Non-obvious traps:
+
+- `no-console` allows only `warn`, `error`, `info`.
+- `vuetify/no-deprecated-props` is intentionally disabled because it flags props the installed Vuetify still supports (e.g. `show-arrows`). Fix real deprecations with documented Vuetify 3 equivalents (`offset-y` → `location` + `offset`, snackbar slot `action` → `actions` with `isActive`) instead of deleting the feature or hiding it behind `v-bind`. Some older menus still use `offset-y`; migrate them when you touch them.
+
+## Workflows
+
+**Add a page**
+
+1. Create `app/pages/<path>.vue` (nested folders create nested routes).
+2. Add `<script setup>` metadata using the placement convention above, and wrap content in `<s-page-content>`.
+3. Add `definePageMeta({ middleware: 'authenticated' })` if it requires login.
+4. `npx eslint <file>`.
+
+**Add a data source**
+
+1. Add an entry to the `useSupabaseData` registry in `app/composables/data.js` with a stable `key()` and an async `handler`.
+2. Set `cache: true` only when reuse across components is safe; scope keys to the user.
+3. Consume it with `useSupabaseData('<name>', params)`; do not create a parallel `useAsyncData` key.
+4. `npx eslint app/composables/data.js`.
+
+**Add or rename a column in the UI**
+
+1. Update the entity `fields`, `schema`, and any relation descriptor (root `AGENTS.md`).
+2. Update headers/slots using `Entity.fields`/`Entity.table`; add labels via the schema `title`.
+3. `npx eslint` the touched files and `npm run build`.
+
+## Definition of done
+
+- `npx eslint <changed files>` passes (or `npm run lint:fix`).
+- `npm run build` passes when config, routes, or dependencies changed.
+- The affected screen was checked against the local stack.
+- No tests exist; do not claim verification you did not run.
+
+## Do's and Don'ts
+
+### Do's
+
+- Prefer the existing data layer (see the table above) over creating a parallel fetch path.
+- Unwrap edge-function errors with `FunctionsHttpError` + `error.context.json()`, then surface a human-readable message with `snackbarStore.set('error', message)`.
+- Use the installed Vuetify 3 API natively; the deprecation traps are covered in Style above.
+- Read runtime values (`siteName`, `isProduction`) from `useRuntimeConfig().public` instead of hardcoding them.
+
+### Don'ts
+
+- No TypeScript in app code, and never edit `app/types/database.types.ts` or `.nuxt/**`.
+- Do not read `err.message` directly in new components or pages.
+- Do not add SSR-only fetching — the app is client-rendered (`ssr: false`).
+- Do not re-enable `experimental.entryImportMap` without testing Firefox with extensions, or persist the vault password.
+
+### Ask first
+
+- Changing `TableData` behaviour that other tables depend on.
