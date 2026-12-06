@@ -22,7 +22,7 @@ npm run lint                                    # eslint . + supabase db lint (s
 npx supabase functions serve --env-file ./supabase/.env.local   # functions only
 ```
 
-Local endpoints: API `:54321`, Postgres `:54322`, Studio `:54323`, Inbucket `:54324`. `supabase functions serve` injects `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY`; app-specific secrets live in `supabase/.env.local` (dev) and `supabase/.env.prod` (production). Hosted functions additionally receive `SUPABASE_DB_URL`.
+Local endpoints: API `:54321`, Postgres `:54322`, Studio `:54323`, Inbucket `:54324`. `supabase functions serve` injects `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY`; app-specific secrets live in `supabase/.env.local` (dev) and `supabase/.env.prod` (production). Hosted functions additionally receive `SUPABASE_DB_URL`. Never declare `SUPABASE_*` names in those files: the CLI reserves the prefix and skips them with a warning. Use `npm run dev:local` to run the function watcher and Nuxt in one prefixed terminal.
 
 There is no test runner. Do not run `npm test`.
 

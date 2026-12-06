@@ -19,7 +19,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev:local": "node -e \"require('child_process').spawn('npx',['supabase','functions','serve','--env-file','./supabase/.env.local'],{stdio:'inherit',shell:true});require('child_process').spawn('npx',['nuxt','dev','--dotenv','.env.local'],{stdio:'inherit',shell:true})\"",
+    "dev:local": "concurrently --names nuxt,functions --prefix-colors cyan,magenta --kill-others --handle-input \"nuxt dev --no-tui --dotenv .env.local\" \"supabase functions serve --env-file ./supabase/.env.local\"",
     "dev:prod": "nuxt dev --dotenv .env.prod",
     "supabase:start": "supabase start",
     "supabase:stop": "supabase stop",
@@ -66,6 +66,7 @@
     "@nuxt/eslint": "^1.17.0",
     "@nuxt/fonts": "^1.2.2",
     "@pinia/nuxt": "^1.0.3",
+    "concurrently": "^10.1.0",
     "eslint": "^10.16.0",
     "eslint-plugin-vue": "^10.13.0",
     "eslint-plugin-vuetify": "^2.7.3",

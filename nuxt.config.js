@@ -113,6 +113,24 @@ export default {
     }
   },
 
+  hooks: {
+    'vite:extendConfig'(viteConfig) {
+      // @nuxt/vite-builder still sets the pre-Vite-8.4 `css.devSourcemap` option, which Vite 8.4 warns about on every dev start.
+      // @see https://github.com/nuxt/nuxt/issues/37334
+      const { css } = viteConfig;
+
+      if (css?.devSourcemap === undefined) {
+        return;
+      }
+
+      if (css.devSourcemap) {
+        viteConfig.dev = { ...viteConfig.dev, sourcemap: { js: true, css: true } };
+      }
+
+      delete css.devSourcemap;
+    }
+  },
+
   eslint: {
     config: {
       stylistic: true
@@ -136,7 +154,8 @@ export default {
 
   vuetify: {
     moduleOptions: {
-      prefixComposables: ['useLayout']
+      // Composables are imported explicitly (app/AGENTS.md); skipping Vuetify's auto-imports avoids the `useLayout` collision notice.
+      importComposables: false
     },
     vuetifyOptions: './app/vuetify.config.js'
   }
