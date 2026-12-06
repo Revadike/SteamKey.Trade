@@ -19,7 +19,7 @@
   const { User } = useORM();
   const { user: authUser } = useAuthStore();
   const selectedUser = ref(null);
-  const internalValue = ref(false);
+  const { close } = useDialog('dialog');
   const suggestions = ref([]);
   const loading = ref(false);
 
@@ -56,14 +56,14 @@
   };
 
   const selectUser = (userId = selectedUser.value) => {
-    internalValue.value = false;
+    close();
     emit('select:user', userId);
   };
 </script>
 
 <template>
-  <v-dialog
-    v-model="internalValue"
+  <s-dialog
+    ref="dialog"
     width="500"
   >
     <template #activator="attrs">
@@ -142,7 +142,7 @@
       <v-card-actions>
         <v-btn
           variant="text"
-          @click="internalValue = false"
+          @click="close"
         >
           Cancel
         </v-btn>
@@ -156,5 +156,5 @@
         </v-btn>
       </v-card-actions>
     </v-card>
-  </v-dialog>
+  </s-dialog>
 </template>

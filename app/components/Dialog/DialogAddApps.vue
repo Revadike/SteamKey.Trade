@@ -15,12 +15,11 @@
   const snackbarStore = useSnackbarStore();
   const supabase = useSupabaseClient();
 
-  const internalValue = ref(false);
+  const { close, loading: isLoading } = useDialog('dialog');
   const matchingDialogOpen = ref(false);
   const matchingTitles = ref([]);
 
   const inputText = ref('');
-  const isLoading = ref(false);
   const preview = ref([]);
   const previewCount = 10;
   const validationError = ref('');
@@ -229,7 +228,7 @@
       }
 
       matchingDialogOpen.value = false;
-      internalValue.value = false;
+      close();
       resetForm();
     } catch (error) {
       console.error(error);
@@ -266,7 +265,7 @@
       return;
     }
 
-    internalValue.value = false;
+    close();
     matchingDialogOpen.value = true;
   };
 
@@ -478,8 +477,8 @@
 </script>
 
 <template>
-  <v-dialog
-    v-model="internalValue"
+  <s-dialog
+    ref="dialog"
     :persistent="isLoading"
     width="760"
   >
@@ -712,7 +711,7 @@
         </v-card-text>
 
         <v-card-actions class="px-6 pb-6 pt-0">
-          <v-btn @click="internalValue = false">
+          <v-btn @click="close">
             {{ isLoading ? 'Abort' : 'Close' }}
           </v-btn>
 
@@ -729,7 +728,7 @@
         </v-card-actions>
       </v-card>
     </template>
-  </v-dialog>
+  </s-dialog>
 
   <dialog-match-apps
     v-model="matchingDialogOpen"

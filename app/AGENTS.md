@@ -63,6 +63,7 @@ const { data: counts, refresh } = useSupabaseData('vault-counts');
 - For a new external link that should open in a new tab, call `navigateTo(url, { external: true, open: { target: '_blank' } })` from a handler in `<script setup>`. Some existing code still uses `window.open` (`TableData` row links) or a raw `<a href>` for non-HTTP schemes (`steam://` in `DialogConnectDiscord`); follow the surrounding file.
 - Protected pages: `definePageMeta({ middleware: 'authenticated' })`. Auth redirects live in `app/middleware/*`, not the Supabase module (`redirect: false`).
 - User feedback: `snackbarStore.set('success' | 'error' | 'warning' | 'info', message)` (the default type is `info`).
+- Dialogs: use `<s-dialog>` (a `v-dialog` wrapper) and control it with `useDialog('<ref>')` (`app/composables/dialog.js`) — `open`/`close`/`toggle`, `loading`, `onSubmit` feedback and `autoOpen`. Never open a dialog during setup: Vuetify's `block` scroll strategy throws when the overlay root does not exist yet.
 - URL-backed UI state: `useSearchParam(key, default, { get, set })`.
 - Vault values are only readable while the password is unlocked; handle the masked/locked state and never persist the password.
 

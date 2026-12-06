@@ -22,7 +22,7 @@
   const search = ref('');
   const error = ref('');
   const editingIndex = ref(-1);
-  const showLinkEditor = ref(false);
+  const { close, isOpen: showLinkEditor, open: openLinkEditor } = useDialog('dialog');
   const currentLinkItem = ref({
     url: '',
     title: '',
@@ -128,7 +128,7 @@
     };
 
     search.value = '';
-    showLinkEditor.value = true;
+    openLinkEditor();
   };
 
   const saveLink = () => {
@@ -147,7 +147,7 @@
     }
 
     editingIndex.value = -1;
-    showLinkEditor.value = false;
+    close();
     error.value = '';
 
     nextTick(() => {
@@ -157,7 +157,7 @@
   };
 
   const cancelEdit = () => {
-    showLinkEditor.value = false;
+    close();
     editingIndex.value = -1;
     nextTick(() => {
       input.value?.focus();
@@ -172,7 +172,7 @@
 
     editingIndex.value = index;
     currentLinkItem.value = { ...linkItem };
-    showLinkEditor.value = true;
+    openLinkEditor();
   };
 
   const onKeydown = (event) => {
@@ -241,8 +241,8 @@
     </template>
   </v-combobox>
 
-  <v-dialog
-    v-model="showLinkEditor"
+  <s-dialog
+    ref="dialog"
     max-width="500px"
   >
     <v-card>
@@ -324,5 +324,5 @@
         </v-btn>
       </v-card-actions>
     </v-card>
-  </v-dialog>
+  </s-dialog>
 </template>

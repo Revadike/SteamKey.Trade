@@ -2,7 +2,7 @@
   const { Collection, User } = useORM();
   const { user, preferences, setPreferences } = useAuthStore();
 
-  const internalValue = ref(false);
+  const { close } = useDialog('dialog');
 
   const { sync: syncWishlist, loading: loadingWishlist } = useSteamSync(Collection.enums.type.wishlist);
   const { sync: syncLibrary, loading: loadingLibrary } = useSteamSync(Collection.enums.type.library);
@@ -30,8 +30,8 @@
 </script>
 
 <template>
-  <v-dialog
-    v-model="internalValue"
+  <s-dialog
+    ref="dialog"
     width="500"
   >
     <template #activator="attrs">
@@ -99,11 +99,11 @@
       <v-card-actions>
         <v-btn
           variant="text"
-          @click="internalValue = false"
+          @click="close"
         >
           Cancel
         </v-btn>
       </v-card-actions>
     </v-card>
-  </v-dialog>
+  </s-dialog>
 </template>

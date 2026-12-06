@@ -2,10 +2,8 @@
   const { User } = useORM();
   const { user: authUser, preferences } = storeToRefs(useAuthStore());
   const { setPreferences } = useAuthStore();
-  const snackbarStore = useSnackbarStore();
 
-  const internalValue = ref(false);
-  const loading = ref(false);
+  const { isOpen, loading, onSubmit, close } = useDialog('dialog');
 
   const widgets = [
     { value: User.enums.widget.welcome, title: User.labels.welcome },
@@ -21,7 +19,7 @@
   const defaultWidgets = Object.values(User.enums.widget);
 
   // Load current preferences when the dialog opens
-  watch(internalValue, (val) => {
+  watch(isOpen, (val) => {
     if (val) {
       selectedWidgets.value = [...(preferences.value?.dashboardWidgets || defaultWidgets)];
     }
@@ -31,28 +29,22 @@
     selectedWidgets.value = [...defaultWidgets];
   };
 
-  const submit = async () => {
-    loading.value = true;
-    try {
-      const user = new User(authUser.value.id);
-      const updatedPreferences = await user.savePreferences({
-        dashboardWidgets: selectedWidgets.value
-      });
+  const submit = onSubmit(async () => {
+    const user = new User(authUser.value.id);
+    const updatedPreferences = await user.savePreferences({
+      dashboardWidgets: selectedWidgets.value
+    });
 
-      setPreferences(updatedPreferences);
-      snackbarStore.set('success', 'Dashboard preferences saved');
-      internalValue.value = false;
-    } catch (error) {
-      console.error(error);
-      snackbarStore.set('error', 'Failed to save preferences');
-    }
-    loading.value = false;
-  };
+    setPreferences(updatedPreferences);
+  }, {
+    success: 'Dashboard preferences saved',
+    error: 'Failed to save preferences'
+  });
 </script>
 
 <template>
-  <v-dialog
-    v-model="internalValue"
+  <s-dialog
+    ref="dialog"
     width="720"
   >
     <template #activator="attrs">
@@ -92,7 +84,7 @@
         <v-spacer />
         <v-btn
           variant="text"
-          @click="internalValue = false"
+          @click="close"
         >
           Cancel
         </v-btn>
@@ -105,5 +97,5 @@
         </v-btn>
       </v-card-actions>
     </v-card>
-  </v-dialog>
+  </s-dialog>
 </template>

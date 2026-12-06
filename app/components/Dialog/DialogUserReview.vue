@@ -13,7 +13,7 @@
     default: false
   });
   const { Review } = useORM();
-  const loading = ref(false);
+  const { close, loading, onSubmit } = useDialog('dialog');
   const valid = ref(true);
 
   const { data: review, status, error } = useSupabaseData('user-review', { subjectId: props.userId });
@@ -25,34 +25,27 @@
     }
   });
 
-  const submit = async () => {
+  const submit = onSubmit(async () => {
     if (!valid.value) {
       snackbarStore.set('error', 'Please fill out all required fields');
-      return;
+      return false;
     }
 
-    loading.value = true;
-
-    try {
-      review.value.body = review.value.body || null; // Ensure body is null if empty
-      const instance = new Review(review.value.id ?? undefined);
-      Object.assign(instance, review.value);
-      await instance.save();
-      review.value = instance.toObject();
-      emit('submit');
-      snackbarStore.set('success', 'Review submitted');
-    } catch (error) {
-      console.error(error);
-      snackbarStore.set('error', 'Failed to submit review');
-    }
-
-    loading.value = false;
-    internalValue.value = false;
-  };
+    review.value.body = review.value.body || null; // Ensure body is null if empty
+    const instance = new Review(review.value.id ?? undefined);
+    Object.assign(instance, review.value);
+    await instance.save();
+    review.value = instance.toObject();
+    emit('submit');
+  }, {
+    success: 'Review submitted',
+    error: 'Failed to submit review'
+  });
 </script>
 
 <template>
-  <v-dialog
+  <s-dialog
+    ref="dialog"
     v-model="internalValue"
     width="500"
   >
@@ -146,7 +139,7 @@
         <v-card-actions>
           <v-btn
             variant="text"
-            @click="internalValue = false"
+            @click="close"
           >
             Cancel
           </v-btn>
@@ -161,7 +154,7 @@
         </v-card-actions>
       </v-form>
     </v-card>
-  </v-dialog>
+  </s-dialog>
 </template>
 
 <style lang="scss" scoped>

@@ -10,7 +10,7 @@
 </script>
 
 <template>
-  <v-dialog
+  <s-dialog
     :model-value="dialog"
     persistent
     width="500"
@@ -51,5 +51,5 @@
         </div>
       </v-card-text>
     </v-card>
-  </v-dialog>
+  </s-dialog>
 </template>

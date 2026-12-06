@@ -12,8 +12,7 @@
 
   const emit = defineEmits(['submit']);
 
-  const internalValue = ref(false);
-  const loading = ref(false);
+  const { loading, onSubmit, close } = useDialog('dialog');
   const supabase = useSupabaseClient();
   const { Collection } = useORM();
   const tagsStore = useTagsStore();
@@ -33,49 +32,43 @@
     }));
   });
 
-  const submit = async () => {
+  const submit = onSubmit(async () => {
     if (!selectedTag.value) {
       snackbarStore.set('warning', 'No tag selected');
-      return;
+      return false;
     }
 
-    loading.value = true;
-    try {
-      const tags = [];
-      // Create tag entries for each app and the selected tag
-      props.apps.forEach((app) => {
-        tags.push({
-          collectionId: app.collection[0][Collection.tags.fields.collectionId],
-          appId: app.id,
-          tagId: selectedTag.value,
-          body: tagBody.value || null
-        });
+    const tags = [];
+    // Create tag entries for each app and the selected tag
+    props.apps.forEach((app) => {
+      tags.push({
+        collectionId: app.collection[0][Collection.tags.fields.collectionId],
+        appId: app.id,
+        tagId: selectedTag.value,
+        body: tagBody.value || null
       });
+    });
 
-      // Insert tags using bulk insert
-      const { error } = await supabase.rpc('bulk_insert', {
-        p_table: Collection.tags.table,
-        p_records: tags.map(tag => Collection.toDB(tag, Collection.tags.fields))
-      });
+    // Insert tags using bulk insert
+    const { error } = await supabase.rpc('bulk_insert', {
+      p_table: Collection.tags.table,
+      p_records: tags.map(tag => Collection.toDB(tag, Collection.tags.fields))
+    });
 
-      if (error) {
-        throw error;
-      }
-
-      emit('submit');
-      snackbarStore.set('success', `Tag added to ${props.apps.length} apps`);
-      internalValue.value = false;
-    } catch (error) {
-      console.error(error);
-      snackbarStore.set('error', error.message || 'Failed to add tag');
+    if (error) {
+      throw error;
     }
-    loading.value = false;
-  };
+
+    emit('submit');
+  }, {
+    success: `Tag added to ${props.apps.length} apps`,
+    error: 'Failed to add tag'
+  });
 </script>
 
 <template>
-  <v-dialog
-    v-model="internalValue"
+  <s-dialog
+    ref="dialog"
     width="500"
   >
     <template #activator="attrs">
@@ -122,7 +115,7 @@
       <v-card-actions>
         <v-btn
           variant="text"
-          @click="internalValue = false"
+          @click="close"
         >
           Cancel
         </v-btn>
@@ -136,5 +129,5 @@
         </v-btn>
       </v-card-actions>
     </v-card>
-  </v-dialog>
+  </s-dialog>
 </template>

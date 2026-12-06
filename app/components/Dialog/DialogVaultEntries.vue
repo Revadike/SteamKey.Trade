@@ -12,7 +12,7 @@
 
   const internalValue = defineModel({ type: Boolean, default: false });
   const item = ref({ appid: props.appid, type: VaultEntry.enums.type.key, values: [''] });
-  const loading = ref(false);
+  const { close, loading, onSubmit } = useDialog('dialog');
 
   const { encrypt } = useVaultSecurity();
   const encrypted = ref(false);
@@ -28,30 +28,24 @@
   };
 
   const supabase = useSupabaseClient();
-  const importToVault = async () => {
-    loading.value = true;
+  const importToVault = onSubmit(async () => {
+    item.value.values = item.value.values.filter(Boolean);
+    await VaultEntry.addValues(supabase, user.id, [item.value]);
 
-    try {
-      item.value.values = item.value.values.filter(Boolean);
-      await VaultEntry.addValues(supabase, user.id, [item.value]);
+    // Reset
+    encrypted.value = false;
+    item.value.type = VaultEntry.enums.type.key;
+    item.value.values = [''];
 
-      // Reset
-      encrypted.value = false;
-      item.value.type = VaultEntry.enums.type.key;
-      item.value.values = [''];
-
-      internalValue.value = false;
-      emit('import');
-    } catch (error) {
-      console.error('Error importing to vault:', error);
-    } finally {
-      loading.value = false;
-    }
-  };
+    emit('import');
+  }, {
+    error: 'Failed to add vault entries'
+  });
 </script>
 
 <template>
-  <v-dialog
+  <s-dialog
+    ref="dialog"
     v-model="internalValue"
     width="500"
   >
@@ -98,7 +92,7 @@
           <v-btn
             :disabled="loading"
             variant="text"
-            @click="internalValue = false"
+            @click="close"
           >
             Cancel
           </v-btn>
@@ -124,5 +118,5 @@
         </v-card-actions>
       </v-card>
     </template>
-  </v-dialog>
+  </s-dialog>
 </template>

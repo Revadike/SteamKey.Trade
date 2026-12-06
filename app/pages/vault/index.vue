@@ -13,7 +13,7 @@
   const table = ref(null);
   const activeTab = useSearchParam('tab', 'unsent');
   const activeApp = useSearchParam('appid', null);
-  const activeDialog = ref(route.query.appid && route.query.action === 'add');
+  const activeDialog = ref(false);
 
   // Reset active app when tab changes
   watch(activeTab, () => {
@@ -125,6 +125,11 @@
 
   onMounted(() => {
     window.addEventListener('keydown', clearApp);
+
+    // Open after mount so the dialog's overlay root exists.
+    if (route.query.appid && route.query.action === 'add') {
+      activeDialog.value = true;
+    }
   });
 
   onBeforeUnmount(() => {

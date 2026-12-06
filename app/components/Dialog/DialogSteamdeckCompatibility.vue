@@ -91,12 +91,12 @@
     }
   });
 
-  const internalValue = ref(false);
+  const { close, isOpen } = useDialog('dialog');
   const loaded = ref(false);
 
   const { data: report, status, error } = useSupabaseData('steamdeck-compatibility', { appid: props.appid }, {
     watch: [
-      () => internalValue.value || loaded.value,
+      () => isOpen.value || loaded.value,
       () => props.appid
     ]
   });
@@ -112,20 +112,14 @@
     if (error) {
       console.error(error);
       snackbarStore.set('error', 'Error loading Steam Deck compatibility report');
-      internalValue.value = false;
+      close();
     }
   });
-
-  // watch(() => internalValue.value, value => {
-  //   if (value && !report.value) {
-  //     loading.value = true;
-  //   }
-  // });
 </script>
 
 <template>
-  <v-dialog
-    v-model="internalValue"
+  <s-dialog
+    ref="dialog"
     width="720"
   >
     <template #activator="attrs">
@@ -146,7 +140,7 @@
       <v-card-actions>
         <v-btn
           variant="text"
-          @click="internalValue = false"
+          @click="close"
         >
           Close
         </v-btn>
@@ -206,7 +200,7 @@
       <v-card-actions>
         <v-btn
           variant="text"
-          @click="internalValue = false"
+          @click="close"
         >
           Close
         </v-btn>
@@ -223,5 +217,5 @@
         </v-btn>
       </v-card-actions>
     </v-card>
-  </v-dialog>
+  </s-dialog>
 </template>

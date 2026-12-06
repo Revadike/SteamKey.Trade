@@ -16,19 +16,19 @@
 
   const emit = defineEmits(['select']);
 
-  const internalValue = ref(false);
+  const { close } = useDialog('dialog');
   const selected = ref([]);
 
   const onSelect = () => {
     emit('select', markRaw(props.multiple ? selected.value : selected.value[0]));
-    internalValue.value = false;
+    close();
     selected.value = [];
   };
 </script>
 
 <template>
-  <v-dialog
-    v-model="internalValue"
+  <s-dialog
+    ref="dialog"
     width="720"
   >
     <template #activator="attrs">
@@ -51,7 +51,7 @@
       <v-card-actions>
         <v-btn
           variant="text"
-          @click="internalValue = false"
+          @click="close"
         >
           Cancel
         </v-btn>
@@ -65,5 +65,5 @@
         </v-btn>
       </v-card-actions>
     </v-card>
-  </v-dialog>
+  </s-dialog>
 </template>

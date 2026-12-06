@@ -1,28 +1,26 @@
 <script setup>
-  const { user, setUser } = useAuthStore();
+  const { setUser } = useAuthStore();
+  const { user } = storeToRefs(useAuthStore());
   const { User } = useORM();
-  const snackbarStore = useSnackbarStore();
 
-  const dialog = ref(false);
-  const isLoading = ref(false);
   const discordId = ref('');
   const valid = ref(false);
 
   // Check if dialog should be shown
   const shouldShowDialog = computed(() => {
-    if (!user) {
+    if (!user.value) {
       return false;
     }
 
     // If user already has Discord ID, don't show
-    if (user.discordId) {
+    if (user.value.discordId) {
       return false;
     }
 
     // Check if updatedAt is null or before max(createdAt, 2025-09-16)
     const cutoffDate = new Date('2025-09-16');
-    const createdAt = user.createdAt ? new Date(user.createdAt) : null;
-    const updatedAt = user.updatedAt ? new Date(user.updatedAt) : null;
+    const createdAt = user.value.createdAt ? new Date(user.value.createdAt) : null;
+    const updatedAt = user.value.updatedAt ? new Date(user.value.updatedAt) : null;
 
     // Use the later of createdAt or cutoff date
     const thresholdDate = createdAt && createdAt > cutoffDate ? createdAt : cutoffDate;
@@ -31,64 +29,38 @@
     return !updatedAt || updatedAt < thresholdDate;
   });
 
-  // Watch for changes and show dialog when conditions are met
-  watch(() => shouldShowDialog.value, (show) => {
-    if (show) {
-      dialog.value = true;
-    }
-  }, { immediate: true });
+  const { loading, onSubmit } = useDialog('dialog', { autoOpen: shouldShowDialog });
 
-  const submitDiscordId = async () => {
+  const submitDiscordId = onSubmit(async () => {
     if (!valid.value) {
-      return;
+      return false;
     }
 
-    isLoading.value = true;
+    const userInstance = new User(user.value.id);
+    userInstance.discordId = discordId.value;
 
-    try {
-      const userInstance = new User(user.id);
-      userInstance.discordId = discordId.value;
+    await userInstance.save();
 
-      // Save the user with Discord ID
-      await userInstance.save();
+    setUser({ ...user.value, discordId: discordId.value });
+  }, {
+    success: 'Discord ID saved successfully!',
+    error: 'Failed to save Discord ID. Please try again.'
+  });
 
-      // Update auth store
-      setUser({ ...user, discordId: discordId.value });
+  const dismiss = onSubmit(async () => {
+    const userInstance = new User(user.value.id);
+    // Just save without any changes to update the updatedAt timestamp
+    await userInstance.save();
 
-      snackbarStore.set('success', 'Discord ID saved successfully!');
-      dialog.value = false;
-    } catch (error) {
-      console.error(error);
-      snackbarStore.set('error', 'Failed to save Discord ID. Please try again.');
-    } finally {
-      isLoading.value = false;
-    }
-  };
-
-  const dismiss = async () => {
-    isLoading.value = true;
-
-    try {
-      const userInstance = new User(user.id);
-      // Just save without any changes to update the updatedAt timestamp
-      await userInstance.save();
-
-      // Update auth store with current timestamp
-      setUser({ ...user, updatedAt: new Date().toISOString() });
-
-      dialog.value = false;
-    } catch (error) {
-      console.error(error);
-      snackbarStore.set('error', 'Something went wrong. Please try again.');
-    } finally {
-      isLoading.value = false;
-    }
-  };
+    setUser({ ...user.value, updatedAt: new Date().toISOString() });
+  }, {
+    error: 'Something went wrong. Please try again.'
+  });
 </script>
 
 <template>
-  <v-dialog
-    v-model="dialog"
+  <s-dialog
+    ref="dialog"
     max-width="600"
     persistent
   >
@@ -168,7 +140,7 @@
 
         <v-card-actions>
           <v-btn
-            :disabled="isLoading"
+            :disabled="loading"
             variant="text"
             @click="dismiss"
           >
@@ -179,8 +151,8 @@
 
           <v-btn
             color="primary"
-            :disabled="!valid || isLoading"
-            :loading="isLoading"
+            :disabled="!valid || loading"
+            :loading="loading"
             type="submit"
             variant="tonal"
           >
@@ -189,5 +161,5 @@
         </v-card-actions>
       </v-card>
     </v-form>
-  </v-dialog>
+  </s-dialog>
 </template>

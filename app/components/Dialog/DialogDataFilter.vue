@@ -36,6 +36,7 @@
   const route = useRoute();
 
   const internalValue = defineModel({ type: Boolean, default: false });
+  const { close } = useDialog('dialog');
 
   const showCollectionFilters = computed(() => {
     return Array.isArray(props.collectionFilters);
@@ -557,7 +558,7 @@
     const filters = buildFiltersForEmit();
 
     emit('apply', filters);
-    internalValue.value = false;
+    close();
 
     syncFiltersWithUrl(filters);
   };
@@ -573,14 +574,15 @@
       mode: 'only',
       collectionId: null
     };
-    internalValue.value = false;
+    close();
     emit('clear');
     clearFiltersFromUrl();
   };
 </script>
 
 <template>
-  <v-dialog
+  <s-dialog
+    ref="dialog"
     v-model="internalValue"
     max-width="720"
   >
@@ -729,7 +731,7 @@
             </v-list-item>
           </v-list>
 
-          <v-dialog
+          <s-dialog
             v-model="collectionPickerVisible"
             max-width="760"
           >
@@ -760,7 +762,7 @@
                 </v-btn>
               </v-card-actions>
             </v-card>
-          </v-dialog>
+          </s-dialog>
 
           <strong>Fields</strong>
         </template>
@@ -1017,7 +1019,7 @@
         <v-btn
           color="disabled"
           variant="text"
-          @click="internalValue = false"
+          @click="close"
         >
           Cancel
         </v-btn>
@@ -1031,7 +1033,7 @@
         </v-btn>
       </v-card-actions>
     </v-card>
-  </v-dialog>
+  </s-dialog>
 </template>
 
 <style lang="scss" scoped>

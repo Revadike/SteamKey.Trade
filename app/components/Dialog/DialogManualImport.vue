@@ -1,8 +1,7 @@
 <script setup>
   const { VaultEntry } = useORM();
-  const internalValue = ref(false);
+  const { close, isOpen, loading: isLoading } = useDialog('dialog');
   const inputText = ref('');
-  const isLoading = ref(false);
 
   const { searchMany } = useSearchApps();
 
@@ -72,7 +71,7 @@
     const batchSize = 20;
     const queries = Object.keys(data);
     for (let i = 0; i < queries.length; i += batchSize) {
-      if (internalValue.value === false) {
+      if (!isOpen.value) {
         break;
       }
 
@@ -94,14 +93,14 @@
 
     emit('import', imports);
 
-    internalValue.value = false;
+    close();
     isLoading.value = false;
   };
 </script>
 
 <template>
-  <v-dialog
-    v-model="internalValue"
+  <s-dialog
+    ref="dialog"
     :persistent="isLoading"
     width="720"
   >
@@ -181,7 +180,7 @@
           />
         </v-card-text>
         <v-card-actions>
-          <v-btn @click="internalValue = false">
+          <v-btn @click="close">
             {{ isLoading ? 'Abort' : 'Close' }}
           </v-btn>
 
@@ -197,5 +196,5 @@
         </v-card-actions>
       </v-card>
     </template>
-  </v-dialog>
+  </s-dialog>
 </template>

@@ -6,7 +6,7 @@
   const passwordInput = ref('');
   const validPassword = ref(!!password.value);
   const forget = ref(true);
-  const invalidPassword = computed(() => !validPassword.value);
+  useDialog('dialog', { autoOpen: () => !validPassword.value });
 
   const emit = defineEmits(['unlocked']);
 
@@ -32,9 +32,9 @@
   <div>
     <dialog-vault-security v-if="!user.publicKey" />
 
-    <v-dialog
+    <s-dialog
       v-else-if="!validPassword"
-      v-model="invalidPassword"
+      ref="dialog"
       max-width="500"
       persistent
     >
@@ -79,6 +79,6 @@
           </v-btn>
         </v-card-actions>
       </v-card>
-    </v-dialog>
+    </s-dialog>
   </div>
 </template>

@@ -19,6 +19,8 @@
     default: false
   });
 
+  const { close } = useDialog('dialog');
+
   const emit = defineEmits(['save']);
 
   const { App } = useORM();
@@ -466,7 +468,7 @@
 
   const closeDialog = () => {
     abortMatching();
-    modelValue.value = false;
+    close();
   };
 
   const saveMatches = () => {
@@ -495,7 +497,8 @@
 </script>
 
 <template>
-  <v-dialog
+  <s-dialog
+    ref="dialog"
     v-model="modelValue"
     max-width="980"
     :persistent="isBusy"
@@ -826,7 +829,7 @@
         </v-btn>
       </v-card-actions>
     </v-card>
-  </v-dialog>
+  </s-dialog>
 </template>
 
 <style lang="scss" scoped>

@@ -25,14 +25,16 @@
   const emit = defineEmits(['confirm']);
 
   const internalValue = defineModel({ type: Boolean, default: false });
+  const { close } = useDialog('dialog');
   const confirm = () => {
-    internalValue.value = false;
+    close();
     emit('confirm');
   };
 </script>
 
 <template>
-  <v-dialog
+  <s-dialog
+    ref="dialog"
     v-model="internalValue"
     transition="dialog-center-transition"
     width="500"
@@ -54,7 +56,7 @@
       <v-card-actions>
         <v-btn
           variant="text"
-          @click="internalValue = false"
+          @click="close"
         >
           Cancel
         </v-btn>
@@ -70,5 +72,5 @@
         </v-btn>
       </v-card-actions>
     </v-card>
-  </v-dialog>
+  </s-dialog>
 </template>

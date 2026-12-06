@@ -1,22 +1,16 @@
 <script setup>
-  const dialog = ref(true);
-  const isLoading = ref(false);
+  const { loading, onSubmit } = useDialog('dialog', { autoOpen: true });
   const password = ref('');
   const valid = ref(false);
   const showPassword = ref(false);
   const { setup } = useVaultSecurity();
 
-  const submit = async () => {
-    isLoading.value = true;
-    await setup(password.value);
-    isLoading.value = false;
-    dialog.value = false;
-  };
+  const submit = onSubmit(() => setup(password.value));
 </script>
 
 <template>
-  <v-dialog
-    v-model="dialog"
+  <s-dialog
+    ref="dialog"
     persistent
     width="720"
   >
@@ -72,15 +66,15 @@
           <v-spacer />
 
           <v-btn
-            :disabled="!valid || isLoading"
-            :loading="isLoading"
+            :disabled="!valid || loading"
+            :loading="loading"
             type="submit"
-            @click="submit(isActive)"
+            @click="submit"
           >
             Submit
           </v-btn>
         </v-card-actions>
       </v-card>
     </v-form>
-  </v-dialog>
+  </s-dialog>
 </template>

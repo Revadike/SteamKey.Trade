@@ -1,15 +1,14 @@
 <script setup>
   const emit = defineEmits(['import']);
 
-  const internalValue = ref(false);
-  const isLoading = ref(false);
+  const { close, isOpen, loading: isLoading } = useDialog('dialog');
   const topics = ref([]);
   const selectedTopics = ref([]);
 
   const supabase = useSupabaseClient();
   const snackbarStore = useSnackbarStore();
 
-  watch(() => internalValue.value, async (value) => {
+  watch(isOpen, async (value) => {
     if (value && !topics.value.length) {
       isLoading.value = true;
       const { data, error } = await supabase.functions.invoke('thirdparty-import', {
@@ -47,7 +46,7 @@
       });
 
       for (let i = 0; i < queries.length; i += 20) {
-        if (internalValue.value === false) {
+        if (!isOpen.value) {
           break;
         }
 
@@ -55,7 +54,7 @@
         const batchResults = await searchMany(batch);
 
         for (const { query, results } of batchResults) {
-          if (internalValue.value === false) {
+          if (!isOpen.value) {
             break;
           }
 
@@ -76,14 +75,14 @@
 
     selectedTopics.value = [];
     queried.value = 0;
-    internalValue.value = false;
+    close();
     isLoading.value = false;
   };
 </script>
 
 <template>
-  <v-dialog
-    v-model="internalValue"
+  <s-dialog
+    ref="dialog"
     :persistent="isLoading"
     width="720"
   >
@@ -145,7 +144,7 @@
         <v-card-actions>
           <v-btn
             :color="isLoading ? 'error' : 'disabled'"
-            @click="internalValue = false"
+            @click="close"
           >
             {{ isLoading ? 'Abort' : 'Close' }}
           </v-btn>
@@ -162,5 +161,5 @@
         </v-card-actions>
       </v-card>
     </template>
-  </v-dialog>
+  </s-dialog>
 </template>

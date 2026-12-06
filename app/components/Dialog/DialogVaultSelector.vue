@@ -24,7 +24,7 @@
   const snackbarStore = useSnackbarStore();
   const supabase = useSupabaseClient();
   const { VaultEntry } = useORM();
-  const loading = ref(false);
+  const { close, isOpen, loading } = useDialog('dialog');
 
   const { data: user, error: userError } = useSupabaseData('user', { id: props.userId });
 
@@ -34,7 +34,6 @@
     }
   });
 
-  const internalValue = ref(false);
   // Ensure each model item has a vaultEntries array matching its total
   watch(
     () => model.value.map(item => item.total),
@@ -120,11 +119,11 @@
   };
 
   watch([
-    () => internalValue.value,
+    isOpen,
     () => model.value,
     () => validPassword.value
   ], async () => {
-    if (!internalValue.value) {
+    if (!isOpen.value) {
       return;
     }
 
@@ -183,7 +182,7 @@
     }
   };
 
-  watch(() => internalValue.value, (open) => {
+  watch(isOpen, (open) => {
     if (!open) {
       resetRowStates();
     }
@@ -322,7 +321,7 @@
 
       await new Promise(resolve => setTimeout(resolve, 1000));
 
-      internalValue.value = false;
+      close();
       emit('submit');
     } catch (error) {
       console.error(error);
@@ -335,8 +334,8 @@
 </script>
 
 <template>
-  <v-dialog
-    v-model="internalValue"
+  <s-dialog
+    ref="dialog"
     transition="dialog-center-transition"
     width="500"
   >
@@ -558,7 +557,7 @@
       <v-card-actions>
         <v-btn
           variant="text"
-          @click="internalValue = false"
+          @click="close"
         >
           Cancel
         </v-btn>
@@ -568,7 +567,7 @@
           color="warning"
           confirm-text="Confirm"
           title="Exchange off-platform"
-          @confirm="emit('vaultless'); internalValue = false"
+          @confirm="emit('vaultless'); close()"
         >
           <template #activator="attrs">
             <small
@@ -606,7 +605,7 @@
         </v-btn>
       </v-card-actions>
     </v-card>
-  </v-dialog>
+  </s-dialog>
 </template>
 
 <style lang="scss" scoped>

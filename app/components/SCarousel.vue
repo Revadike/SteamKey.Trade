@@ -12,7 +12,7 @@
 
   const currentIndex = ref(0);
   const videoRefs = ref([]);
-  const dialog = ref(false);
+  const { open } = useDialog('dialog');
   const selectedItem = ref({});
 
   const detectMediaType = (url) => {
@@ -83,7 +83,7 @@
 
   const openDialog = (item) => {
     selectedItem.value = item;
-    dialog.value = true;
+    open();
   };
 
   const handleMediaError = (src) => {
@@ -149,12 +149,12 @@
     </v-carousel-item>
   </v-carousel>
 
-  <v-dialog
-    v-model="dialog"
+  <s-dialog
+    ref="dialog"
     max-width="800px"
   >
     <v-img :src="selectedItem.src" />
-  </v-dialog>
+  </s-dialog>
 </template>
 
 <style lang="scss" scoped>

@@ -1,11 +1,9 @@
 <script setup>
   const { user, preferences } = storeToRefs(useAuthStore());
   const { setPreferences } = useAuthStore();
-  const snackbarStore = useSnackbarStore();
   const { User, App } = useORM();
 
-  const internalValue = ref(false);
-  const loading = ref(false);
+  const { isOpen, loading, onSubmit, close } = useDialog('dialog');
 
   const defaults = {
     appColumns: [
@@ -33,7 +31,7 @@
   const customLinks = ref(defaults.appLinks);
 
   // Load current preferences when dialog opens
-  watch(internalValue, (val) => {
+  watch(isOpen, (val) => {
     if (val) {
       selectedProperties.value = [...preferences.value?.appColumns || defaults.appColumns];
       customLinks.value = [...preferences.value?.appLinks || defaults.appLinks];
@@ -68,28 +66,22 @@
     customLinks.value = [...defaults.appLinks];
   };
 
-  const submit = async () => {
-    loading.value = true;
-    try {
-      const instance = new User(user.value.id);
-      const newPeferences = await instance.savePreferences({
-        appColumns: selectedProperties.value,
-        appLinks: customLinks.value
-      });
-      setPreferences(newPeferences);
-      snackbarStore.set('success', 'Table preferences updated');
-      internalValue.value = false;
-    } catch (error) {
-      console.error(error);
-      snackbarStore.set('error', 'Failed to update preferences');
-    }
-    loading.value = false;
-  };
+  const submit = onSubmit(async () => {
+    const instance = new User(user.value.id);
+    const newPreferences = await instance.savePreferences({
+      appColumns: selectedProperties.value,
+      appLinks: customLinks.value
+    });
+    setPreferences(newPreferences);
+  }, {
+    success: 'Table preferences updated',
+    error: 'Failed to update preferences'
+  });
 </script>
 
 <template>
-  <v-dialog
-    v-model="internalValue"
+  <s-dialog
+    ref="dialog"
     width="720"
   >
     <template #activator="attrs">
@@ -261,7 +253,7 @@
         <v-btn
           color="disabled"
           variant="text"
-          @click="internalValue = false"
+          @click="close"
         >
           Cancel
         </v-btn>
@@ -274,7 +266,7 @@
         </v-btn>
       </v-card-actions>
     </v-card>
-  </v-dialog>
+  </s-dialog>
 </template>
 
 <style lang="scss" scoped>
