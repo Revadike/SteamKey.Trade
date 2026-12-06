@@ -128,3 +128,4 @@ Be consistent, DRY, reuse wherever possible, minimize bloat and keep the code as
 
 - `develop` is the working branch; pull requests target `develop`.
 - `master` is production. Pushes to `master` apply migrations and deploy functions via GitHub Actions; `npm run deploy` merges `develop` into `master` first.
+- Commit messages are short, imperative, sentence-case one-liners with no type prefix (`feat:`/`fix:`) and no trailing period; reference issues in parentheses, e.g. `Filter vault entries by revealed (fixes #98)`, and use `Minor fix`/`Minor tweak` for trivial changes. Bodies stay empty apart from co-author trailers.
