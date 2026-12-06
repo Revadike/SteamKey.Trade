@@ -112,7 +112,7 @@ These apply everywhere; `app/AGENTS.md` and `supabase/AGENTS.md` add stack-speci
 - **Reuse and DRY:** reuse existing code before adding new code, and extract shared logic instead of duplicating it.
 - **Keep it small:** prefer the simplest implementation that solves the problem.
 - **Document what is not obvious:** JSDoc for functions, composables, and complex components.
-- **Keep these files current:** update the relevant AGENTS.md when conventions, workflows, or architecture change.
+- **Keep these files current:** update the relevant AGENTS.md when important conventions, workflows, or architectural changes occur.
 
 ### Don'ts
 
