@@ -1,3 +1,11 @@
+## December 7, 2026
+
+* Improved app matching when importing vault entries
+* Added match quality labels to app matches
+* Ambiguous app matches are no longer preselected
+* Require all app matches before encrypting
+* Minor optimizations
+
 ## October 31, 2026
 
 * Fixed processing of app reviews
