@@ -74,6 +74,13 @@ In edge functions the same classes are constructed with an explicit client: `new
 - Metadata: `table`, `fields`, `labels`, `descriptions`, `icons`, `colors`, `enums`, `shortLabels`.
 - Relation descriptors such as `User.statistics`, `User.preferences`, `Collection.apps`, `Collection.relations`, `Trade.apps`, `Trade.activity`, `Trade.views`, `VaultEntry.values` are `{ table, fields }` and are referenced as `` `${Entity.relation.table}.${Entity.relation.fields.x}` `` in select strings and filters.
 
+**App title search (`App.search` / `useSearchApps`)**
+
+- `public.search_apps` is the single ranking entry point. It normalizes titles (lowercase, `unaccent`, punctuation to spaces, letter/digit boundaries split, multi-character roman numerals folded), resolves a bare numeric query as an AppID first, and otherwise retrieves candidates with a GiST trigram KNN scan (`idx_apps_search_trgm`). `confidence` is title similarity in `[0, 1]`; review popularity (`wilson_score`) is only a tie-breaker.
+- Exact normalized copies score `1`. Prefix scores use the token ratio, so the shortest completion wins over DLC/soundtracks, and long-token typos are tolerated via `fuzzystrmatch`. The client maps scores to `App ID match`, `Exact match`, `Strong match`, `Likely match`, or `Weak match` via `getMatchQuality` in `app/composables/search-apps.js`; render the label with the descriptor's `color` (for example `text-${quality.color}`) and do not reintroduce percentage displays based on review counts.
+- Numeric queries keep the AppID hit and still return title matches (for games whose name looks like an AppID).
+- Whenever the top results are tied, several distinct apps are exact matches, or the best match is weak, preselect nothing and keep `Save`/continue disabled until the user chooses. This applies to `DialogMatchApps` and the vault import cards; do not silently fall back to the first result.
+
 **Add or rename a column (spans both runtimes):**
 
 1. Change the declarative schema and RLS in `supabase/schemas/**`.

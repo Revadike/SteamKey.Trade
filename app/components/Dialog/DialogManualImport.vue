@@ -3,7 +3,7 @@
   const { close, isOpen, loading: isLoading } = useDialog('dialog');
   const inputText = ref('');
 
-  const { searchMany } = useSearchApps();
+  const { searchMany, getTopMatch } = useSearchApps();
 
   const selectedFormat = ref(0);
 
@@ -79,14 +79,16 @@
       const batchResults = await searchMany(batch);
       batchResults.forEach(({ query, results }) => {
         queried.value++;
+        const top = getTopMatch(results);
         imports.push({
           query,
           values: data[query].concat(['']),
           type: VaultEntry.enums.type.key,
           suggestions: results.slice(0, 100),
-          appid: results[0]?.item?.appid ?? null,
-          name: results[0]?.item?.names?.[0] ?? query,
-          score: results[0]?.score ?? 1
+          appid: top?.item?.appid ?? null,
+          name: top?.item?.names?.[0] ?? query,
+          score: top?.score ?? 1,
+          quality: top?.quality ?? null
         });
       });
     }

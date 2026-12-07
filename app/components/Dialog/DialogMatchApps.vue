@@ -24,7 +24,7 @@
   const emit = defineEmits(['save']);
 
   const { App } = useORM();
-  const { searchMany } = useSearchApps();
+  const { searchMany, MATCH_QUALITIES, getMatchQuality, hasAmbiguousTopMatch, getTopMatch } = useSearchApps();
 
   const rows = ref([]);
   const isSearching = ref(false);
@@ -63,8 +63,8 @@
     return rows.value.filter(row => !isMatchedRow(row)).length;
   });
 
-  const sameTitleDetections = computed(() => {
-    return rows.value.filter(row => row.exactCollision).length;
+  const ambiguousDetections = computed(() => {
+    return rows.value.filter(row => row.matchCollision && !row.selectedOption).length;
   });
 
   const progressChips = computed(() => {
@@ -86,12 +86,12 @@
         visible: true
       },
       {
-        key: 'same-title',
+        key: 'ambiguous',
         color: 'warning',
         icon: 'mdi-alert-circle-outline',
-        value: sameTitleDetections.value,
-        label: 'same title',
-        visible: sameTitleDetections.value > 0
+        value: ambiguousDetections.value,
+        label: 'need choice',
+        visible: ambiguousDetections.value > 0
       },
       {
         key: 'unresolved',
@@ -132,8 +132,8 @@
         return isMatchedRow(row);
       }
 
-      if (activeFilter.value === 'same-title') {
-        return row.exactCollision;
+      if (activeFilter.value === 'ambiguous') {
+        return row.matchCollision && !row.selectedOption;
       }
 
       if (activeFilter.value === 'unresolved') {
@@ -202,22 +202,6 @@
     return cleanedTitle || originalTitle;
   };
 
-  const getConfidenceColor = (confidence) => {
-    if (confidence >= 90) {
-      return 'success';
-    }
-
-    if (confidence >= 60) {
-      return 'info';
-    }
-
-    if (confidence >= 30) {
-      return 'warning';
-    }
-
-    return 'error';
-  };
-
   const resolveHeader = (appId, header) => {
     if (header) {
       return header;
@@ -230,24 +214,26 @@
     return '/applogo.svg';
   };
 
-  const hasDuplicateExactTitleMatches = (title, results) => {
-    const normalizedInput = `${title ?? ''}`.trim().toLowerCase();
-    if (!normalizedInput) {
-      return false;
-    }
+  const mergeOptions = (existing, incoming) => {
+    const byAppId = new Map(existing.map(option => [option.appid, option]));
 
-    const exactMatches = results.filter((result) => {
-      return (result?.item?.names || []).some(name => `${name ?? ''}`.trim().toLowerCase() === normalizedInput);
+    incoming.forEach((option) => {
+      const current = byAppId.get(option.appid);
+      if (!current || option.confidence > current.confidence) {
+        byAppId.set(option.appid, option);
+      }
     });
 
-    return exactMatches.length > 1;
+    return [...byAppId.values()].sort((a, b) => b.confidence - a.confidence);
   };
 
   const mapResultToOption = (result) => {
-    const rawScore = Math.max(0, Math.min(1, Number(result?.score || 1)));
-    const confidence = Math.round((1 - rawScore) * 1000) / 10;
+    const rawScore = Math.max(0, Math.min(1, Number(result?.score ?? 1)));
+    const confidence = Math.max(0, Math.min(1, Number(result?.confidence ?? (1 - rawScore))));
+    const quality = result?.quality || getMatchQuality(confidence);
     const appId = Number(result?.item?.appid || 0);
     const type = result?.item?.type || App.enums.type.unknown;
+    const typeLabel = getTypeLabel(type);
 
     return {
       title: result?.item?.names?.[0] || `App ${appId}`,
@@ -255,11 +241,11 @@
       appid: appId,
       score: rawScore,
       confidence,
-      confidenceColor: getConfidenceColor(confidence),
+      quality,
       header: resolveHeader(appId, result?.item?.header),
       type,
-      typeLabel: getTypeLabel(type),
-      subtitle: `Match: ${confidence}% | AppID: ${appId} | Type: ${getTypeLabel(type)}`
+      typeLabel,
+      subtitle: `${quality.label} | AppID: ${appId} | Type: ${typeLabel}`
     };
   };
 
@@ -278,38 +264,59 @@
     }, 450);
   };
 
+  const applyResults = (row, results, token) => {
+    row.options = mergeOptions(row.options, results.map(mapResultToOption));
+
+    row.matchCollision = hasAmbiguousTopMatch(row.options);
+    row.manualMode = row.options.length === 0;
+    row.manualEditing = row.manualMode;
+
+    const topOption = getTopMatch(row.options);
+    if (topOption) {
+      setSelectedOption(row, topOption);
+      pulseRow(row, token);
+    } else {
+      setSelectedOption(row, null);
+    }
+  };
+
   const buildManualOption = async (appId) => {
     try {
       const instance = new App(`${appId}`);
       await instance.load();
 
       const type = instance.type || App.enums.type.unknown;
+      const typeLabel = getTypeLabel(type);
+
       return {
         title: instance.title || `App ${appId}`,
         value: appId,
         appid: appId,
         score: 0,
-        confidence: 100,
-        confidenceColor: getConfidenceColor(100),
+        confidence: 1,
+        quality: MATCH_QUALITIES.manual,
         header: resolveHeader(appId, instance.header),
         type,
-        typeLabel: getTypeLabel(type),
-        subtitle: `Match: 100% | AppID: ${appId} | Type: ${getTypeLabel(type)}`
+        typeLabel,
+        subtitle: `Manual match | AppID: ${appId} | Type: ${typeLabel}`
       };
     } catch (error) {
       console.error(error);
+
+      const type = App.enums.type.unknown;
+      const typeLabel = getTypeLabel(type);
 
       return {
         title: `App ${appId}`,
         value: appId,
         appid: appId,
         score: 0,
-        confidence: 100,
-        confidenceColor: getConfidenceColor(100),
+        confidence: 1,
+        quality: MATCH_QUALITIES.manual,
         header: resolveHeader(appId),
-        type: App.enums.type.unknown,
-        typeLabel: getTypeLabel(App.enums.type.unknown),
-        subtitle: `Match: 100% | AppID: ${appId} | Type: ${getTypeLabel(App.enums.type.unknown)}`
+        type,
+        typeLabel,
+        subtitle: `Manual match | AppID: ${appId} | Type: ${typeLabel}`
       };
     }
   };
@@ -340,7 +347,7 @@
         options: [],
         selectedOption: null,
         selectedAppId: null,
-        exactCollision: false,
+        matchCollision: false,
         justMatched: false,
         manualMode: false,
         manualEditing: false
@@ -370,26 +377,38 @@
           row.status = 'matching';
         });
 
-        const batchResults = await searchMany(batchRows.map(row => sanitizeSearchTitle(row.title)), 12);
+        const batchResults = await searchMany(batchRows.map(row => row.title), 12);
 
         if (runToken.value !== currentToken || !modelValue.value) {
           return;
         }
 
         batchRows.forEach((row, index) => {
-          const mappedResults = batchResults[index]?.results || [];
-          row.options = mappedResults.map(mapResultToOption);
-          row.exactCollision = hasDuplicateExactTitleMatches(row.title, mappedResults);
-          row.manualMode = row.options.length === 0;
-          row.manualEditing = row.manualMode;
-
-          const firstOption = row.options[0] || null;
-          setSelectedOption(row, firstOption);
-
-          if (firstOption) {
-            pulseRow(row, currentToken);
-          }
+          applyResults(row, batchResults[index]?.results || [], currentToken);
         });
+
+        // Retry with bracket/parenthesis metadata stripped only when the raw
+        // title produced no confident match, so a 1:1 copy stays exact.
+        const fallbackRows = batchRows.filter((row) => {
+          const stripped = sanitizeSearchTitle(row.title);
+          return stripped !== row.title
+            && (!row.options.length || row.options[0].quality.key === 'weak');
+        });
+
+        if (fallbackRows.length) {
+          const fallbackResults = await searchMany(
+            fallbackRows.map(row => sanitizeSearchTitle(row.title)),
+            12
+          );
+
+          if (runToken.value !== currentToken || !modelValue.value) {
+            return;
+          }
+
+          fallbackRows.forEach((row, index) => {
+            applyResults(row, fallbackResults[index]?.results || [], currentToken);
+          });
+        }
       }
     } finally {
       if (runToken.value === currentToken) {
@@ -614,7 +633,7 @@
                         :title="item.title"
                       >
                         <v-chip
-                          v-if="item.exactCollision"
+                          v-if="item.matchCollision && !item.selectedOption"
                           class="mr-1 mt-n1"
                           color="warning"
                           size="x-small"
@@ -625,11 +644,11 @@
                             icon="mdi-alert-circle-outline"
                             start
                           />
-                          Same title
+                          Choose one
                         </v-chip>
 
                         <v-chip
-                          v-if="!item.selectedOption"
+                          v-else-if="!item.selectedOption"
                           class="mr-1 mt-n1"
                           color="warning"
                           size="x-small"
@@ -680,7 +699,22 @@
                         v-else-if="item.selectedOption"
                         class="text-caption text-medium-emphasis text-wrap"
                       >
-                        Matched <strong>{{ item.selectedOption.title }}</strong> with <strong :class="`text-${item.selectedOption.confidenceColor}`">{{ item.selectedOption.confidence }}%</strong> confidence
+                        <strong :class="`text-${item.selectedOption.quality.color}`">{{ item.selectedOption.quality.label }}</strong>
+                        <strong class="ml-1">{{ item.selectedOption.title }}</strong>
+                      </div>
+
+                      <div
+                        v-else-if="item.matchCollision"
+                        class="text-caption text-medium-emphasis text-wrap"
+                      >
+                        Multiple matches — choose the correct app.
+                      </div>
+
+                      <div
+                        v-else-if="item.options.length"
+                        class="text-caption text-medium-emphasis text-wrap"
+                      >
+                        No confident match — choose the correct app or search manually.
                       </div>
 
                       <div
@@ -754,11 +788,11 @@
                           <template #subtitle>
                             <div class="d-flex align-center ga-1 flex-wrap">
                               <v-chip
-                                :color="optionItem.raw.confidenceColor"
+                                :color="optionItem.raw.quality.color"
                                 size="x-small"
                                 variant="tonal"
                               >
-                                {{ optionItem.raw.confidence }}%
+                                {{ optionItem.raw.quality.label }}
                               </v-chip>
 
                               <v-chip

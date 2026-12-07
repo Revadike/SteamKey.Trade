@@ -3,6 +3,12 @@ set check_function_bodies=off;
 -- Enable pgroonga extension for full-text search
 create extension if not exists pgroonga with schema extensions;
 
+-- Enable trigram similarity for ranking app title matches
+create extension if not exists pg_trgm with schema extensions;
+
+-- Enable edit distance for token-level typo tolerance
+create extension if not exists fuzzystrmatch with schema extensions;
+
 -- Enable cron extension
 create extension pg_cron with schema pg_catalog;
 grant usage on schema cron to postgres;

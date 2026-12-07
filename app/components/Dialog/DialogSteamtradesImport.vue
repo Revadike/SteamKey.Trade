@@ -27,7 +27,7 @@
     }
   });
 
-  const { searchMany } = useSearchApps();
+  const { searchMany, MATCH_QUALITIES, getTopMatch } = useSearchApps();
   const queried = ref(0);
   const importToVault = async () => {
     isLoading.value = true;
@@ -41,7 +41,8 @@
           suggestions: [],
           appid,
           name: null,
-          score: 0
+          score: 0,
+          quality: MATCH_QUALITIES.appid
         });
       });
 
@@ -59,13 +60,15 @@
           }
 
           queried.value++;
+          const top = getTopMatch(results);
           imports.push({
             query,
             values: [''],
             suggestions: results.slice(0, 100),
-            appid: results[0]?.item?.appid ?? null,
-            name: results[0]?.item?.names?.[0] ?? query,
-            score: results[0]?.score ?? 1
+            appid: top?.item?.appid ?? null,
+            name: top?.item?.names?.[0] ?? query,
+            score: top?.score ?? 1,
+            quality: top?.quality ?? null
           });
         }
       }

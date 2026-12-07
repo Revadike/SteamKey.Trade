@@ -21,7 +21,7 @@
 
   const seeAll = ref(false);
 
-  const { searchMany } = useSearchApps();
+  const { searchMany, MATCH_QUALITIES, getTopMatch } = useSearchApps();
   const importingSteamInventory = ref(false);
   const importSteamInventory = async () => {
     importingSteamInventory.value = true;
@@ -49,6 +49,7 @@
           name: null,
           query: appid,
           score: 0,
+          quality: MATCH_QUALITIES.appid,
           suggestions: [],
           type: VaultEntry.enums.type.gift,
           values: Array(count).fill(null)
@@ -62,11 +63,13 @@
 
         batchResults.forEach(({ query, results }) => {
           const count = queries.filter(q => q === query).length;
+          const top = getTopMatch(results);
           items.push({
-            appid: results[0]?.item?.appid ?? null,
-            name: results[0]?.item?.names?.[0] ?? query,
+            appid: top?.item?.appid ?? null,
+            name: top?.item?.names?.[0] ?? query,
             query,
-            score: results[0]?.score ?? 1,
+            score: top?.score ?? 1,
+            quality: top?.quality ?? null,
             suggestions: results.slice(0, 10),
             type: VaultEntry.enums.type.gift,
             values: Array(count).fill(null)
@@ -113,6 +116,7 @@
         name: null,
         query: appid,
         score: 0,
+        quality: MATCH_QUALITIES.appid,
         suggestions: [],
         type: VaultEntry.enums.type.key,
         values: ['']
@@ -172,6 +176,7 @@
         name: null,
         query: row[Collection.apps.fields.appId],
         score: 0,
+        quality: MATCH_QUALITIES.appid,
         suggestions: [],
         type: VaultEntry.enums.type.key,
         values: ['']
@@ -186,9 +191,31 @@
     }
   };
 
-  const scoreToPercent = (score) => {
-    return Math.round((1 - score) * 1000) / 10;
+  const matchMeta = (item) => {
+    if (item?.appid == null) {
+      return {
+        label: item?.suggestions?.length ? 'Choose one' : 'No title match',
+        color: 'warning',
+        suffix: ''
+      };
+    }
+
+    if (!item?.quality) {
+      return { label: 'No title match', color: 'warning', suffix: '' };
+    }
+
+    return {
+      label: item.quality.label,
+      color: item.quality.color || 'info',
+      suffix: item.quality.key === 'appid' ? ` · ${item.query}` : ` · '${item.query}'`
+    };
   };
+
+  const unresolvedMatches = computed(() => {
+    return imports.value.filter(item => item.appid == null).length;
+  });
+
+  const hasUnresolvedMatches = computed(() => unresolvedMatches.value > 0);
 
   const setImports = (items) => {
     imports.value = items;
@@ -251,10 +278,11 @@
     }
   };
 
-  const changeTo = ({ item, score }, index) => {
+  const changeTo = ({ item, score, quality }, index) => {
     imports.value[index].appid = item.appid;
     imports.value[index].name = item.names[0];
     imports.value[index].score = score;
+    imports.value[index].quality = quality ?? null;
   };
 
   const itemsPerPage = computed(() => {
@@ -464,7 +492,7 @@
             />
             <v-btn
               v-if="!showSearch && step === 3"
-              :disabled="encrypted || imports.every(item => !item.values.filter(Boolean).length)"
+              :disabled="encrypted || hasUnresolvedMatches || imports.every(item => !item.values.filter(Boolean).length)"
               variant="tonal"
               @click="encryptAll"
             >
@@ -475,6 +503,7 @@
             </v-btn>
             <v-btn
               v-if="!showSearch && step === 4"
+              :disabled="hasUnresolvedMatches"
               :loading="isLoading"
               variant="tonal"
               @click="submitVaultEntries"
@@ -554,6 +583,16 @@
         </template>
 
         <template #default="{ items, page }">
+          <v-alert
+            v-if="!showSearch && hasUnresolvedMatches"
+            class="mb-4"
+            density="compact"
+            icon="mdi-alert-circle-outline"
+            type="warning"
+            variant="tonal"
+          >
+            Choose a match (or delete) for {{ unresolvedMatches }} item{{ unresolvedMatches === 1 ? '' : 's' }} before continuing.
+          </v-alert>
           <v-row>
             <v-col
               v-for="(item, i) in items"
@@ -567,6 +606,7 @@
                 rounded
               >
                 <nuxt-link
+                  v-if="item.raw.appid"
                   rel="noopener"
                   target="_blank"
                   :to="`/app/${item.raw.appid}`"
@@ -580,13 +620,27 @@
                     :src="`https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${item.raw.appid}/header.jpg`"
                   />
                 </nuxt-link>
+                <v-img
+                  v-else
+                  :alt="item.raw.name"
+                  class="bg-surface-variant"
+                  cover
+                  height="150"
+                  src="/applogo.svg"
+                />
 
                 <v-list-item
                   density="comfortable"
                   lines="two"
-                  :subtitle="`Matched '${item.raw.query}' with ${scoreToPercent(item.raw.score)}% confidence`"
                   :title="item.raw.name"
                 >
+                  <template #subtitle>
+                    <span :class="`text-${matchMeta(item.raw).color}`">{{ matchMeta(item.raw).label }}</span>
+                    <span
+                      v-if="matchMeta(item.raw).suffix"
+                      class="text-medium-emphasis"
+                    >{{ matchMeta(item.raw).suffix }}</span>
+                  </template>
                   <template #title>
                     <v-menu location="bottom">
                       <template #activator="{ props }">
@@ -626,7 +680,8 @@
                             {{ suggestion.item.names[0] || `Unknown App ${suggestion.item.appid}` }}
                           </v-list-item-title>
                           <v-list-item-subtitle>
-                            Match: {{ scoreToPercent(suggestion.score) }}% | AppID: {{ suggestion.item.appid }}
+                            <span :class="`text-${suggestion.quality?.color || 'info'}`">{{ suggestion.quality?.label ?? 'Match' }}</span>
+                            | AppID: {{ suggestion.item.appid }}
                           </v-list-item-subtitle>
                         </v-list-item>
                       </v-list>
