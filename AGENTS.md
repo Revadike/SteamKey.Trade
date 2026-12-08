@@ -74,6 +74,10 @@ In edge functions the same classes are constructed with an explicit client: `new
 - Metadata: `table`, `fields`, `labels`, `descriptions`, `icons`, `colors`, `enums`, `shortLabels`.
 - Relation descriptors such as `User.statistics`, `User.preferences`, `Collection.apps`, `Collection.relations`, `Trade.apps`, `Trade.activity`, `Trade.views`, `VaultEntry.values` are `{ table, fields }` and are referenced as `` `${Entity.relation.table}.${Entity.relation.fields.x}` `` in select strings and filters.
 
+**Master collections cache (`useCollectionsStore`)**
+
+`library`/`wishlist`/`tradelist`/`blacklist` hold the app IDs of the four master collections, including their subcollections. Do not cache master membership anywhere else: the store subscribes to its own `collections` rows on Realtime, and `touch_master_collections` bumps `updated_at` on every ancestor master whenever `collection_apps` or `collection_relations` change, so changes made elsewhere (trades, vault deletions, automatic Steam syncs, other tabs) reach it too. Master collections are only ever demoted, never deleted, so every change is an insert or update.
+
 **App title search (`App.search` / `useSearchApps`)**
 
 - `public.search_apps` is the single ranking entry point. It normalizes titles (lowercase, `unaccent`, punctuation to spaces, letter/digit boundaries split, multi-character roman numerals folded), resolves a bare numeric query as an AppID first, and otherwise retrieves candidates with a GiST trigram KNN scan (`idx_apps_search_trgm`). `confidence` is title similarity in `[0, 1]`; review popularity (`wilson_score`) is only a tie-breaker.

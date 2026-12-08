@@ -14,6 +14,9 @@ export const useCollectionsStore = defineStore('collections', () => {
   const tradelist = ref([]);
   const blacklist = ref([]);
 
+  let channel = null;
+  let refreshTimer = null;
+
   const inCollection = computed(() => (type, appid) => {
     if (typeof type !== 'string' || isNaN(appid)) {
       return false;
@@ -73,7 +76,74 @@ export const useCollectionsStore = defineStore('collections', () => {
     return setCollection('blacklist', appids);
   };
 
+  /**
+   * Reloads the cached master collections. Bursts of changes (e.g. one trade touching
+   * several collections) are coalesced into a single request.
+   */
+  const refresh = () => {
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(async () => {
+      const { user } = useAuthStore();
+      if (!user?.id) {
+        return;
+      }
+
+      const { Collection } = useORM();
+      try {
+        const masterCollections = await Collection.getMasterCollectionsApps(useSupabaseClient(), user.id);
+
+        // Skip when the session changed while fetching, so another user's cache never leaks
+        if (useAuthStore().user?.id !== user.id) {
+          return;
+        }
+
+        for (const type in masterCollections || {}) {
+          setCollection(type, masterCollections[type] || []);
+        }
+      } catch (error) {
+        console.error('Error fetching master collections:', error);
+      }
+    }, 500);
+  };
+
+  const unsubscribe = () => {
+    if (!channel) {
+      return;
+    }
+
+    useSupabaseClient().removeChannel(channel);
+    channel = null;
+  };
+
+  /**
+   * Subscribes to changes of the current user's collections. Every master collection
+   * membership change bumps its `updated_at`, which is what this listens for.
+   */
+  const subscribe = () => {
+    const { user } = useAuthStore();
+    if (channel || !user?.id) {
+      return;
+    }
+
+    channel = useSupabaseClient()
+      .channel(`collections-${user.id}`)
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'collections',
+        filter: `user_id=eq.${user.id}`
+      }, () => refresh())
+      .subscribe((status) => {
+        // Changes are missed while the channel is down, so reload after connecting
+        if (status === 'SUBSCRIBED') {
+          refresh();
+        }
+      });
+  };
+
   const reset = () => {
+    unsubscribe();
+    clearTimeout(refreshTimer);
     library.value = [];
     wishlist.value = [];
     tradelist.value = [];
@@ -95,6 +165,8 @@ export const useCollectionsStore = defineStore('collections', () => {
     setWishlist,
     setTradelist,
     setBlacklist,
+    refresh,
+    subscribe,
     reset
   };
 }, {

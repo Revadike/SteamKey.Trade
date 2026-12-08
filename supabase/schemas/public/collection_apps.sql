@@ -472,6 +472,32 @@ after insert on collection_apps
 for each row
 execute function collection_apps_sync_wishlist();
 
+-- Create trigger function to bump the master collections that contain the changed apps
+create or replace function collection_apps_touch_master_collections()
+returns trigger
+set search_path = ''
+as $$
+begin
+  perform public.touch_master_collections(array(
+    select collection_id from changed_rows
+  ));
+
+  return null;
+end;
+$$ language plpgsql security definer;
+
+create trigger collection_apps_after_insert_touch_master
+after insert on collection_apps
+referencing new table as changed_rows
+for each statement
+execute function collection_apps_touch_master_collections();
+
+create trigger collection_apps_after_delete_touch_master
+after delete on collection_apps
+referencing old table as changed_rows
+for each statement
+execute function collection_apps_touch_master_collections();
+
 -- Enable RLS
 alter table collection_apps enable row level security;
 

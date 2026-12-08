@@ -343,6 +343,7 @@
             </v-list-item-title>
           </v-list-item>
           <dialog-confirm
+            v-if="!item.master"
             color="error"
             confirm-text="Delete"
             title="Delete Collection"

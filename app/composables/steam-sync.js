@@ -3,7 +3,7 @@ import { FunctionsHttpError } from '@supabase/supabase-js';
 export const useSteamSync = (type) => {
   const supabase = useSupabaseClient();
   const snackbarStore = useSnackbarStore();
-  const { user, updateUserCollections } = useAuthStore();
+  const { user } = useAuthStore();
   const { Collection } = useORM();
 
   const loading = ref(false);
@@ -22,7 +22,6 @@ export const useSteamSync = (type) => {
         throw error;
       }
 
-      await updateUserCollections();
       const isWishlist = type === Collection.enums.type.wishlist;
       const successMsg = isWishlist ? 'Steam Wishlist synchronized' : 'Steam Library synchronized';
       const collectionId = isWishlist ? data.wishlist : data.library;

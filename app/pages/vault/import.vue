@@ -3,7 +3,7 @@
   import { useDisplay } from 'vuetify';
 
   const { Collection, VaultEntry } = useORM();
-  const { user, updateUserCollections } = useAuthStore();
+  const { user } = useAuthStore();
   const { encrypt } = useVaultSecurity();
   const { smAndUp, xlAndUp, mobile } = useDisplay();
 
@@ -252,8 +252,6 @@
           tradelistCount = newAppids.length;
         }
       }
-
-      await updateUserCollections();
 
       isLoading.value = false;
       await navigateTo('/vault');

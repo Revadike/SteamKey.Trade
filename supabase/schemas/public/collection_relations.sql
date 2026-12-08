@@ -93,3 +93,32 @@ create trigger prevent_master_collection_parent_trigger
 before insert or update on collection_relations
 for each row
 execute function prevent_master_collection_parent();
+
+-- Create trigger function to bump the master collections that contain either side of a
+-- changed relation
+create or replace function collection_relations_touch_master_collections()
+returns trigger
+set search_path = ''
+as $$
+begin
+  perform public.touch_master_collections(array(
+    select collection_id from changed_rows
+    union
+    select parent_id from changed_rows
+  ));
+
+  return null;
+end;
+$$ language plpgsql security definer;
+
+create trigger collection_relations_after_insert_touch_master
+after insert on collection_relations
+referencing new table as changed_rows
+for each statement
+execute function collection_relations_touch_master_collections();
+
+create trigger collection_relations_after_delete_touch_master
+after delete on collection_relations
+referencing old table as changed_rows
+for each statement
+execute function collection_relations_touch_master_collections();

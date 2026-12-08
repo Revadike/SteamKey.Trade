@@ -82,23 +82,6 @@ export const useAuthStore = defineStore('auth', () => {
     notificationCount.value = count;
   };
 
-  const updateUserCollections = () => {
-    const supabase = useSupabaseClient();
-    const { Collection } = useORM();
-    const collectionsStore = useCollectionsStore();
-
-    Collection.getMasterCollectionsApps(supabase, user.value.id)
-      .then((masterCollections) => {
-        for (const type in masterCollections) {
-          const appIds = masterCollections[type] || [];
-          collectionsStore.setCollection(type, appIds);
-        }
-      })
-      .catch((error) => {
-        console.error('Error fetching master collections:', error);
-      });
-  };
-
   const onAuthStateChange = (authEvent, session) => {
     const supabase = useSupabaseClient();
     const { User } = useORM();
@@ -128,7 +111,8 @@ export const useAuthStore = defineStore('auth', () => {
       userInstance.load().then(() => {
         setUser(userInstance.toObject());
 
-        updateUserCollections();
+        collectionsStore.refresh();
+        collectionsStore.subscribe();
       });
 
       userInstance.getPreferences().then((prefs) => {
@@ -136,6 +120,10 @@ export const useAuthStore = defineStore('auth', () => {
       });
 
       navigateTo(fromPath.value || '/');
+    } else if (newUser) {
+      // Restored session, e.g. on page load: catch up on changes made while away
+      collectionsStore.refresh();
+      collectionsStore.subscribe();
     }
 
     // Restore the password expiry timer
@@ -165,7 +153,6 @@ export const useAuthStore = defineStore('auth', () => {
     setPhotoUrl,
     setPublicKey,
     setNotificationCount,
-    updateUserCollections,
     onAuthStateChange
   };
 }, {

@@ -5,7 +5,7 @@
   import { formatDate, formatNumber, slugify } from '~/assets/js/format';
 
   const { App, Collection } = useORM();
-  const { user: authUser, isLoggedIn, updateUserCollections } = useAuthStore();
+  const { user: authUser, isLoggedIn } = useAuthStore();
   const { inLibrary, inWishlist, inBlacklist, inTradelist } = storeToRefs(useCollectionsStore());
   const route = useRoute();
   const appid = route.params.id;
@@ -100,7 +100,6 @@
       // Master membership includes apps in (nested) subcollections, so remove from those too
       const subcollections = await instance.getSubcollections(true);
       await Promise.all([instance, ...subcollections].map(collection => collection.removeApps([appid])));
-      await updateUserCollections();
       snackbarStore.set('success', `Removed from your ${type}${subcollections.length ? ` and its ${subcollections.length} subcollections` : ''}`);
     } catch (error) {
       console.error(error);

@@ -21,7 +21,8 @@ export class Collection extends Entity {
       startsAt: 'starts_at',
       endsAt: 'ends_at',
       updatedAt: 'updated_at',
-      createdAt: 'created_at'
+      createdAt: 'created_at',
+      syncedAt: 'synced_at'
     });
   }
 
@@ -194,6 +195,13 @@ export class Collection extends Entity {
           format: 'date-time',
           title: 'Created At',
           description: 'The date when the collection was created.'
+        },
+        syncedAt: {
+          type: 'string',
+          format: 'date-time',
+          nullable: true,
+          title: 'Synced At',
+          description: 'Timestamp of the last synchronization with an external source, e.g. Steam.'
         }
       }
     });

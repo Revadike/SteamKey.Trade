@@ -3,7 +3,7 @@
 
   const snackbarStore = useSnackbarStore();
   const { Collection } = useORM();
-  const { updateUserCollections, user } = useAuthStore();
+  const { user } = useAuthStore();
   const router = useRouter();
 
   const props = defineProps({
@@ -161,11 +161,6 @@
         const subInstance = new Collection(data);
         return instance.addSubcollection(subInstance);
       }));
-
-      // If the collection is a master collection, update user collections state
-      if (instance.master) {
-        await updateUserCollections();
-      }
 
       snackbarStore.set('success', isNew ? 'Collection created' : 'Collection saved');
       await navigateTo(`/collection/${instance.id}`);

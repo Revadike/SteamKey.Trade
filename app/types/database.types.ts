@@ -289,6 +289,7 @@ export type Database = {
           master: boolean | null
           private: boolean | null
           starts_at: string | null
+          synced_at: string | null
           title: string
           type: Database['public']['Enums']['collection_type']
           updated_at: string | null
@@ -304,6 +305,7 @@ export type Database = {
           master?: boolean | null
           private?: boolean | null
           starts_at?: string | null
+          synced_at?: string | null
           title: string
           type?: Database['public']['Enums']['collection_type']
           updated_at?: string | null
@@ -318,6 +320,7 @@ export type Database = {
           master?: boolean | null
           private?: boolean | null
           starts_at?: string | null
+          synced_at?: string | null
           title?: string
           type?: Database['public']['Enums']['collection_type']
           updated_at?: string | null
@@ -1365,6 +1368,7 @@ export type Database = {
         Returns: undefined
       }
       slugify: { Args: { v: string }, Returns: string }
+      touch_master_collections: { Args: { p_collection_ids: string[] }, Returns: undefined }
       trades_sync_collections: { Args: { p_trade_id: string }, Returns: undefined }
       update_vault_count: {
         Args: { p_app_id: number, p_delta: number, p_user_id: string }

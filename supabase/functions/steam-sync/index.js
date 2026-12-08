@@ -25,10 +25,10 @@ const syncCollection = async (supabase, user, collectionType, fetchApps) => {
   }
 
   // Do not sync more than once per hour
-  if (Date.now() - new Date(collection.updatedAt) < 1000 * 60 * 60) {
+  if (Date.now() - new Date(collection.syncedAt) < 1000 * 60 * 60) {
     const name = collectionType.charAt(0).toUpperCase() + collectionType.slice(1);
-    const minutesRemaining = Math.ceil((1000 * 60 * 60 - (Date.now() - new Date(collection.updatedAt))) / (1000 * 60));
-    throw new Error(`${name} was updated too recently. Please wait ${minutesRemaining} more minutes before syncing again.`);
+    const minutesRemaining = Math.ceil((1000 * 60 * 60 - (Date.now() - new Date(collection.syncedAt))) / (1000 * 60));
+    throw new Error(`${name} was synchronized too recently. Please wait ${minutesRemaining} more minutes before syncing again.`);
   }
 
   const newApps = await fetchApps();
@@ -85,7 +85,7 @@ const syncCollection = async (supabase, user, collectionType, fetchApps) => {
     }
   }
 
-  collection.updatedAt = new Date();
+  collection.syncedAt = new Date();
   await collection.save();
   return collection;
 };
