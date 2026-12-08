@@ -98,6 +98,10 @@ Set `search_path` explicitly and schema-qualify every object inside the function
 4. `npm run supabase:types`, then update the entity `fields`/`schema` in `supabase/functions/_entities` (root `AGENTS.md`).
 5. `npm run lint` (local stack running).
 
+**Tags**
+
+`public.tags` is an admin-curated, read-only vocabulary: one row per tag title (`title` unique) holding `color`, `icon`, and `types` — the `tag_type` values the tag is offered for (collection types plus `vault`). Rows are added by hand, never by app code; `collection_tags`/`vault_tags` store only `tag_id` + `body`, and the client filters its picker with `types`.
+
 **Add an edge function**
 
 1. Create `supabase/functions/<name>/index.js`.

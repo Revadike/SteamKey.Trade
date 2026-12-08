@@ -334,7 +334,7 @@
                   vertical
                 />
 
-                <dialog-add-tag
+                <dialog-tag
                   :apps="selectedApps"
                   :collection-type="collection.type"
                   @submit="selectedApps = []; appsTable.refresh()"
@@ -354,7 +354,7 @@
                       Add tag
                     </v-btn>
                   </template>
-                </dialog-add-tag>
+                </dialog-tag>
 
                 <v-divider
                   v-if="$vuetify.display.mdAndUp"

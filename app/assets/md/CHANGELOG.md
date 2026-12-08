@@ -1,3 +1,7 @@
+## December 8, 2026
+
+* Improved collection tags with colored icon chips, inline editing, and quick add
+
 ## December 7, 2026
 
 * Improved app matching

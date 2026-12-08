@@ -117,11 +117,14 @@ begin
     return;
   end if;
 
-  -- Find tag id for 'Count' tag of type 'tradelist'
-  select id into v_tag_id from public.tags where title = 'Count' and type = 'tradelist';
+  -- Find tag id for 'Count' tag, offered in tradelists
+  select id into v_tag_id from public.tags where title = 'Count';
   if v_tag_id is null then
     -- Optionally, create the tag if not exists
-    insert into public.tags (title, type) values ('Count', 'tradelist') returning id into v_tag_id;
+    insert into public.tags (title, types) values ('Count', array['tradelist'::public.tag_type]) returning id into v_tag_id;
+  else
+    -- Make sure tradelists offer the tag
+    update public.tags set types = types || 'tradelist'::public.tag_type where id = v_tag_id and not ('tradelist' = any(types));
   end if;
 
   -- Check if tag already exists for this app in master tradelist

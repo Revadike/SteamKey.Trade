@@ -704,4 +704,80 @@ export class Collection extends Entity {
       throw error;
     }
   }
+
+  /**
+   * Attach tags to apps in a collection, overwriting the value of tags that already exist.
+   * @param {import('@supabase/supabase-js').SupabaseClient} supabase - The Supabase client.
+   * @param {Object|Object[]} data - Tag row data (`collectionId`, `appId`, `tagId`, `body`), or an array of rows.
+   * @returns {Promise<Object[]>} The created or updated tag rows.
+   */
+  static async upsertTags(supabase, data) {
+    if (!supabase || !data) {
+      throw new Error('Missing required parameters');
+    }
+
+    const { fields } = Collection.tags;
+    const onConflict = [fields.collectionId, fields.appId, fields.tagId].join(',');
+    const records = (Array.isArray(data) ? data : [data]).map(record => Collection.toDB(record, fields));
+
+    const { data: upserted, error } = await supabase
+      .from(Collection.tags.table)
+      .upsert(records, { onConflict })
+      .select();
+
+    if (error) {
+      throw error;
+    }
+
+    return upserted.map(record => Collection.fromDB(record, fields));
+  }
+
+  /**
+   * Update the value of a tag attached to an app in a collection.
+   * @param {import('@supabase/supabase-js').SupabaseClient} supabase - The Supabase client.
+   * @param {Object} key - The tag row identity (`collectionId`, `appId`, `tagId`).
+   * @param {string|null} body - The new value.
+   * @returns {Promise<Object[]>} The updated tag rows.
+   */
+  static async updateTag(supabase, { collectionId, appId, tagId }, body) {
+    if (!supabase || !collectionId || !appId || !tagId) {
+      throw new Error('Missing required parameters');
+    }
+
+    const { data: updated, error } = await supabase
+      .from(Collection.tags.table)
+      .update({ [Collection.tags.fields.body]: body })
+      .match(Collection.toDB({ collectionId, appId, tagId }, Collection.tags.fields))
+      .select();
+
+    if (error) {
+      throw error;
+    }
+
+    return updated.map(record => Collection.fromDB(record, Collection.tags.fields));
+  }
+
+  /**
+   * Remove a tag from an app in a collection.
+   * @param {import('@supabase/supabase-js').SupabaseClient} supabase - The Supabase client.
+   * @param {Object} key - The tag row identity (`collectionId`, `appId`, `tagId`).
+   * @returns {Promise<Object[]>} The removed tag rows.
+   */
+  static async deleteTag(supabase, { collectionId, appId, tagId }) {
+    if (!supabase || !collectionId || !appId || !tagId) {
+      throw new Error('Missing required parameters');
+    }
+
+    const { data: deleted, error } = await supabase
+      .from(Collection.tags.table)
+      .delete()
+      .match(Collection.toDB({ collectionId, appId, tagId }, Collection.tags.fields))
+      .select();
+
+    if (error) {
+      throw error;
+    }
+
+    return deleted.map(record => Collection.fromDB(record, Collection.tags.fields));
+  }
 }

@@ -3,6 +3,8 @@
   import { VDataTable } from 'vuetify/components';
   import { formatNumber, slugify } from '~/assets/js/format';
 
+  defineOptions({ inheritAttrs: false });
+
   const { App, Collection, VaultEntry, Trade } = useORM();
   const supabase = useSupabaseClient();
   const { preferences, isLoggedIn, user } = storeToRefs(useAuthStore());
@@ -152,7 +154,8 @@
     }
   };
 
-  const { names: tagNames } = storeToRefs(useTagsStore());
+  const tagsStore = useTagsStore();
+  const { names: tagNames } = storeToRefs(tagsStore);
   const getTags = (item) => {
     if (!item?.collection?.[0]?.tags?.length && !item.snapshot?.tags?.length) {
       return [];
@@ -168,18 +171,28 @@
     return tags.map(tag => Collection.fromDB(tag, fields));
   };
 
-  const deleteTag = async (tag) => {
-    const { fields, table } = Collection.tags;
-    const { error } = await supabase
-      .from(table)
-      .delete()
-      .eq(fields.collectionId, tag.collectionId)
-      .eq(fields.appId, tag.appId)
-      .eq(fields.tagId, tag.tagId);
+  const getTagStyle = tagId => tagsStore.getStyle(tagId);
+  const tagLabel = tag => `${tagNames.value?.[tag.tagId] ?? 'Tag'}${tag.body ? `: ${tag.body}` : ''}`;
 
-    if (!error) {
-      tag = null;
-    }
+  const isOwner = item => item.collection?.[0]?.[Collection.fields.userId] === user.value?.id;
+
+  const tagDialog = useTemplateRef('tagDialog');
+  const tagDialogApps = ref([]);
+  const tagDialogTag = ref(null);
+  const tagDialogCollectionType = ref(null);
+
+  /**
+   * Open the tag dialog for a single app, optionally editing an existing tag.
+   *
+   * @param {Object} item - The app row
+   * @param {Object} [tag] - The existing tag to edit
+   */
+  const openTagDialog = (item, tag = null) => {
+    tagDialogApps.value = [item];
+    tagDialogTag.value = tag;
+    tagDialogCollectionType.value = item.collection?.[0]?.[Collection.fields.type] ?? null;
+
+    nextTick(() => tagDialog.value?.open());
   };
 
   const isSelected = id => !!selected.value.find(v => v.id.toString() === id.toString());
@@ -252,6 +265,7 @@
     collection:${Collection.apps.table}${allowIncludeApps ? '' : '!inner'}(
       ${Collection.apps.fields.collectionId},
       ...${Collection.table}(
+        ${Collection.fields.type},
         ${Collection.fields.userId},
         tags:${Collection.tags.table}!inner(
           ${Collection.tags.fields.collectionId},
@@ -677,7 +691,7 @@
   <component
     :is="component"
     ref="table"
-    v-bind="tableProps"
+    v-bind="{ ...tableProps, ...$attrs }"
     v-model="selected"
     class="app-table"
     :row-props="({ item }) => ({ class: getRowClass(item) })"
@@ -1192,46 +1206,65 @@
               </template>
             </td>
 
+            <div
+              v-if="isOwner(item) || getTags(item).length"
+              class="app-tags"
+            >
+              <v-chip
+                v-for="tag in getTags(item)"
+                :key="tag.tagId"
+                v-tooltip:top="tagLabel(tag)"
+                :aria-label="tagLabel(tag)"
+                class="app-tags__chip"
+                :color="getTagStyle(tag.tagId).color"
+                density="compact"
+                :link="isOwner(item)"
+                size="small"
+                variant="tonal"
+                @click.stop="isOwner(item) && openTagDialog(item, tag)"
+              >
+                <v-icon
+                  :icon="getTagStyle(tag.tagId).icon"
+                  size="14"
+                  :start="Boolean(tag.body)"
+                />
+                <span v-if="tag.body">{{ tag.body }}</span>
+              </v-chip>
+              <v-chip
+                v-if="isOwner(item)"
+                v-tooltip:top="'Add tag'"
+                aria-label="Add tag"
+                class="app-tags__chip app-tags__add"
+                color="primary"
+                density="compact"
+                size="small"
+                variant="tonal"
+                @click.stop="openTagDialog(item)"
+              >
+                <v-icon
+                  icon="mdi-plus"
+                  size="14"
+                />
+              </v-chip>
+            </div>
+
             <nuxt-link
               v-if="!showSelect"
               class="row-link"
               :to="`/app/${item.id}`"
             />
           </tr>
-          <tr :style="{ zIndex: 2, position: 'relative' }">
-            <td
-              v-if="getTags(item).length"
-              class="pa-0 h-0"
-              colspan="100%"
-            >
-              <v-chip-group
-                class="chips mt-n5"
-                :show-arrows="false"
-              >
-                <v-chip
-                  v-for="tag in getTags(item)"
-                  :key="tag.tagId"
-                  class="font-weight-bold bg-yellow elevation-10"
-                  :closable="item.collection[0][Collection.fields.userId] === user.id"
-                  close-icon="mdi-close"
-                  density="compact"
-                  size="small"
-                  variant="flat"
-                  @click:close="deleteTag(tag)"
-                >
-                  {{ tagNames[tag.tagId] }}{{ tag.body ? `: ${tag.body}` : '' }}
-                </v-chip>
-              </v-chip-group>
-            </td>
-            <!-- <td
-              v-else
-              style="height: 16px; padding: 0;"
-            /> -->
-          </tr>
         </template>
       </tbody>
     </template>
   </component>
+  <dialog-tag
+    ref="tagDialog"
+    :apps="tagDialogApps"
+    :collection-type="tagDialogCollectionType"
+    :tag="tagDialogTag"
+    @submit="refresh"
+  />
 </template>
 
 <style lang="scss" scoped>
@@ -1240,6 +1273,14 @@
     flex-grow: 1;
     overflow-x: hidden;
     overflow-y: auto;
+    /* Reclaim room for the tag strip overhang so the first chip is not clipped */
+    margin-left: -6px;
+    padding-left: 6px;
+
+    ::v-deep(.v-table__wrapper) {
+      margin-left: -6px;
+      padding-left: 6px;
+    }
 
     .row-link {
       position: absolute;
@@ -1252,6 +1293,52 @@
       overflow: hidden;
       z-index: 1;                 /* Ensure link is above cell content */
       display: block;             /* Make it fill its bounding box */
+    }
+
+    .app-tags {
+      position: absolute;
+      right: 0;
+      bottom: -3px;
+      left: -4px;
+      z-index: 3;
+      display: flex;
+      gap: 5px;
+      align-items: center;
+      padding: 0;
+      pointer-events: none;
+    }
+
+    .app-tags__chip {
+      flex: 0 0 auto;
+      padding: 0 8px;
+      background-color: rgb(var(--v-theme-surface));
+      background-color: color-mix(in srgb, currentColor 22%, rgb(var(--v-theme-surface)));
+      border: 1px solid currentColor;
+      border-radius: 6px;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+      font-weight: 500;
+      pointer-events: auto;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+
+      ::v-deep(.v-chip__underlay) {
+        display: none;
+      }
+
+      &.v-chip--link:hover {
+        box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35);
+        transform: translateY(-1px);
+      }
+    }
+
+    .app-tags__add {
+      background-color: color-mix(in srgb, currentColor 32%, rgb(var(--v-theme-surface)));
+      opacity: 0;
+      transition: opacity 0.15s ease;
+    }
+
+    .app-row:hover .app-tags__add,
+    .app-row:focus-within .app-tags__add {
+      opacity: 1;
     }
 
     ::v-deep(.v-table__wrapper > table tr > .v-data-table__td) {
@@ -1286,18 +1373,6 @@
 
       &.in-wishlist.in-tradelist {
         background-color: rgba(purple, 0.2);
-      }
-
-      .chips {
-        position: relative;
-        z-index: 2;
-
-        ::v-deep(.v-slide-group__prev),
-        ::v-deep(.v-slide-group__next) {
-          min-width: 0;
-          flex: 0;
-          padding: 0 16px;
-        }
       }
 
       .app-avatar {
