@@ -1,35 +1,24 @@
-export type Json
-  = | string
-    | number
-    | boolean
-    | null
-    | { [key: string]: Json | undefined }
-    | Json[];
+export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
 export type Database = {
   graphql_public: {
     Tables: {
-      [_ in never]: never
+      [_ in never]: never;
     }
     Views: {
-      [_ in never]: never
+      [_ in never]: never;
     }
     Functions: {
       graphql: {
-        Args: {
-          extensions?: Json
-          operationName?: string
-          query?: string
-          variables?: Json
-        }
+        Args: { extensions?: Json, operationName?: string, query?: string, variables?: Json }
         Returns: Json
       }
     }
     Enums: {
-      [_ in never]: never
+      [_ in never]: never;
     }
     CompositeTypes: {
-      [_ in never]: never
+      [_ in never]: never;
     }
   }
   public: {
@@ -66,6 +55,7 @@ export type Database = {
           removed_at: string | null
           retail_price: number | null
           screenshots: string[] | null
+          search_text: string | null
           steam_bundles: number | null
           steam_packages: number | null
           steamdeck: string | null
@@ -76,8 +66,10 @@ export type Database = {
           updated_at: string | null
           videos: string[] | null
           website: string | null
+          wilson_score: number | null
           wishlists: number | null
         }
+        ComputedFields: never
         Insert: {
           achievements?: number | null
           alt_titles?: string[] | null
@@ -109,6 +101,7 @@ export type Database = {
           removed_at?: string | null
           retail_price?: number | null
           screenshots?: string[] | null
+          search_text?: string | null
           steam_bundles?: number | null
           steam_packages?: number | null
           steamdeck?: string | null
@@ -119,6 +112,7 @@ export type Database = {
           updated_at?: string | null
           videos?: string[] | null
           website?: string | null
+          wilson_score?: number | null
           wishlists?: number | null
         }
         Update: {
@@ -152,6 +146,7 @@ export type Database = {
           removed_at?: string | null
           retail_price?: number | null
           screenshots?: string[] | null
+          search_text?: string | null
           steam_bundles?: number | null
           steam_packages?: number | null
           steamdeck?: string | null
@@ -162,6 +157,7 @@ export type Database = {
           updated_at?: string | null
           videos?: string[] | null
           website?: string | null
+          wilson_score?: number | null
           wishlists?: number | null
         }
         Relationships: [
@@ -180,6 +176,7 @@ export type Database = {
           collection_id: string
           source: Database['public']['Enums']['collection_apps_source']
         }
+        ComputedFields: never
         Insert: {
           app_id: number
           collection_id: string
@@ -212,6 +209,7 @@ export type Database = {
           collection_id: string
           parent_id: string
         }
+        ComputedFields: never
         Insert: {
           collection_id: string
           parent_id: string
@@ -244,6 +242,7 @@ export type Database = {
           collection_id: string
           tag_id: number
         }
+        ComputedFields: never
         Insert: {
           app_id: number
           body?: string | null
@@ -295,6 +294,7 @@ export type Database = {
           updated_at: string | null
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           description?: string | null
@@ -347,6 +347,7 @@ export type Database = {
           iv: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           encrypted_data: string
@@ -385,6 +386,7 @@ export type Database = {
           type: Database['public']['Enums']['notification']
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           id?: string
@@ -422,26 +424,27 @@ export type Database = {
         Row: {
           app_columns: string[] | null
           app_links: Json | null
+          automatic_library_sync: boolean | null
+          automatic_wishlist_sync: boolean | null
           created_at: string | null
           dark_mode: boolean | null
           dashboard_widgets: Database['public']['Enums']['widget'][] | null
-          enabled_notifications:
-            | Database['public']['Enums']['notification'][]
-            | null
+          enabled_notifications: Database['public']['Enums']['notification'][] | null
           incoming_criteria: Json | null
           track_vault_copies: boolean | null
           updated_at: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           app_columns?: string[] | null
           app_links?: Json | null
+          automatic_library_sync?: boolean | null
+          automatic_wishlist_sync?: boolean | null
           created_at?: string | null
           dark_mode?: boolean | null
           dashboard_widgets?: Database['public']['Enums']['widget'][] | null
-          enabled_notifications?:
-            | Database['public']['Enums']['notification'][]
-            | null
+          enabled_notifications?: Database['public']['Enums']['notification'][] | null
           incoming_criteria?: Json | null
           track_vault_copies?: boolean | null
           updated_at?: string | null
@@ -450,12 +453,12 @@ export type Database = {
         Update: {
           app_columns?: string[] | null
           app_links?: Json | null
+          automatic_library_sync?: boolean | null
+          automatic_wishlist_sync?: boolean | null
           created_at?: string | null
           dark_mode?: boolean | null
           dashboard_widgets?: Database['public']['Enums']['widget'][] | null
-          enabled_notifications?:
-            | Database['public']['Enums']['notification'][]
-            | null
+          enabled_notifications?: Database['public']['Enums']['notification'][] | null
           incoming_criteria?: Json | null
           track_vault_copies?: boolean | null
           updated_at?: string | null
@@ -491,6 +494,7 @@ export type Database = {
           updated_at: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           body?: string | null
           communication: number
@@ -548,24 +552,31 @@ export type Database = {
       }
       tags: {
         Row: {
+          color: string | null
           created_at: string | null
+          icon: string | null
           id: number
           title: string
-          type: Database['public']['Enums']['tag_type'] | null
+          types: Database['public']['Enums']['tag_type'][]
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
+          color?: string | null
           created_at?: string | null
+          icon?: string | null
           id?: number
           title: string
-          type?: Database['public']['Enums']['tag_type'] | null
+          types?: Database['public']['Enums']['tag_type'][]
           updated_at?: string | null
         }
         Update: {
+          color?: string | null
           created_at?: string | null
+          icon?: string | null
           id?: number
           title?: string
-          type?: Database['public']['Enums']['tag_type'] | null
+          types?: Database['public']['Enums']['tag_type'][]
           updated_at?: string | null
         }
         Relationships: []
@@ -579,6 +590,7 @@ export type Database = {
           updated_at: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           id?: string
@@ -633,6 +645,7 @@ export type Database = {
           user_id: string
           vault_entries: string[] | null
         }
+        ComputedFields: never
         Insert: {
           app_id: number
           collection_id?: string | null
@@ -706,6 +719,7 @@ export type Database = {
           updated_at: string | null
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           body: string
           created_at?: string | null
@@ -753,6 +767,7 @@ export type Database = {
           updated_at: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           trade_id: string
@@ -806,6 +821,7 @@ export type Database = {
           status: Database['public']['Enums']['trade_status']
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           criteria?: Json | null
@@ -883,6 +899,7 @@ export type Database = {
           type: Database['public']['Enums']['updater_queue_type']
           value: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           id?: string
@@ -912,6 +929,7 @@ export type Database = {
           steam_id: string
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           avatar?: string | null
           background?: string | null
@@ -952,7 +970,9 @@ export type Database = {
           type: Database['public']['Enums']['vault_entry_type']
           updated_at: string | null
           user_id: string
+          is_sent: boolean | null
         }
+        ComputedFields: 'is_sent'
         Insert: {
           app_id: number
           created_at?: string | null
@@ -1011,6 +1031,7 @@ export type Database = {
           tag_id: number
           vault_entry_id: string
         }
+        ComputedFields: never
         Insert: {
           body?: string | null
           created_at?: string | null
@@ -1047,6 +1068,7 @@ export type Database = {
           value: string
           vault_entry_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           receiver_id: string
@@ -1095,6 +1117,7 @@ export type Database = {
           steamdeck: string[] | null
           tags: string[] | null
         }
+        ComputedFields: never
         Relationships: []
       }
       site_statistics: {
@@ -1116,6 +1139,7 @@ export type Database = {
           vault_entries_mine: number | null
           vault_entries_received: number | null
         }
+        ComputedFields: never
         Relationships: []
       }
       trade_partners: {
@@ -1124,6 +1148,7 @@ export type Database = {
           total_completed_trades: number | null
           user_id: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
       user_statistics: {
@@ -1153,11 +1178,20 @@ export type Database = {
           trades_declined: number | null
           trades_disputed: number | null
           trades_pending: number | null
-          user_id: string | null
+          user_id: string
           vault_entries_mine: number | null
           vault_entries_received: number | null
         }
-        Relationships: []
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: 'vault_entries_app_id_fkey'
+            columns: ['latest_received_app_id']
+            isOneToOne: false
+            referencedRelation: 'apps'
+            referencedColumns: ['id']
+          }
+        ]
       }
     }
     Functions: {
@@ -1165,10 +1199,8 @@ export type Database = {
         Args: { p_app_id: number, p_collection_id: string, p_title: string }
         Returns: undefined
       }
-      bulk_insert: {
-        Args: { p_records: Json, p_table: string }
-        Returns: undefined
-      }
+      app_title_match_score: { Args: { p_query: string, p_title: string }, Returns: number }
+      bulk_insert: { Args: { p_records: Json, p_table: string }, Returns: undefined }
       bulk_remove_collection_apps: {
         Args: { p_apps: number[], p_collection_id: string }
         Returns: undefined
@@ -1182,11 +1214,71 @@ export type Database = {
         }
         Returns: number
       }
+      call_edge_function: { Args: { p_body?: Json, p_name: string }, Returns: undefined }
       clean_app_collections: {
         Args: { p_do_collections?: boolean, p_do_counts?: boolean }
         Returns: undefined
       }
-      get_apps_metadata: { Args: never, Returns: Json }
+      get_apps_metadata: { Args: Record<PropertyKey, never>, Returns: Json }
+      get_collection_filtered_apps: {
+        Args: {
+          p_any_collections?: boolean
+          p_exclude_collection_ids?: string[]
+          p_include_app_ids?: number[]
+          p_only_collection_ids?: string[]
+        }
+        Returns: {
+          achievements: number | null
+          alt_titles: string[] | null
+          blacklists: number | null
+          bundles: number | null
+          cards: number | null
+          change_number: number | null
+          created_at: string | null
+          description: string | null
+          developers: string[] | null
+          discounted_price: number | null
+          exfgls: boolean | null
+          free: boolean | null
+          giveaways: number | null
+          header: string | null
+          historical_low: number | null
+          id: number
+          languages: string[] | null
+          libraries: number | null
+          market_price: number | null
+          negative_reviews: number | null
+          parent_id: number | null
+          platforms: string[] | null
+          plus_one: boolean | null
+          positive_reviews: number | null
+          publishers: string[] | null
+          released_at: string | null
+          removed_as: string | null
+          removed_at: string | null
+          retail_price: number | null
+          screenshots: string[] | null
+          search_text: string | null
+          steam_bundles: number | null
+          steam_packages: number | null
+          steamdeck: string | null
+          tags: string[] | null
+          title: string | null
+          tradelists: number | null
+          type: Database['public']['Enums']['app_type']
+          updated_at: string | null
+          videos: string[] | null
+          website: string | null
+          wilson_score: number | null
+          wishlists: number | null
+        }[]
+        SetofOptions: {
+          from: '*'
+          to: 'apps'
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       get_master_collections_apps: {
         Args: {
           p_source?: Database['public']['Enums']['collection_apps_source']
@@ -1211,23 +1303,61 @@ export type Database = {
           value: string
         }[]
       }
-      is_allowed_host: {
-        Args: { allowed_hosts: string[], url: string }
-        Returns: boolean
-      }
+      immutable_unaccent: { Args: { p_text: string }, Returns: string }
+      is_allowed_host: { Args: { allowed_hosts: string[], url: string }, Returns: boolean }
       is_sent: {
-        Args: { ve: Database['public']['Tables']['vault_entries']['Row'] }
+        Args: {
+          ve: Omit<
+            Database['public']['Tables']['vault_entries']['Row'],
+            Database['public']['Tables']['vault_entries']['ComputedFields']
+          >
+        }
         Returns: boolean
       }
-      process_unread_message_notifications: { Args: never, Returns: undefined }
+      normalize_app_title: { Args: { p_title: string }, Returns: string }
+      pgroonga_sanitize_query: { Args: { p_query: string }, Returns: string }
+      process_automatic_steam_syncs: { Args: Record<PropertyKey, never>, Returns: undefined }
+      process_unread_message_notifications: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      refresh_user_statistics: { Args: Record<PropertyKey, never>, Returns: undefined }
       remove_collection_app: {
         Args: { p_app_id: number, p_collection_id: string }
         Returns: undefined
       }
+      reset_vault: { Args: Record<PropertyKey, never>, Returns: undefined }
+      search_app: {
+        Args: { p_limit?: number, p_query: string }
+        Returns: {
+          alt_titles: string[]
+          confidence: number
+          header: string
+          id: number
+          query: string
+          title: string
+          type: Database['public']['Enums']['app_type']
+        }[]
+      }
+      search_apps: {
+        Args: { p_limit?: number, p_queries: string[] }
+        Returns: {
+          alt_titles: string[]
+          confidence: number
+          header: string
+          id: number
+          query: string
+          title: string
+          type: Database['public']['Enums']['app_type']
+        }[]
+      }
       send_discord_notification: {
         Args: {
           p_notification_type: string
-          p_trade: Database['public']['Tables']['trades']['Row']
+          p_trade: Omit<
+            Database['public']['Tables']['trades']['Row'],
+            Database['public']['Tables']['trades']['ComputedFields']
+          >
         }
         Returns: undefined
       }
@@ -1238,6 +1368,10 @@ export type Database = {
       }
       updater_dequeue: { Args: { p_count: number }, Returns: number[] }
       updater_enqueue: { Args: { p_appids: number[] }, Returns: undefined }
+      wilson_lower_bound: {
+        Args: { p_negative: number, p_positive: number, p_z?: number }
+        Returns: number
+      }
     }
     Enums: {
       app_type:
@@ -1556,12 +1690,7 @@ export type Database = {
         | 'disputed'
         | 'resolved'
         | 'countered'
-      trade_status:
-        | 'pending'
-        | 'accepted'
-        | 'declined'
-        | 'aborted'
-        | 'completed'
+      trade_status: 'pending' | 'accepted' | 'declined' | 'aborted' | 'completed'
       updater_queue_type:
         | 'app_names_check'
         | 'app_types_check'
@@ -1572,17 +1701,13 @@ export type Database = {
         | 'ggdeals_deals_check'
         | 'ggdeals_bundles_check'
         | 'app_update'
+        | 'steam_library_sync'
+        | 'steam_wishlist_sync'
       vault_entry_type: 'key' | 'gift' | 'link' | 'curator'
-      widget:
-        | 'welcome'
-        | 'stats'
-        | 'trade_activity'
-        | 'users_online'
-        | 'bundles'
-        | 'changelog'
+      widget: 'welcome' | 'stats' | 'trade_activity' | 'users_online' | 'bundles' | 'changelog'
     }
     CompositeTypes: {
-      [_ in never]: never
+      [_ in never]: never;
     }
   }
 };
@@ -1595,25 +1720,21 @@ export type Tables<
   DefaultSchemaTableNameOrOptions extends
   | keyof (DefaultSchema['Tables'] & DefaultSchema['Views'])
   | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions['schema']]['Tables']
       & DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions['schema']]['Views'])
-    : never = never
-> = DefaultSchemaTableNameOrOptions extends {
-  schema: keyof DatabaseWithoutInternals
-}
+    : never) = never
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
   ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions['schema']]['Tables']
     & DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions['schema']]['Views'])[TableName] extends {
     Row: infer R
   }
     ? R
     : never
-  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema['Tables']
-    & DefaultSchema['Views'])
-    ? (DefaultSchema['Tables']
-      & DefaultSchema['Views'])[DefaultSchemaTableNameOrOptions] extends {
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema['Tables'] & DefaultSchema['Views'])
+    ? (DefaultSchema['Tables'] & DefaultSchema['Views'])[DefaultSchemaTableNameOrOptions] extends {
       Row: infer R
     }
       ? R
@@ -1624,14 +1745,12 @@ export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
   | keyof DefaultSchema['Tables']
   | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions['schema']]['Tables']
-    : never = never
-> = DefaultSchemaTableNameOrOptions extends {
-  schema: keyof DatabaseWithoutInternals
-}
+    : never) = never
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
   ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions['schema']]['Tables'][TableName] extends {
     Insert: infer I
   }
@@ -1649,14 +1768,12 @@ export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
   | keyof DefaultSchema['Tables']
   | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions['schema']]['Tables']
-    : never = never
-> = DefaultSchemaTableNameOrOptions extends {
-  schema: keyof DatabaseWithoutInternals
-}
+    : never) = never
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
   ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions['schema']]['Tables'][TableName] extends {
     Update: infer U
   }
@@ -1674,14 +1791,12 @@ export type Enums<
   DefaultSchemaEnumNameOrOptions extends
   | keyof DefaultSchema['Enums']
   | { schema: keyof DatabaseWithoutInternals },
-  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions['schema']]['Enums']
-    : never = never
-> = DefaultSchemaEnumNameOrOptions extends {
-  schema: keyof DatabaseWithoutInternals
-}
+    : never) = never
+> = DefaultSchemaEnumNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
   ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions['schema']]['Enums'][EnumName]
   : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema['Enums']
     ? DefaultSchema['Enums'][DefaultSchemaEnumNameOrOptions]
@@ -1691,14 +1806,12 @@ export type CompositeTypes<
   PublicCompositeTypeNameOrOptions extends
   | keyof DefaultSchema['CompositeTypes']
   | { schema: keyof DatabaseWithoutInternals },
-  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions['schema']]['CompositeTypes']
-    : never = never
-> = PublicCompositeTypeNameOrOptions extends {
-  schema: keyof DatabaseWithoutInternals
-}
+    : never) = never
+> = PublicCompositeTypeNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
   ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions['schema']]['CompositeTypes'][CompositeTypeName]
   : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema['CompositeTypes']
     ? DefaultSchema['CompositeTypes'][PublicCompositeTypeNameOrOptions]
@@ -2042,17 +2155,12 @@ export const Constants = {
         'change_number',
         'ggdeals_deals_check',
         'ggdeals_bundles_check',
-        'app_update'
+        'app_update',
+        'steam_library_sync',
+        'steam_wishlist_sync'
       ],
       vault_entry_type: ['key', 'gift', 'link', 'curator'],
-      widget: [
-        'welcome',
-        'changelog',
-        'stats',
-        'trade_activity',
-        'users_online',
-        'bundles'
-      ]
+      widget: ['welcome', 'stats', 'trade_activity', 'users_online', 'bundles', 'changelog']
     }
   }
 } as const;
