@@ -49,6 +49,7 @@ export class User extends Entity {
         trackVaultCopies: 'track_vault_copies',
         automaticLibrarySync: 'automatic_library_sync',
         automaticWishlistSync: 'automatic_wishlist_sync',
+        automaticTradeSync: 'automatic_trade_sync',
         incomingCriteria: 'incoming_criteria',
         updatedAt: 'updated_at',
         createdAt: 'created_at'
@@ -217,7 +218,8 @@ export class User extends Entity {
 
       trackVaultCopies: 'Track Vault Counts',
       automaticLibrarySync: 'Automatic Library Sync',
-      automaticWishlistSync: 'Automatic Wishlist Sync'
+      automaticWishlistSync: 'Automatic Wishlist Sync',
+      automaticTradeSync: 'Automatic Trade Sync'
     });
   }
 
@@ -245,7 +247,8 @@ export class User extends Entity {
       resolvedTrade: 'Your trade dispute has been resolved',
       trackVaultCopies: 'Automatically updates the \'Count\' tag in your tradelist to match the number of unspent copies you own in your vault.',
       automaticLibrarySync: 'Periodically synchronize your Steam library with your master collection',
-      automaticWishlistSync: 'Periodically synchronize your Steam wishlist with your master collection'
+      automaticWishlistSync: 'Periodically synchronize your Steam wishlist with your master collection',
+      automaticTradeSync: 'Automatically update your collections after each trade. Received apps enter your library and leave your wishlist. Traded apps leave their tradelist unless a \'Count\' tag is decremented instead, dropping the app at zero.'
     });
   }
 

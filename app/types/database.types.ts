@@ -425,6 +425,7 @@ export type Database = {
           app_columns: string[] | null
           app_links: Json | null
           automatic_library_sync: boolean | null
+          automatic_trade_sync: boolean | null
           automatic_wishlist_sync: boolean | null
           created_at: string | null
           dark_mode: boolean | null
@@ -440,6 +441,7 @@ export type Database = {
           app_columns?: string[] | null
           app_links?: Json | null
           automatic_library_sync?: boolean | null
+          automatic_trade_sync?: boolean | null
           automatic_wishlist_sync?: boolean | null
           created_at?: string | null
           dark_mode?: boolean | null
@@ -454,6 +456,7 @@ export type Database = {
           app_columns?: string[] | null
           app_links?: Json | null
           automatic_library_sync?: boolean | null
+          automatic_trade_sync?: boolean | null
           automatic_wishlist_sync?: boolean | null
           created_at?: string | null
           dark_mode?: boolean | null
@@ -1362,6 +1365,7 @@ export type Database = {
         Returns: undefined
       }
       slugify: { Args: { v: string }, Returns: string }
+      trades_sync_collections: { Args: { p_trade_id: string }, Returns: undefined }
       update_vault_count: {
         Args: { p_app_id: number, p_delta: number, p_user_id: string }
         Returns: undefined

@@ -50,6 +50,7 @@
   const enabledNotifications = ref(preferences.enabledNotifications || []);
   const automaticLibrarySync = ref(preferences.automaticLibrarySync ?? true);
   const automaticWishlistSync = ref(preferences.automaticWishlistSync ?? true);
+  const automaticTradeSync = ref(preferences.automaticTradeSync ?? false);
   const trackVaultCopies = ref(preferences.trackVaultCopies ?? false);
   const { data: user, status, error } = useSupabaseData('user', { id: authUser.id });
 
@@ -174,7 +175,8 @@
         enabledNotifications: enabledNotifications.value,
         trackVaultCopies: trackVaultCopies.value,
         automaticLibrarySync: automaticLibrarySync.value,
-        automaticWishlistSync: automaticWishlistSync.value
+        automaticWishlistSync: automaticWishlistSync.value,
+        automaticTradeSync: automaticTradeSync.value
       });
 
       // Update auth store preferences
@@ -388,6 +390,14 @@
                 density="compact"
                 :hint="User.descriptions.automaticWishlistSync"
                 :label="User.labels.automaticWishlistSync"
+                persistent-hint
+              />
+              <v-switch
+                v-model="automaticTradeSync"
+                color="primary"
+                density="compact"
+                :hint="User.descriptions.automaticTradeSync"
+                :label="User.labels.automaticTradeSync"
                 persistent-hint
               />
 

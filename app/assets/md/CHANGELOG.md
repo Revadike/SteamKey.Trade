@@ -1,5 +1,6 @@
 ## December 8, 2026
 
+* Added automatic trade sync to keep your master collections up to date after a trade
 * Improved collection tags with colored icon chips, inline editing, and quick add
 
 ## December 7, 2026

@@ -20,6 +20,7 @@ create table preferences (
   track_vault_copies boolean default false,
   automatic_library_sync boolean default true,
   automatic_wishlist_sync boolean default true,
+  automatic_trade_sync boolean default false,
   incoming_criteria jsonb default '{
     "collections": {"only":[],"except":[]},
     "tags": {"only":[],"except":[]},

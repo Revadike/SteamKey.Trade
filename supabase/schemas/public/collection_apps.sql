@@ -431,6 +431,47 @@ after delete on collection_apps
 for each row
 execute function collection_apps_update_app_stats();
 
+-- Remove an app from the master wishlist once it is added to the master library,
+-- so owned apps stop showing up as wished for. Only entries added by a sync are
+-- removed; entries the user added by hand are kept.
+create or replace function collection_apps_sync_wishlist()
+returns trigger
+set search_path = ''
+as $$
+declare
+  v_user_id uuid;
+begin
+  select c.user_id into v_user_id
+  from public.collections c
+  where c.id = new.collection_id
+    and c.master = true
+    and c.type = 'library';
+
+  if v_user_id is null or not exists (
+    select 1 from public.preferences
+    where user_id = v_user_id and automatic_trade_sync = true
+  ) then
+    return null;
+  end if;
+
+  delete from public.collection_apps ca
+  using public.collections c
+  where ca.collection_id = c.id
+    and c.user_id = v_user_id
+    and c.master = true
+    and c.type = 'wishlist'
+    and ca.app_id = new.app_id
+    and ca.source = 'sync';
+
+  return null;
+end;
+$$ language plpgsql security definer;
+
+create trigger collection_apps_after_insert_sync_wishlist
+after insert on collection_apps
+for each row
+execute function collection_apps_sync_wishlist();
+
 -- Enable RLS
 alter table collection_apps enable row level security;
 
