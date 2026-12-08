@@ -105,12 +105,17 @@ from tag_id_remap m
 where vt.tag_id = m.old_id
 and m.old_id <> m.new_id;
 
--- Trade snapshots freeze tag ids; point them at the canonical rows
+-- Trade snapshots freeze tag ids; point them at the canonical rows. The snapshot
+-- guard trigger rejects snapshot updates, so it is paused for the remap.
+alter table public.trade_apps disable trigger trade_apps_validate_updates_trigger;
+
 update public.trade_apps ta
 set snapshot = jsonb_set(ta.snapshot, '{tags,tag_id}', to_jsonb(m.new_id))
 from tag_id_remap m
 where ta.snapshot->'tags'->>'tag_id' = m.old_id::text
 and m.old_id <> m.new_id;
+
+alter table public.trade_apps enable trigger trade_apps_validate_updates_trigger;
 
 delete from public.tags t
 using tag_id_remap m
