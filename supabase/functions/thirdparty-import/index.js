@@ -15,10 +15,22 @@ const importBarterVg = async (steamid) => {
   }
 
   const data = await response.json();
-  const appids = Object.values(data.by_platform[1] || {})
+  const tags = data.tags || {};
+  const items = Object.values(data.by_platform?.[1] || {})
     .filter(({ platform_id }) => platform_id === 1) // filter out subids
-    .map(({ sku }) => Number(sku));
-  return { appids };
+    .map(({ sku, line_id, title, ci_type }) => ({
+      appid: Number(sku),
+      title: title ?? null,
+      type: ci_type || null,
+      tags: Object.values(tags[line_id] || {}).map(({ tag_id, name, extras }) => ({
+        id: tag_id,
+        name: name ?? null,
+        extras: extras ?? null
+      }))
+    }))
+    .filter(({ appid }) => Number.isInteger(appid) && appid > 0);
+
+  return { appids: items.map(({ appid }) => appid), items };
 };
 
 /**

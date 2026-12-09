@@ -3,9 +3,12 @@
   import { useDisplay } from 'vuetify';
 
   const { Collection, VaultEntry } = useORM();
-  const { user } = useAuthStore();
+  const authStore = useAuthStore();
+  const { user } = authStore;
   const { encrypt } = useVaultSecurity();
   const { smAndUp, xlAndUp, mobile } = useDisplay();
+  const tagsStore = useTagsStore();
+  const { barterTagsToTags, decodeHtml, defaultVaultType, detectTitleTags, getItemTags } = useImportTags();
 
   const supabase = useSupabaseClient();
   const snackbarStore = useSnackbarStore();
@@ -52,17 +55,21 @@
           quality: MATCH_QUALITIES.appid,
           suggestions: [],
           type: VaultEntry.enums.type.gift,
+          count,
           values: Array(count).fill(null)
         });
       }
 
       const uniqueQueries = [...new Set(queries)];
+      const detectedQueries = new Map(uniqueQueries.map(query => [query, detectTitleTags(query)]));
       for (let i = 0; i < uniqueQueries.length; i += 20) {
         const batch = uniqueQueries.slice(i, i + 20);
-        const batchResults = await searchMany(batch);
+        const batchResults = await searchMany(batch.map(query => detectedQueries.get(query).text));
 
-        batchResults.forEach(({ query, results }) => {
-          const count = queries.filter(q => q === query).length;
+        batchResults.forEach(({ results }, index) => {
+          const rawQuery = batch[index];
+          const { text: query, tags } = detectedQueries.get(rawQuery);
+          const count = queries.filter(q => q === rawQuery).length;
           const top = getTopMatch(results);
           items.push({
             appid: top?.item?.appid ?? null,
@@ -72,6 +79,8 @@
             quality: top?.quality ?? null,
             suggestions: results.slice(0, 10),
             type: VaultEntry.enums.type.gift,
+            count,
+            tags,
             values: Array(count).fill(null)
           });
         });
@@ -104,21 +113,48 @@
         throw error;
       }
 
-      const { appids = [] } = data;
+      const sourceItems = data?.items ?? (data?.appids ?? []).map(appid => ({ appid }));
 
-      if (appids.length === 0) {
+      if (sourceItems.length === 0) {
         snackbarStore.set('error', 'No items found in your Barter.vg tradable collection');
         return;
       }
 
-      const items = appids.map(appid => ({
-        appid,
-        name: null,
-        query: appid,
+      const groups = new Map();
+      for (const source of sourceItems) {
+        const appid = Number(source.appid);
+        if (!Number.isInteger(appid) || appid <= 0) {
+          continue;
+        }
+
+        const group = groups.get(appid) ?? {
+          appid,
+          name: source.title ? decodeHtml(source.title) : `${appid}`,
+          barterType: null,
+          tags: [],
+          count: 0
+        };
+
+        group.count++;
+        if (!group.barterType && source.type) {
+          group.barterType = source.type;
+        }
+
+        group.tags.push(...(source.tags ?? []));
+        groups.set(appid, group);
+      }
+
+      const items = [...groups.values()].map(group => ({
+        appid: group.appid,
+        name: group.name,
+        query: group.appid,
         score: 0,
         quality: MATCH_QUALITIES.appid,
         suggestions: [],
-        type: VaultEntry.enums.type.key,
+        type: defaultVaultType(group.barterType),
+        barter: true,
+        count: group.count,
+        tags: barterTagsToTags(group.tags),
         values: ['']
       }));
 
@@ -221,6 +257,14 @@
     imports.value = items;
   };
 
+  const itemTags = item => getItemTags(item, authStore.preferences?.trackVaultCopies);
+
+  const removeItemTag = (item, tag) => {
+    item.tags = (item.tags ?? []).filter(existing => existing.tagId !== tag.tagId);
+  };
+
+  const hasBarterImports = computed(() => imports.value.some(item => item.barter));
+
   const encryptAll = async () => {
     await Promise.all(imports.value.map(async (item, i) => {
       const entries = item.values.filter(Boolean);
@@ -250,6 +294,30 @@
         if (newAppids.length > 0) {
           await collection.addApps(newAppids, Collection.enums.source.sync);
           tradelistCount = newAppids.length;
+        }
+
+        const seenTags = new Set();
+        const tagRows = [];
+        for (const item of linkedImports) {
+          const appId = parseInt(item.appid);
+          for (const tag of itemTags(item)) {
+            const key = `${appId}:${tag.tagId}`;
+            if (seenTags.has(key)) {
+              continue;
+            }
+
+            seenTags.add(key);
+            tagRows.push({
+              collectionId: collection.id,
+              appId,
+              tagId: tag.tagId,
+              body: tag.body ?? null
+            });
+          }
+        }
+
+        if (tagRows.length > 0) {
+          await Collection.upsertTags(supabase, tagRows, { overwrite: false });
         }
       }
 
@@ -553,6 +621,15 @@
               />
             </div>
           </div>
+
+          <v-alert
+            v-if="!showSearch && hasBarterImports"
+            class="mb-4"
+            density="compact"
+            icon="mdi-tag-multiple-outline"
+            text="Barter delivery types and tags are pre-filled. Review the type and tags per app."
+            variant="tonal"
+          />
         </template>
 
         <template #no-data>
@@ -696,6 +773,30 @@
                 </v-list-item>
 
                 <div class="sheet-body">
+                  <div
+                    v-if="itemTags(item.raw).length"
+                    class="import-tags d-flex flex-wrap ga-1"
+                  >
+                    <v-chip
+                      v-for="tag in itemTags(item.raw)"
+                      :key="tag.tagId"
+                      v-tooltip:top="tagsStore.getLabel(tag)"
+                      :aria-label="tagsStore.getLabel(tag)"
+                      :closable="!tag.derived"
+                      :color="tagsStore.getStyle(tag.tagId).color"
+                      density="compact"
+                      size="small"
+                      variant="tonal"
+                      @click:close="removeItemTag(item.raw, tag)"
+                    >
+                      <v-icon
+                        :icon="tagsStore.getStyle(tag.tagId).icon"
+                        size="14"
+                        :start="Boolean(tag.body)"
+                      />
+                      <span class="text-truncate d-inline-block">{{ tagsStore.getLabel(tag) }}</span>
+                    </v-chip>
+                  </div>
                   <input-vault-entries
                     v-model="item.raw"
                     :disabled="step === 4"
@@ -753,6 +854,18 @@
       flex-direction: column;
       gap: 8px;
       padding: 16px;
+    }
+
+    .import-tags {
+      max-width: 100%;
+
+      .v-chip {
+        max-width: 100%;
+      }
+
+      .text-truncate {
+        max-width: 160px;
+      }
     }
 
     .import-buttons {

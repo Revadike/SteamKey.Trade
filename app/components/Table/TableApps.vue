@@ -155,7 +155,6 @@
   };
 
   const tagsStore = useTagsStore();
-  const { names: tagNames } = storeToRefs(tagsStore);
   const getTags = (item) => {
     if (!item?.collection?.[0]?.tags?.length && !item.snapshot?.tags?.length) {
       return [];
@@ -172,7 +171,7 @@
   };
 
   const getTagStyle = tagId => tagsStore.getStyle(tagId);
-  const tagLabel = tag => `${tagNames.value?.[tag.tagId] ?? 'Tag'}${tag.body ? `: ${tag.body}` : ''}`;
+  const tagLabel = tagsStore.getLabel;
 
   const isOwner = item => item.collection?.[0]?.[Collection.fields.userId] === user.value?.id;
 

@@ -1,3 +1,8 @@
+## December 9, 2026
+
+* Imported Barter.vg tradables now keep their delivery type and tags
+* Vault import automatically detects tags and copy counts from imported titles
+
 ## December 8, 2026
 
 * Added automatic trade sync to keep your master collections up to date after a trade

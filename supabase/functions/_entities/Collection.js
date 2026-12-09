@@ -714,12 +714,14 @@ export class Collection extends Entity {
   }
 
   /**
-   * Attach tags to apps in a collection, overwriting the value of tags that already exist.
+   * Attach tags to apps in a collection, optionally overwriting the value of tags that already exist.
    * @param {import('@supabase/supabase-js').SupabaseClient} supabase - The Supabase client.
    * @param {Object|Object[]} data - Tag row data (`collectionId`, `appId`, `tagId`, `body`), or an array of rows.
-   * @returns {Promise<Object[]>} The created or updated tag rows.
+   * @param {Object} [options] - Options.
+   * @param {boolean} [options.overwrite=true] - Whether an existing tag body is replaced.
+   * @returns {Promise<Object[]>} The created (or updated) tag rows.
    */
-  static async upsertTags(supabase, data) {
+  static async upsertTags(supabase, data, { overwrite = true } = {}) {
     if (!supabase || !data) {
       throw new Error('Missing required parameters');
     }
@@ -730,7 +732,7 @@ export class Collection extends Entity {
 
     const { data: upserted, error } = await supabase
       .from(Collection.tags.table)
-      .upsert(records, { onConflict })
+      .upsert(records, { onConflict, ignoreDuplicates: !overwrite })
       .select();
 
     if (error) {

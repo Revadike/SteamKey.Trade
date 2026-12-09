@@ -70,6 +70,14 @@ export const useTagsStore = defineStore('tags', () => {
   const getStyle = tagId => styles.value?.[tagId] ?? DEFAULT_TAG_STYLE;
 
   /**
+   * Format a tag as "Title: value" (or just its title).
+   *
+   * @param {Object} tag - The tag object with a tagId and optional body
+   * @returns {string} - The formatted label
+   */
+  const getLabel = tag => `${names.value?.[tag?.tagId] ?? 'Tag'}${tag?.body ? `: ${tag.body}` : ''}`;
+
+  /**
    * Refresh tags if they are not yet set or older than 24 hours.
    *
    * @returns {Promise<void>}
@@ -112,6 +120,7 @@ export const useTagsStore = defineStore('tags', () => {
     setFromRecords,
     getNames,
     getStyle,
+    getLabel,
     refreshTags,
     reset
   };

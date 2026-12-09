@@ -4,11 +4,17 @@
   const inputText = ref('');
 
   const { searchMany, getTopMatch } = useSearchApps();
+  const { detectTitleTags } = useImportTags();
 
   const selectedFormat = ref(0);
 
   const parseInput = (input) => {
     const data = {};
+    const counts = {};
+    const count = (query) => {
+      counts[query] = (counts[query] ?? 0) + 1;
+    };
+
     switch (selectedFormat.value) {
       case 0:
         input.split('\n').forEach((line) => {
@@ -16,7 +22,8 @@
             return;
           }
 
-          data[line] = [];
+          data[line] ??= [];
+          count(line);
         });
         break;
       case 1:
@@ -26,10 +33,12 @@
           }
 
           const [query, value] = line.split(/\t/);
-          if (!data[query]) {
-            data[query] = [];
+          if (!query) {
+            return;
           }
 
+          data[query] ??= [];
+          count(query);
           if (value) {
             data[query].push(value);
           }
@@ -48,6 +57,7 @@
           if (!query) {
             query = line;
             data[query] ??= [];
+            count(query);
           } else {
             data[query].push(line);
           }
@@ -55,7 +65,7 @@
         break;
     }
 
-    return data;
+    return { data, counts };
   };
 
   const total = ref(0);
@@ -64,25 +74,30 @@
   const importToVault = async () => {
     isLoading.value = true;
 
-    const data = parseInput(inputText.value);
+    const { data, counts } = parseInput(inputText.value);
     total.value = Object.keys(data).length;
 
     const imports = [];
     const batchSize = 20;
     const queries = Object.keys(data);
+    const detectedQueries = new Map(queries.map(query => [query, detectTitleTags(query)]));
     for (let i = 0; i < queries.length; i += batchSize) {
       if (!isOpen.value) {
         break;
       }
 
       const batch = queries.slice(i, i + batchSize);
-      const batchResults = await searchMany(batch);
-      batchResults.forEach(({ query, results }) => {
+      const batchResults = await searchMany(batch.map(query => detectedQueries.get(query).text));
+      batchResults.forEach(({ results }, index) => {
+        const rawQuery = batch[index];
+        const { text: query, tags } = detectedQueries.get(rawQuery);
         queried.value++;
         const top = getTopMatch(results);
         imports.push({
           query,
-          values: data[query].concat(['']),
+          values: data[rawQuery].concat(['']),
+          count: Math.max(counts[rawQuery] ?? 1, data[rawQuery].length),
+          tags,
           type: VaultEntry.enums.type.key,
           suggestions: results.slice(0, 100),
           appid: top?.item?.appid ?? null,
@@ -124,6 +139,9 @@
         <v-card-text>
           <p>
             Select which format fits your data best and paste it below.
+          </p>
+          <p class="text-caption text-medium-emphasis">
+            Trailing notes such as <code>(may keep)</code> or <code>- May Keep</code> become tags.
           </p>
 
           <v-item-group

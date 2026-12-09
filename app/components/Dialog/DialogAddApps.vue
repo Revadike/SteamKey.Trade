@@ -14,6 +14,7 @@
   const { Collection } = useORM();
   const snackbarStore = useSnackbarStore();
   const supabase = useSupabaseClient();
+  const { barterTagsToTags } = useImportTags();
 
   const { close, loading: isLoading } = useDialog('dialog');
   const matchingDialogOpen = ref(false);
@@ -23,6 +24,7 @@
   const preview = ref([]);
   const previewCount = 10;
   const validationError = ref('');
+  const presetTags = ref({});
 
   const selectedValueType = ref('title');
   const valueTypes = [
@@ -193,6 +195,7 @@
     validationError.value = '';
     preview.value = [];
     matchingTitles.value = [];
+    presetTags.value = {};
   };
 
   const saveAppsToCollection = async (appIds) => {
@@ -219,6 +222,19 @@
       }
 
       await instance.addApps(finalAppIds);
+
+      const tags = finalAppIds.flatMap((appId) => {
+        const itemTags = presetTags.value[appId] ?? [];
+        return itemTags.map(({ tagId, body }) => ({
+          collectionId: instance.id,
+          appId,
+          tagId,
+          body: body ?? null
+        }));
+      });
+      if (tags.length > 0) {
+        await Collection.upsertTags(supabase, tags, { overwrite: false });
+      }
 
       if (isNew) {
         snackbarStore.set('success', 'Collection created');
@@ -277,6 +293,11 @@
     updatePreview();
   }, { immediate: true });
 
+  const loadPreset = (preset) => {
+    presetTags.value = {};
+    preset.load(preset);
+  };
+
   const presets = ref([
     {
       title: 'Barter.vg',
@@ -296,11 +317,22 @@
             throw error;
           }
 
-          const appIds = dedupeAppIds(data?.appids || []);
+          const appIds = dedupeAppIds(data?.items?.length ? data.items.map(item => item.appid) : (data?.appids || []));
           if (!appIds.length) {
             snackbarStore.set('error', 'No items found in your Barter.vg tradable collection');
             return;
           }
+
+          const groupedTags = new Map();
+          for (const item of data?.items ?? []) {
+            const appId = Number(item.appid);
+            if (!appIds.includes(appId)) {
+              continue;
+            }
+
+            groupedTags.set(appId, [...(groupedTags.get(appId) ?? []), ...(item.tags ?? [])]);
+          }
+          presetTags.value = Object.fromEntries([...groupedTags].map(([appId, tags]) => [appId, barterTagsToTags(tags)]));
 
           inputText.value = appIds.join('\n');
           selectedInputType.value = 'text';
@@ -527,7 +559,7 @@
                   :prepend-icon="preset.loading ? 'mdi-loading mdi-spin' : undefined"
                   :text="preset.title"
                   variant="tonal"
-                  @click="preset.load(preset)"
+                  @click="loadPreset(preset)"
                 />
               </v-chip-group>
             </v-col>
