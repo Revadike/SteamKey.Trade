@@ -3,8 +3,7 @@
   import { useDisplay } from 'vuetify';
 
   const { Collection, VaultEntry } = useORM();
-  const authStore = useAuthStore();
-  const { user } = authStore;
+  const { user } = useAuthStore();
   const { encrypt } = useVaultSecurity();
   const { smAndUp, xlAndUp, mobile } = useDisplay();
   const tagsStore = useTagsStore();
@@ -113,7 +112,7 @@
         throw error;
       }
 
-      const sourceItems = data?.items ?? (data?.appids ?? []).map(appid => ({ appid }));
+      const sourceItems = data?.items ?? [];
 
       if (sourceItems.length === 0) {
         snackbarStore.set('error', 'No items found in your Barter.vg tradable collection');

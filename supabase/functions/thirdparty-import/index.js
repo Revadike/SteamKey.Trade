@@ -30,7 +30,7 @@ const importBarterVg = async (steamid) => {
     }))
     .filter(({ appid }) => Number.isInteger(appid) && appid > 0);
 
-  return { appids: items.map(({ appid }) => appid), items };
+  return { items };
 };
 
 /**

@@ -341,7 +341,7 @@
             throw error;
           }
 
-          const appIds = dedupeAppIds(data?.items?.length ? data.items.map(item => item.appid) : (data?.appids || []));
+          const appIds = dedupeAppIds((data?.items ?? []).map(item => item.appid));
           if (!appIds.length) {
             snackbarStore.set('error', 'No items found in your Barter.vg tradable collection');
             return;
