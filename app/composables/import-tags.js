@@ -202,7 +202,7 @@ export const detectTitleTags = (text, resolveTagId = () => null) => {
  *   decodeHtml: (text: string) => string,
  *   defaultVaultType: (type: string|null) => string,
  *   detectTitleTags: (text: string) => { text: string, tags: Array<Object> },
- *   getItemTags: (item: Object, trackVaultCopies?: boolean) => Array<Object>
+ *   getItemTags: (item: Object) => Array<Object>
  * }} The import tag helpers
  */
 export const useImportTags = () => {
@@ -213,10 +213,10 @@ export const useImportTags = () => {
 
   const resolveTagId = title => tagIds.value[title] ?? null;
 
-  const getItemTags = (item, trackVaultCopies = false) => {
+  const getItemTags = (item) => {
     const tags = [...(item?.tags ?? [])];
     const count = Number(item?.count ?? 1);
-    const countTagId = count > 1 && !trackVaultCopies ? resolveTagId(IMPORT_TAGS.count) : null;
+    const countTagId = count > 1 ? resolveTagId(IMPORT_TAGS.count) : null;
 
     if (countTagId && !tags.some(existing => existing.tagId === countTagId)) {
       tags.push({ tagId: countTagId, body: `${count}`, derived: true });

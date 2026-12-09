@@ -14,11 +14,12 @@
   const { Collection } = useORM();
   const snackbarStore = useSnackbarStore();
   const supabase = useSupabaseClient();
-  const { barterTagsToTags } = useImportTags();
+  const { barterTagsToTags, detectTitleTags, getItemTags } = useImportTags();
 
   const { close, loading: isLoading } = useDialog('dialog');
   const matchingDialogOpen = ref(false);
   const matchingTitles = ref([]);
+  const titleCounts = ref({});
 
   const inputText = ref('');
   const preview = ref([]);
@@ -195,14 +196,29 @@
     validationError.value = '';
     preview.value = [];
     matchingTitles.value = [];
+    titleCounts.value = {};
     presetTags.value = {};
   };
 
-  const saveAppsToCollection = async (appIds) => {
-    const finalAppIds = dedupeAppIds(appIds);
+  const saveAppsToCollection = async (records) => {
+    const finalAppIds = dedupeAppIds(records.map(({ appId }) => appId));
     if (!finalAppIds.length) {
       validationError.value = 'No valid App IDs to add.';
       return;
+    }
+
+    // Duplicate rows resolve to the same app: add up their copies and keep one note each
+    const imports = new Map();
+    for (const { appId, title = null, count = 1 } of records) {
+      const entry = imports.get(Number(appId)) ?? { count: 0, tags: [] };
+      entry.count += Math.max(1, count);
+      for (const tag of title ? detectTitleTags(title).tags : []) {
+        if (!entry.tags.some(existing => existing.tagId === tag.tagId)) {
+          entry.tags.push(tag);
+        }
+      }
+
+      imports.set(Number(appId), entry);
     }
 
     isLoading.value = true;
@@ -223,15 +239,12 @@
 
       await instance.addApps(finalAppIds);
 
-      const tags = finalAppIds.flatMap((appId) => {
-        const itemTags = presetTags.value[appId] ?? [];
-        return itemTags.map(({ tagId, body }) => ({
-          collectionId: instance.id,
-          appId,
-          tagId,
-          body: body ?? null
-        }));
-      });
+      const tags = finalAppIds.flatMap(appId => [...(presetTags.value[appId] ?? []), ...getItemTags(imports.get(appId))].map(({ tagId, body }) => ({
+        collectionId: instance.id,
+        appId,
+        tagId,
+        body: body ?? null
+      })));
       if (tags.length > 0) {
         await Collection.upsertTags(supabase, tags, { overwrite: false });
       }
@@ -271,22 +284,33 @@
         return;
       }
 
-      await saveAppsToCollection(appIds);
+      await saveAppsToCollection(appIds.map(appId => ({ appId })));
       return;
     }
 
-    matchingTitles.value = toTextItems(inputItems);
-    if (!matchingTitles.value.length) {
+    const titles = toTextItems(inputItems);
+    if (!titles.length) {
       validationError.value = 'No valid titles found to match.';
       return;
     }
+
+    // Duplicate titles become one matching row that carries the copy count
+    titleCounts.value = titles.reduce((counts, title) => {
+      counts[title] = (counts[title] ?? 0) + 1;
+      return counts;
+    }, {});
+    matchingTitles.value = Object.keys(titleCounts.value);
 
     close();
     matchingDialogOpen.value = true;
   };
 
-  const submitMatchedApps = async (appIds) => {
-    await saveAppsToCollection(appIds);
+  const submitMatchedApps = async (matches) => {
+    await saveAppsToCollection(matches.map(({ appId, title }) => ({
+      appId,
+      title,
+      count: titleCounts.value[title] ?? 1
+    })));
   };
 
   watch([inputText, selectedInputType, selectedValueType, delimiter, jsonataQuery], () => {

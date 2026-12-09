@@ -257,7 +257,7 @@
     imports.value = items;
   };
 
-  const itemTags = item => getItemTags(item, authStore.preferences?.trackVaultCopies);
+  const itemTags = item => getItemTags(item);
 
   const removeItemTag = (item, tag) => {
     item.tags = (item.tags ?? []).filter(existing => existing.tagId !== tag.tagId);

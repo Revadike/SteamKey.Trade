@@ -491,11 +491,11 @@
   };
 
   const saveMatches = () => {
-    const appIds = rows.value
-      .map(row => Number(row.selectedAppId))
-      .filter(appId => Number.isInteger(appId) && appId > 0);
+    const matches = rows.value
+      .map(row => ({ appId: Number(row.selectedAppId), title: row.title }))
+      .filter(({ appId }) => Number.isInteger(appId) && appId > 0);
 
-    emit('save', appIds);
+    emit('save', matches);
   };
 
   watch(modelValue, (isOpen) => {
