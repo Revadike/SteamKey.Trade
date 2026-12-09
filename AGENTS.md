@@ -130,6 +130,7 @@ These apply everywhere; `app/AGENTS.md` and `supabase/AGENTS.md` add stack-speci
 - **No decorative comments:** no `// ---` or visual separator blocks; keep comments functional and brief.
 - **No bloat:** no unnecessary variables, helpers, or abstractions.
 - **No repetition:** do not duplicate logic or markup.
+- **No global pollution:** avoid single-use global variables.
 
 ### Iron rule
 
