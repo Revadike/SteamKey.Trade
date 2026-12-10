@@ -1,6 +1,4 @@
 <script setup>
-  import { useDisplay } from 'vuetify';
-
   const props = defineProps({
     id: {
       type: String,
@@ -219,8 +217,8 @@
   const tradeForm = reactive({
     id: null,
     originalId: null,
-    senderTotal: 1,
-    receiverTotal: 1,
+    senderTotal: 0,
+    receiverTotal: 0,
     senderId: props.sender || user.id,
     receiverId: props.receiver || null,
     senderDisputed: false,
@@ -235,6 +233,58 @@
     receiver: []
   });
 
+  // Stored totals of existing trades are kept; new trades default to the max
+  const totalsTouched = { sender: !isNew || isCounter || isCopy, receiver: !isNew || isCounter || isCopy };
+
+  /** Total range of a side: at least 1 (never 0), never below the mandatory apps. */
+  const getTotalRange = (side) => {
+    const max = selectedApps.value[side].length;
+    return { min: Math.min(Math.max(1, mandatoryApps.value[side].length), max), max };
+  };
+
+  const totalRanges = computed(() => ({
+    sender: getTotalRange('sender'),
+    receiver: getTotalRange('receiver')
+  }));
+
+  /** Untouched totals follow the app count, touched totals are only clamped. */
+  const syncTotal = (side) => {
+    const { min, max } = getTotalRange(side);
+    const key = `${side}Total`;
+
+    if (!max) {
+      tradeForm[key] = 0;
+      return;
+    }
+
+    tradeForm[key] = totalsTouched[side] ? Math.min(Math.max(tradeForm[key] || min, min), max) : max;
+  };
+
+  const updateTotal = (side, value) => {
+    totalsTouched[side] = true;
+    const { min, max } = getTotalRange(side);
+    tradeForm[`${side}Total`] = Math.min(Math.max(Math.round(Number(value)) || min, min), max);
+  };
+
+  const getTradeApp = (side, appId) => tradeAppsForm[side].find(({ appId: tradeAppId }) => tradeAppId === appId);
+
+  const setAppTotal = (side, appId, value) => {
+    const tradeApp = getTradeApp(side, appId);
+    if (tradeApp) {
+      tradeApp.total = Math.max(1, Math.round(Number(value)) || 1);
+    }
+  };
+
+  // Everything the offer shape card needs to render both sides
+  const offerSides = computed(() => sides.map(side => ({
+    key: side,
+    apps: selectedApps.value[side],
+    mandatory: mandatoryApps.value[side].map(({ id }) => id),
+    copies: Object.fromEntries(tradeAppsForm[side].map(({ appId, total }) => [appId, total])),
+    total: tradeForm[`${side}Total`],
+    ...totalRanges.value[side]
+  })));
+
   // Sync async trade data to local form when loaded
   watch(
     () => trade.value,
@@ -246,6 +296,13 @@
       Object.assign(tradeForm, structuredClone(toRaw(value)));
       users.value.sender = value.senderId;
       users.value.receiver = value.receiverId;
+
+      // Stored totals may predate the current app selection
+      for (const side of sides) {
+        if (selectedApps.value[side].length) {
+          syncTotal(side);
+        }
+      }
     },
     { immediate: true }
   );
@@ -364,29 +421,12 @@
     { immediate: true, deep: true }
   );
 
-  const getGridItemWidth = () => {
-    const widths = [...document.querySelectorAll('.app-grid-item')].map(item => item.offsetWidth);
-    return widths.length ? Math.min(...widths) : 0;
-  };
-
-  const display = useDisplay();
-  const gridItemWidth = ref(getGridItemWidth());
-  watch([
-    () => selectedApps.value.sender,
-    () => selectedApps.value.receiver,
-    () => display.width
-  ], async () => {
-    await nextTick();
-    gridItemWidth.value = getGridItemWidth();
-  }, { immediate: true, deep: true });
-
   watch(
     () => selectedApps.value,
     () => {
-      tradeForm.senderTotal = Math.max(Math.min(selectedApps.value.sender.length, tradeForm.senderTotal), mandatoryApps.value.sender.length);
-      tradeForm.receiverTotal = Math.max(Math.min(selectedApps.value.receiver.length, tradeForm.receiverTotal), mandatoryApps.value.receiver.length);
-
       for (const side of sides) {
+        syncTotal(side);
+
         const apps = [];
         for (const app of selectedApps.value[side]) {
           const existingTradeApp = tradeAppsForm[side].find(tradeApp => tradeApp.appId === app.id) || {};
@@ -489,21 +529,6 @@
     } catch (error) {
       snackbarStore.set('error', error.message);
     }
-  };
-
-  // Calculate square grid values for trade apps display
-  const getGridStyle = (count) => {
-    if (!count) {
-      return {};
-    }
-
-    // Calculate the number of columns to make a square grid
-    const columns = Math.ceil(Math.sqrt(count));
-
-    return {
-      'grid-template-columns': `repeat(${columns}, 1fr)`,
-      'grid-template-rows': `repeat(${Math.ceil(count / columns)}, 1fr)`
-    };
   };
 
   const removeApp = (side, appId) => {
@@ -692,116 +717,12 @@
             :trade-id="id"
           />
 
-          <v-card class="d-flex flex-column flex-grow-1 h-100">
-            <v-card-title class="text-button">
-              <v-icon
-                icon="mdi-information"
-                start
-              />
-              Shape your offer
-            </v-card-title>
-
-            <v-divider />
-
-            <v-card-text class="d-flex flex-column flex-grow-1">
-              <v-chip
-                class="mb-4 justify-center"
-                size="large"
-              >
-                {{ tradeForm.senderTotal === 1 ? '1 app' : `${tradeForm.senderTotal || 0} apps` }} in exchange for {{ tradeForm.receiverTotal === 1 ? '1 app' : `${tradeForm.receiverTotal || 0} apps` }}
-              </v-chip>
-              <template
-                v-for="side in sides"
-                :key="side"
-              >
-                <div
-                  class="d-flex flex-column"
-                  :class="selectedApps[side].length ? 'flex-grow-0' : 'flex-grow-1'"
-                >
-                  <div
-                    v-if="selectedApps[side].length"
-                    class="d-flex align-center mb-1"
-                  >
-                    <span class="me-2 mb-2 text-no-wrap">{{ tradeForm[side + 'Total'] || 0 }} / {{ selectedApps[side].length || 0 }}</span>
-                    <v-slider
-                      v-model.number="tradeForm[side + 'Total']"
-                      class="w-100 mb-2 flex-grow-0"
-                      :disabled="selectedApps[side].every(({ id }) => mandatoryApps[side].some(({ id: mandatoryId }) => mandatoryId === id))"
-                      hide-details
-                      :max="selectedApps[side].length"
-                      :min="mandatoryApps[side].length"
-                      required
-                      step="1"
-                      type="number"
-                      variant="plain"
-                    />
-                  </div>
-                  <div
-                    v-if="!selectedApps[side].length"
-                    class="d-flex flex-column justify-center align-center text-center flex-grow-1"
-                  >
-                    <span class="text-disabled font-italic">Select apps to trade</span>
-                  </div>
-                  <div
-                    v-else
-                    class="flex-grow-1 app-grid"
-                    :style="getGridStyle(selectedApps[side].length)"
-                  >
-                    <div
-                      v-for="app in selectedApps[side]"
-                      :key="`summary-${app.id}`"
-                      class="app-grid-item position-relative"
-                    >
-                      <v-btn
-                        v-tooltip:top="`Remove ${app.title || `Unknown app ${app.id}`}`"
-                        class="app-remove-btn"
-                        icon="mdi-close"
-                        size="x-small"
-                        @click.stop="removeApp(side, app.id)"
-                      />
-                      <nuxt-link
-                        rel="noopener"
-                        target="_blank"
-                        :to="`/app/${app.id}`"
-                      >
-                        <v-img
-                          v-ripple
-                          v-tooltip:top="app.title || `Unknown app ${app.id}`"
-                          :alt="app.title"
-                          aspect-ratio="1"
-                          class="h-100 w-100"
-                          cover
-                          lazy-src="/applogo.svg"
-                          :src="app.header || `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${app.id}/header.jpg`"
-                        />
-                      </nuxt-link>
-                      <v-number-input
-                        v-model="tradeAppsForm[side][tradeAppsForm[side].findIndex(({ appId }) => appId === app.id)].total"
-                        class="app-quantity-input"
-                        :control-variant="gridItemWidth > 120 ? 'default' : 'hidden'"
-                        density="compact"
-                        hide-details
-                        :min="1"
-                        :prefix="gridItemWidth > 180 ? 'Copies:' : '#'"
-                      />
-                    </div>
-                  </div>
-                </div>
-                <div
-                  v-if="side === 'sender'"
-                  class="d-flex align-center justify-center my-2"
-                  :class="sides.every(side => selectedApps[side].length) ? 'flex-grow-1' : 'flex-grow-0'"
-                >
-                  <v-icon
-                    class="my-4"
-                    color="primary"
-                    icon="mdi-swap-horizontal mdi-rotate-90"
-                    size="32"
-                  />
-                </div>
-              </template>
-            </v-card-text>
-          </v-card>
+          <trade-offer-shape
+            :sides="offerSides"
+            @remove="removeApp"
+            @update:copies="setAppTotal"
+            @update:total="updateTotal"
+          />
         </v-col>
       </v-row>
 
@@ -880,41 +801,5 @@
       opacity: inherit;
       pointer-events: inherit;
     }
-  }
-
-  .app-grid {
-    display: grid;
-    grid-gap: 8px;
-    width: 100%;
-    height: 100%;
-    align-items: center;
-
-    .app-grid-item {
-      aspect-ratio: 1;
-      display: block;
-      position: relative;
-      &:hover .app-remove-btn {
-        opacity: 1;
-      }
-    }
-  }
-
-  .app-remove-btn {
-    position: absolute;
-    top: 1px;
-    right: 1px;
-    z-index: 2;
-    background: rgba(var(--v-theme-surface), 0.8);
-    opacity: 0;
-    transition: opacity 0.2s;
-  }
-
-  .app-quantity-input {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 2;
-    background: rgba(var(--v-theme-surface), 0.8);
   }
 </style>

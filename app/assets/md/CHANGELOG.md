@@ -2,6 +2,7 @@
 
 * Imported Barter.vg tradables now keep their delivery type and tags
 * Vault import automatically detects tags and copy counts from imported titles
+* Improved the offer shape section of the trade editor
 
 ## December 8, 2026
 
