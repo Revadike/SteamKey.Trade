@@ -102,6 +102,8 @@ Set `search_path` explicitly and schema-qualify every object inside the function
 
 `public.tags` is an admin-curated, read-only vocabulary: one row per tag title (`title` unique) holding `color`, `icon`, and `types` — the `tag_type` values the tag is offered for (collection types plus `vault`). Rows are added by hand, never by app code; `collection_tags`/`vault_tags` store only `tag_id` + `body`, and the client filters its picker with `types`.
 
+`collection_tags` describes the apps that are *in* a collection, so `collection_apps_after_delete_tags` drops them when the app leaves; never leave them behind, they resurface when the app is added back. The `Count` tag is database-owned while `preferences.track_vault_copies` is on: `sync_vault_count` points it at the number of unspent vault copies in *every* tradelist collection holding the app (master and subcollections, via `get_tradelist_collection_ids`). Imports must not write `Count` then — the client only derives it from duplicate import lines when the preference is off.
+
 **Add an edge function**
 
 1. Create `supabase/functions/<name>/index.js`.

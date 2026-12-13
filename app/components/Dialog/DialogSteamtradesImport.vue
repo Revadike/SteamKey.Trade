@@ -28,7 +28,7 @@
   });
 
   const { searchMany, MATCH_QUALITIES, getTopMatch } = useSearchApps();
-  const { detectTitleTags } = useImportTags();
+  const { getTitleTags } = useImportTags();
   const queried = ref(0);
   const importToVault = async () => {
     isLoading.value = true;
@@ -47,29 +47,27 @@
         });
       });
 
-      const detectedQueries = new Map(queries.map(query => [query, detectTitleTags(query)]));
       for (let i = 0; i < queries.length; i += 20) {
         if (!isOpen.value) {
           break;
         }
 
         const batch = queries.slice(i, i + 20);
-        const batchResults = await searchMany(batch.map(query => detectedQueries.get(query).text));
+        const batchResults = await searchMany(batch);
 
         for (let j = 0; j < batchResults.length; j++) {
           if (!isOpen.value) {
             break;
           }
 
-          const rawQuery = batch[j];
-          const { text: query, tags } = detectedQueries.get(rawQuery);
+          const query = batch[j];
           const { results } = batchResults[j];
           queried.value++;
           const top = getTopMatch(results);
           imports.push({
             query,
             values: [''],
-            tags,
+            tags: getTitleTags(query, top?.item?.names?.[0]),
             suggestions: results.slice(0, 100),
             appid: top?.item?.appid ?? null,
             name: top?.item?.names?.[0] ?? query,

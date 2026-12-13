@@ -85,6 +85,11 @@ In edge functions the same classes are constructed with an explicit client: `new
 - Numeric queries keep the AppID hit and still return title matches (for games whose name looks like an AppID).
 - Whenever the top results are tied, several distinct apps are exact matches, or the best match is weak, preselect nothing and keep `Save`/continue disabled until the user chooses. This applies to `DialogMatchApps` and the vault import cards; do not silently fall back to the first result.
 
+**Import tags (`useImportTags`)**
+
+- Always search the title as imported. A trailing annotation must never be stripped before the search, or titles that contain it lose their match.
+- A note (`Game (Asia)`, `Game - May Keep`) only becomes a `Note` tag when the matched app is named after the remainder, so titles like `Railway Islands - Puzzle` keep their name. Pass the matched title; `getTitleTags` ignores the annotation otherwise.
+
 **Add or rename a column (spans both runtimes):**
 
 1. Change the declarative schema and RLS in `supabase/schemas/**`.

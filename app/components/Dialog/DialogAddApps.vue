@@ -14,7 +14,7 @@
   const { Collection } = useORM();
   const snackbarStore = useSnackbarStore();
   const supabase = useSupabaseClient();
-  const { barterTagsToTags, detectTitleTags, getItemTags } = useImportTags();
+  const { barterTagsToTags, getItemTags, getTitleTags } = useImportTags();
 
   const { close, loading: isLoading } = useDialog('dialog');
   const matchingDialogOpen = ref(false);
@@ -209,10 +209,10 @@
 
     // Duplicate rows resolve to the same app: add up their copies and keep one note each
     const imports = new Map();
-    for (const { appId, title = null, count = 1 } of records) {
+    for (const { appId, title = null, matchedTitle = null, count = 1 } of records) {
       const entry = imports.get(Number(appId)) ?? { count: 0, tags: [] };
       entry.count += Math.max(1, count);
-      for (const tag of title ? detectTitleTags(title).tags : []) {
+      for (const tag of getTitleTags(title, matchedTitle)) {
         if (!entry.tags.some(existing => existing.tagId === tag.tagId)) {
           entry.tags.push(tag);
         }
@@ -306,9 +306,10 @@
   };
 
   const submitMatchedApps = async (matches) => {
-    await saveAppsToCollection(matches.map(({ appId, title }) => ({
+    await saveAppsToCollection(matches.map(({ appId, title, matchedTitle }) => ({
       appId,
       title,
+      matchedTitle,
       count: titleCounts.value[title] ?? 1
     })));
   };

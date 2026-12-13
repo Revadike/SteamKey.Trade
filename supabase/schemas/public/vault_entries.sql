@@ -93,59 +93,54 @@ begin
 end;
 $$ language plpgsql security invoker;
 
--- Function: update_vault_count(p_user_id uuid, p_app_id integer, p_delta integer)
-create or replace function update_vault_count(p_user_id uuid, p_app_id integer, p_delta integer)
+-- Function: sync_vault_count(p_user_id uuid, p_app_id integer)
+-- Point the 'Count' tag of every tradelist collection holding the app at the
+-- number of unspent copies in the user's vault. While vault copies are tracked
+-- the tag is database-owned, so this is the only writer.
+create or replace function sync_vault_count(p_user_id uuid, p_app_id integer)
 returns void
 set search_path = ''
 as $$
 declare
-  v_track boolean;
-  v_master_tradelist_id text;
   v_tag_id integer;
-  v_existing_body text;
-  v_new_count integer;
+  v_count integer;
 begin
-  -- Check if user has track_vault_copies enabled
-  select track_vault_copies into v_track from public.preferences where user_id = p_user_id;
-  if not v_track then
+  if p_user_id is null or p_app_id is null then
     return;
   end if;
 
-  -- Find master tradelist for user
-  select id into v_master_tradelist_id from public.collections where user_id = p_user_id and master = true and type = 'tradelist';
-  if v_master_tradelist_id is null then
+  if not exists (
+    select 1 from public.preferences
+    where user_id = p_user_id and track_vault_copies = true
+  ) then
     return;
   end if;
 
-  -- Find tag id for 'Count' tag, offered in tradelists
   select id into v_tag_id from public.tags where title = 'Count';
   if v_tag_id is null then
-    -- Optionally, create the tag if not exists
-    insert into public.tags (title, types) values ('Count', array['tradelist'::public.tag_type]) returning id into v_tag_id;
-  else
-    -- Make sure tradelists offer the tag
-    update public.tags set types = types || 'tradelist'::public.tag_type where id = v_tag_id and not ('tradelist' = any(types));
+    return;
   end if;
 
-  -- Check if tag already exists for this app in master tradelist
-  select body into v_existing_body from public.collection_tags where collection_id = v_master_tradelist_id and app_id = p_app_id and tag_id = v_tag_id;
+  select count(*) into v_count
+  from public.vault_entries
+  where user_id = p_user_id
+    and app_id = p_app_id
+    and trade_id is null;
 
-  if v_existing_body is not null then
-    -- Parse as integer, add delta
-    v_new_count := coalesce((v_existing_body)::integer, 0) + p_delta;
-    if v_new_count <= 0 then
-      -- Remove tag if count is zero or less
-      delete from public.collection_tags where collection_id = v_master_tradelist_id and app_id = p_app_id and tag_id = v_tag_id;
-    else
-      -- Update tag value
-      update public.collection_tags set body = v_new_count::text where collection_id = v_master_tradelist_id and app_id = p_app_id and tag_id = v_tag_id;
-    end if;
-  else
-    if p_delta > 0 then
-      -- Insert new tag with value
-      insert into public.collection_tags (collection_id, app_id, tag_id, body) values (v_master_tradelist_id, p_app_id, v_tag_id, p_delta::text);
-    end if;
+  if v_count = 0 then
+    delete from public.collection_tags
+    where tag_id = v_tag_id
+      and app_id = p_app_id
+      and collection_id in (select public.get_tradelist_collection_ids(p_user_id));
+    return;
   end if;
+
+  insert into public.collection_tags (collection_id, app_id, tag_id, body)
+  select ca.collection_id, p_app_id, v_tag_id, v_count::text
+  from public.collection_apps ca
+  where ca.app_id = p_app_id
+    and ca.collection_id in (select public.get_tradelist_collection_ids(p_user_id))
+  on conflict (collection_id, app_id, tag_id) do update set body = excluded.body;
 end;
 $$ language plpgsql security invoker;
 
@@ -155,19 +150,13 @@ returns trigger
 set search_path = ''
 as $$
 begin
-  -- On insert: only if trade_id is null
+  -- Only unspent copies count towards the tag
   if tg_op = 'INSERT' and new.trade_id is null then
-    perform public.update_vault_count(new.user_id, new.app_id, 1);
-  end if;
-
-  -- On update: if trade_id changed from null to not null (became traded)
-  if tg_op = 'UPDATE' and old.trade_id is null and new.trade_id is not null then
-    perform public.update_vault_count(new.user_id, new.app_id, -1);
-  end if;
-
-  -- On delete: only if trade_id is null
-  if tg_op = 'DELETE' and old.trade_id is null then
-    perform public.update_vault_count(old.user_id, old.app_id, -1);
+    perform public.sync_vault_count(new.user_id, new.app_id);
+  elsif tg_op = 'DELETE' and old.trade_id is null then
+    perform public.sync_vault_count(old.user_id, old.app_id);
+  elsif tg_op = 'UPDATE' and old.trade_id is distinct from new.trade_id then
+    perform public.sync_vault_count(new.user_id, new.app_id);
   end if;
 
   return null;

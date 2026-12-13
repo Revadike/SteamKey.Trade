@@ -82,40 +82,30 @@ set search_path = ''
 as $$
 declare
   v_user_id uuid := new.user_id;
-  v_master_tradelist_id text;
   v_tag_id integer;
   v_app_id integer;
-  v_count integer;
-  v_enabled boolean := new.track_vault_copies;
 begin
-  -- Find master tradelist for user
-  select id into v_master_tradelist_id from public.collections where user_id = v_user_id and master = true and type = 'tradelist';
-  if v_master_tradelist_id is null then
-    return null;
-  end if;
-
   -- Find tag id for 'Count' tag, offered in tradelists
   select id into v_tag_id from public.tags where title = 'Count';
   if v_tag_id is null then
-    -- Optionally, create the tag if not exists
-    insert into public.tags (title, types) values ('Count', array['tradelist'::public.tag_type]) returning id into v_tag_id;
+    return null;
   else
     -- Make sure tradelists offer the tag
     update public.tags set types = types || 'tradelist'::public.tag_type where id = v_tag_id and not ('tradelist' = any(types));
   end if;
 
-  if v_enabled and not old.track_vault_copies then
-    -- Enabled: set all counts
-    for v_app_id, v_count in select app_id, count(*) from public.vault_entries where user_id = v_user_id and trade_id is null group by app_id loop
-      -- Remove any existing tag first
-      delete from public.collection_tags where collection_id = v_master_tradelist_id and app_id = v_app_id and tag_id = v_tag_id;
-      -- Insert tag with count
-      insert into public.collection_tags (collection_id, app_id, tag_id, body) values (v_master_tradelist_id, v_app_id, v_tag_id, v_count::text);
+  if new.track_vault_copies and not old.track_vault_copies then
+    -- Enabled: the database takes over the tag
+    for v_app_id in select distinct app_id from public.vault_entries where user_id = v_user_id and trade_id is null loop
+      perform public.sync_vault_count(v_user_id, v_app_id);
     end loop;
-  elsif not v_enabled and old.track_vault_copies then
-    -- Disabled: remove all tags for apps that exist in vault_entries
+  elsif not new.track_vault_copies and old.track_vault_copies then
+    -- Disabled: the user owns the tag again, so drop what the database tracked
     for v_app_id in select distinct app_id from public.vault_entries where user_id = v_user_id loop
-      delete from public.collection_tags where collection_id = v_master_tradelist_id and app_id = v_app_id and tag_id = v_tag_id;
+      delete from public.collection_tags
+      where tag_id = v_tag_id
+        and app_id = v_app_id
+        and collection_id in (select public.get_tradelist_collection_ids(v_user_id));
     end loop;
   end if;
   return null;

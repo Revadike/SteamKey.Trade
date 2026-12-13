@@ -45,6 +45,16 @@ const BRACKET_NOTE_PATTERN = /\s*[([{]\s*([^)\]}]+?)\s*[)\]}]\s*$/;
 const DASH_NOTE_PATTERN = /\s+[-–—]\s+([^-–—]{1,24})$/;
 
 /**
+ * Normalize a title for comparing an imported title with an app title.
+ *
+ * @param {string} text - The title to normalize
+ * @returns {string} The lowercase, punctuation-free title
+ */
+const normalizeTitle = text => `${text ?? ''}`.toLowerCase()
+  .replace(/[^a-z0-9]+/g, ' ')
+  .trim();
+
+/**
  * Decode the numeric and common named HTML entities used by Barter.
  *
  * @param {string} text - The encoded text
@@ -67,15 +77,18 @@ const decodeHtml = text => `${text ?? ''}`.replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, 
  * Split a trailing annotation from a title, e.g. "Game (Asia)" or "Game - Asia".
  *
  * @param {string} text - The imported title
- * @returns {{ text: string, note: string|null }} The cleaned title and its note
+ * @param {string} matchedTitle - The title of the app the import was matched to
+ * @returns {string|null} The note, when the annotation is not part of the app title
  */
-const extractNote = (text) => {
+const extractNote = (text, matchedTitle) => {
   const value = `${text ?? ''}`.trim();
   const match = value.match(BRACKET_NOTE_PATTERN) ?? value.match(DASH_NOTE_PATTERN);
   const note = match ? match[1].trim() : null;
-  const remaining = match ? value.slice(0, match.index).trim() : '';
+  const remainder = match ? normalizeTitle(value.slice(0, match.index)) : '';
 
-  return note && remaining ? { text: remaining, note } : { text: value, note: null };
+  // Only a note when the app is named after what remains, so titles that merely
+  // contain " - " (e.g. "Railway Islands - Puzzle") never lose part of their name.
+  return note && remainder && remainder === normalizeTitle(matchedTitle) ? note : null;
 };
 
 /**
@@ -101,26 +114,24 @@ const toDate = (extras) => {
  *   barterTagsToTags: (barterTags: Array<Object>) => Array<Object>,
  *   decodeHtml: (text: string) => string,
  *   defaultVaultType: (type: string|null) => string,
- *   detectTitleTags: (text: string) => { text: string, tags: Array<Object> },
- *   getItemTags: (item: Object) => Array<Object>
+ *   getItemTags: (item: Object) => Array<Object>,
+ *   getTitleTags: (text: string, matchedTitle: string|null) => Array<Object>
  * }} The import tag helpers
  */
 export const useImportTags = () => {
   const tagsStore = useTagsStore();
+  const { preferences } = storeToRefs(useAuthStore());
   const tagIds = computed(() => Object.fromEntries(
     Object.entries(tagsStore.getNames()).map(([id, name]) => [name, Number(id)])
   ));
 
   const resolveTagId = title => tagIds.value[title] ?? null;
 
-  const detectTitleTags = (text) => {
-    const { text: cleaned, note } = extractNote(text);
+  const getTitleTags = (text, matchedTitle = null) => {
+    const note = extractNote(text, matchedTitle);
     const tagId = note ? resolveTagId('Note') : null;
 
-    return {
-      text: cleaned,
-      tags: tagId ? [{ tagId, body: note }] : []
-    };
+    return tagId ? [{ tagId, body: note }] : [];
   };
 
   const barterTagsToTags = (barterTags = []) => {
@@ -170,7 +181,10 @@ export const useImportTags = () => {
   const getItemTags = (item) => {
     const tags = [...(item?.tags ?? [])];
     const count = Number(item?.count ?? 1);
-    const countTagId = count > 1 ? resolveTagId('Count') : null;
+
+    // When vault copies are tracked, the database owns the Count tag, so an
+    // import must never write a conflicting value.
+    const countTagId = count > 1 && !preferences.value?.trackVaultCopies ? resolveTagId('Count') : null;
 
     if (countTagId && !tags.some(existing => existing.tagId === countTagId)) {
       tags.push({ tagId: countTagId, body: `${count}`, derived: true });
@@ -183,7 +197,7 @@ export const useImportTags = () => {
     barterTagsToTags,
     decodeHtml,
     defaultVaultType: type => VAULT_TYPES[`${type ?? ''}`.toLowerCase()] ?? 'key',
-    detectTitleTags,
-    getItemTags
+    getItemTags,
+    getTitleTags
   };
 };

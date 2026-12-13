@@ -266,7 +266,7 @@
       ...${Collection.table}(
         ${Collection.fields.type},
         ${Collection.fields.userId},
-        tags:${Collection.tags.table}!inner(
+        tags:${Collection.tags.table}(
           ${Collection.tags.fields.collectionId},
           ${Collection.tags.fields.appId},
           ${Collection.tags.fields.tagId},

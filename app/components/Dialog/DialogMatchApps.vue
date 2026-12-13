@@ -492,7 +492,11 @@
 
   const saveMatches = () => {
     const matches = rows.value
-      .map(row => ({ appId: Number(row.selectedAppId), title: row.title }))
+      .map(row => ({
+        appId: Number(row.selectedAppId),
+        title: row.title,
+        matchedTitle: row.selectedOption?.title ?? null
+      }))
       .filter(({ appId }) => Number.isInteger(appId) && appId > 0);
 
     emit('save', matches);

@@ -4,7 +4,7 @@
   const inputText = ref('');
 
   const { searchMany, getTopMatch } = useSearchApps();
-  const { detectTitleTags } = useImportTags();
+  const { getTitleTags } = useImportTags();
 
   const selectedFormat = ref(0);
 
@@ -80,24 +80,22 @@
     const imports = [];
     const batchSize = 20;
     const queries = Object.keys(data);
-    const detectedQueries = new Map(queries.map(query => [query, detectTitleTags(query)]));
     for (let i = 0; i < queries.length; i += batchSize) {
       if (!isOpen.value) {
         break;
       }
 
       const batch = queries.slice(i, i + batchSize);
-      const batchResults = await searchMany(batch.map(query => detectedQueries.get(query).text));
+      const batchResults = await searchMany(batch);
       batchResults.forEach(({ results }, index) => {
-        const rawQuery = batch[index];
-        const { text: query, tags } = detectedQueries.get(rawQuery);
+        const query = batch[index];
         queried.value++;
         const top = getTopMatch(results);
         imports.push({
           query,
-          values: data[rawQuery].concat(['']),
-          count: Math.max(counts[rawQuery] ?? 1, data[rawQuery].length),
-          tags,
+          values: data[query].concat(['']),
+          count: Math.max(counts[query] ?? 1, data[query].length),
+          tags: getTitleTags(query, top?.item?.names?.[0]),
           type: VaultEntry.enums.type.key,
           suggestions: results.slice(0, 100),
           appid: top?.item?.appid ?? null,

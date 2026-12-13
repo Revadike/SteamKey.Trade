@@ -1297,6 +1297,7 @@ export type Database = {
           wishlist: Json
         }[]
       }
+      get_tradelist_collection_ids: { Args: { p_user_id: string }, Returns: string[] }
       get_vault_entries: {
         Args: { p_user_id: string }
         Returns: {
@@ -1368,12 +1369,9 @@ export type Database = {
         Returns: undefined
       }
       slugify: { Args: { v: string }, Returns: string }
+      sync_vault_count: { Args: { p_app_id: number, p_user_id: string }, Returns: undefined }
       touch_master_collections: { Args: { p_collection_ids: string[] }, Returns: undefined }
       trades_sync_collections: { Args: { p_trade_id: string }, Returns: undefined }
-      update_vault_count: {
-        Args: { p_app_id: number, p_delta: number, p_user_id: string }
-        Returns: undefined
-      }
       updater_dequeue: { Args: { p_count: number }, Returns: number[] }
       updater_enqueue: { Args: { p_appids: number[] }, Returns: undefined }
       wilson_lower_bound: {

@@ -585,11 +585,11 @@ begin
         and ct.app_id = v_app.app_id
       where t.title = 'Count';
 
-      -- Vault count tracking already decremented the master tradelist count
+      -- Vault count tracking already updated the tag in every tradelist collection
       if not (
         not coalesce(v_trade.sender_vaultless, false)
         and coalesce(v_track_copies, false)
-        and v_app.collection_id = v_master_tradelist_id
+        and v_app.collection_id in (select public.get_tradelist_collection_ids(v_user_id))
       ) and v_count is not null then
         v_count := v_count - v_app.total;
 

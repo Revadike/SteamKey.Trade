@@ -7,7 +7,7 @@
   const { encrypt } = useVaultSecurity();
   const { smAndUp, xlAndUp, mobile } = useDisplay();
   const tagsStore = useTagsStore();
-  const { barterTagsToTags, decodeHtml, defaultVaultType, detectTitleTags, getItemTags } = useImportTags();
+  const { barterTagsToTags, decodeHtml, defaultVaultType, getItemTags, getTitleTags } = useImportTags();
 
   const supabase = useSupabaseClient();
   const snackbarStore = useSnackbarStore();
@@ -60,15 +60,13 @@
       }
 
       const uniqueQueries = [...new Set(queries)];
-      const detectedQueries = new Map(uniqueQueries.map(query => [query, detectTitleTags(query)]));
       for (let i = 0; i < uniqueQueries.length; i += 20) {
         const batch = uniqueQueries.slice(i, i + 20);
-        const batchResults = await searchMany(batch.map(query => detectedQueries.get(query).text));
+        const batchResults = await searchMany(batch);
 
         batchResults.forEach(({ results }, index) => {
-          const rawQuery = batch[index];
-          const { text: query, tags } = detectedQueries.get(rawQuery);
-          const count = queries.filter(q => q === rawQuery).length;
+          const query = batch[index];
+          const count = queries.filter(q => q === query).length;
           const top = getTopMatch(results);
           items.push({
             appid: top?.item?.appid ?? null,
@@ -79,7 +77,7 @@
             suggestions: results.slice(0, 10),
             type: VaultEntry.enums.type.gift,
             count,
-            tags,
+            tags: getTitleTags(query, top?.item?.names?.[0]),
             values: Array(count).fill(null)
           });
         });

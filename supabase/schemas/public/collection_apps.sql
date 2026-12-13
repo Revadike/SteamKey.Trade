@@ -61,6 +61,28 @@ begin
 end;
 $$ language plpgsql security invoker;
 
+-- Get all of a user's tradelist collections: the master tradelist plus every
+-- subcollection below it, as those are the collections that show vault counts.
+create or replace function get_tradelist_collection_ids(p_user_id uuid)
+returns setof text
+set search_path = ''
+as $$
+with recursive hierarchy as (
+  select id
+  from public.collections
+  where user_id = p_user_id
+    and master = true
+    and type = 'tradelist'
+
+  union all
+
+  select rel.collection_id
+  from public.collection_relations rel
+  inner join hierarchy h on rel.parent_id = h.id
+)
+select id from hierarchy;
+$$ language sql stable security invoker;
+
 -- Create function to get all apps in a user's master collections
 create or replace function get_master_collections_apps(
   p_user_id uuid,
@@ -430,6 +452,52 @@ create trigger collection_apps_after_delete
 after delete on collection_apps
 for each row
 execute function collection_apps_update_app_stats();
+
+-- Drop an app's tags when it leaves the collection, so tags that were added
+-- earlier cannot reappear when the app is added back later.
+create or replace function collection_apps_delete_tags()
+returns trigger
+set search_path = ''
+as $$
+begin
+  delete from public.collection_tags
+  where collection_id = old.collection_id
+    and app_id = old.app_id;
+
+  return null;
+end;
+$$ language plpgsql security definer;
+
+create trigger collection_apps_after_delete_tags
+after delete on collection_apps
+for each row
+execute function collection_apps_delete_tags();
+
+-- An app that joins a tradelist collection immediately takes on the user's vault
+-- count, so every collection in the tradelist shows the same number.
+create or replace function collection_apps_sync_vault_count()
+returns trigger
+set search_path = ''
+as $$
+declare
+  v_user_id uuid;
+begin
+  select user_id into v_user_id
+  from public.collections
+  where id = new.collection_id;
+
+  if v_user_id is not null then
+    perform public.sync_vault_count(v_user_id, new.app_id);
+  end if;
+
+  return null;
+end;
+$$ language plpgsql security definer;
+
+create trigger collection_apps_after_insert_vault_count
+after insert on collection_apps
+for each row
+execute function collection_apps_sync_vault_count();
 
 -- Remove an app from the master wishlist once it is added to the master library,
 -- so owned apps stop showing up as wished for. Only entries added by a sync are
