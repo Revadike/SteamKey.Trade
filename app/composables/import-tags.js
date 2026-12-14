@@ -21,6 +21,10 @@ const REGION_TAGS = Object.freeze({
 // Barter tags that name an activation deadline (the deadline is in `extras`).
 const EXPIRY_TAGS = [347, 402];
 
+// Barter tags that carry a Steam package ID in `extras`; subID takes precedence over combined.
+const PACKAGE_ID_TAGS = [336, 475];
+const SUBID_TAG = 475;
+
 // Barter delivery type to vault entry type.
 const VAULT_TYPES = Object.freeze({
   'curator': 'curator',
@@ -92,6 +96,17 @@ const extractNote = (text, matchedTitle) => {
 };
 
 /**
+ * Convert a Barter package ID value into a tag body.
+ *
+ * @param {number|null} extras - The Barter tag package ID
+ * @returns {string|null} The package ID, when valid
+ */
+const toPackageId = (extras) => {
+  const value = Number(extras);
+  return Number.isInteger(value) && value > 0 ? `${value}` : null;
+};
+
+/**
  * Convert a Barter unix timestamp into a date-only tag value.
  *
  * @param {number|null} extras - The Barter tag timestamp
@@ -138,19 +153,32 @@ export const useImportTags = () => {
     let hasRegion = false;
     let region = null;
     let expiry = null;
+    let packageId = null;
 
     for (const { id, name, extras } of barterTags) {
-      if (Object.prototype.hasOwnProperty.call(REGION_TAGS, id)) {
+      const tagId = Number(id);
+
+      if (Object.prototype.hasOwnProperty.call(REGION_TAGS, tagId)) {
         hasRegion = true;
-        region = REGION_TAGS[id] ?? region;
+        region = REGION_TAGS[tagId] ?? region;
         continue;
       }
 
-      const date = EXPIRY_TAGS.includes(id) ? toDate(extras) : null;
+      if (PACKAGE_ID_TAGS.includes(tagId)) {
+        const value = toPackageId(extras);
+        if (value && (tagId === SUBID_TAG || !packageId)) {
+          packageId = value;
+        }
+
+        continue;
+      }
+
+      const date = EXPIRY_TAGS.includes(tagId) ? toDate(extras) : null;
       if (date) {
         expiry = date;
       } else if (name) {
-        notes.add(decodeHtml(name));
+        const note = decodeHtml(name).trim();
+        notes.add(note ? `${note[0].toUpperCase()}${note.slice(1)}` : note);
       }
     }
 
@@ -168,6 +196,10 @@ export const useImportTags = () => {
 
     if (expiry) {
       push('Expiry', expiry);
+    }
+
+    if (packageId) {
+      push('Package ID', packageId);
     }
 
     if (notes.size > 0) {
