@@ -120,7 +120,6 @@ const toDate = (extras) => {
  */
 export const useImportTags = () => {
   const tagsStore = useTagsStore();
-  const { preferences } = storeToRefs(useAuthStore());
   const tagIds = computed(() => Object.fromEntries(
     Object.entries(tagsStore.getNames()).map(([id, name]) => [name, Number(id)])
   ));
@@ -182,9 +181,8 @@ export const useImportTags = () => {
     const tags = [...(item?.tags ?? [])];
     const count = Number(item?.count ?? 1);
 
-    // When vault copies are tracked, the database owns the Count tag, so an
-    // import must never write a conflicting value.
-    const countTagId = count > 1 && !preferences.value?.trackVaultCopies ? resolveTagId('Count') : null;
+    // Imports always record their duplicate count; vault changes can correct it later.
+    const countTagId = count > 1 ? resolveTagId('Count') : null;
 
     if (countTagId && !tags.some(existing => existing.tagId === countTagId)) {
       tags.push({ tagId: countTagId, body: `${count}`, derived: true });

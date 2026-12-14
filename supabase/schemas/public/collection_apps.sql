@@ -453,32 +453,6 @@ after delete on collection_apps
 for each row
 execute function collection_apps_update_app_stats();
 
--- An app that joins a tradelist collection immediately takes on the user's vault
--- count, so every collection in the tradelist shows the same number.
-create or replace function collection_apps_sync_vault_count()
-returns trigger
-set search_path = ''
-as $$
-declare
-  v_user_id uuid;
-begin
-  select user_id into v_user_id
-  from public.collections
-  where id = new.collection_id;
-
-  if v_user_id is not null then
-    perform public.sync_vault_count(v_user_id, new.app_id);
-  end if;
-
-  return null;
-end;
-$$ language plpgsql security definer;
-
-create trigger collection_apps_after_insert_vault_count
-after insert on collection_apps
-for each row
-execute function collection_apps_sync_vault_count();
-
 -- Remove an app from the master wishlist once it is added to the master library,
 -- so owned apps stop showing up as wished for. Only entries added by a sync are
 -- removed; entries the user added by hand are kept.

@@ -280,7 +280,6 @@
 
       const vaultEntries = linkedImports.filter(item => item.values.filter(Boolean).length > 0);
       const vaultCount = vaultEntries.reduce((acc, item) => acc + item.values.length, 0);
-      await VaultEntry.addValues(supabase, user.id, vaultEntries);
 
       let tradelistCount = linkedImports.length;
       if (linkedImports.length > 0) {
@@ -324,6 +323,9 @@
           await Collection.upsertTags(supabase, tagRows, { overwrite: false });
         }
       }
+
+      // Added after the tradelist updates so the vault change can sync Count tags.
+      await VaultEntry.addValues(supabase, user.id, vaultEntries);
 
       isLoading.value = false;
       await navigateTo('/vault');

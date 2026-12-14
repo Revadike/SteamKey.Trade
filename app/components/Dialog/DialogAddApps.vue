@@ -81,13 +81,13 @@
       .filter(Boolean);
   };
 
-  const dedupeAppIds = (appIds) => {
-    return [...new Set(
-      appIds
-        .map(appId => Number(appId))
-        .filter(appId => Number.isInteger(appId) && appId > 0)
-    )];
+  const filterAppIds = (appIds) => {
+    return appIds
+      .map(appId => Number(appId))
+      .filter(appId => Number.isInteger(appId) && appId > 0);
   };
+
+  const dedupeAppIds = appIds => [...new Set(filterAppIds(appIds))];
 
   const processTextInput = (text) => {
     const lines = text
@@ -284,7 +284,14 @@
         return;
       }
 
-      await saveAppsToCollection(appIds.map(appId => ({ appId })));
+      const appIdCounts = appIds.reduce((counts, appId) => {
+        counts[appId] = (counts[appId] ?? 0) + 1;
+        return counts;
+      }, {});
+      await saveAppsToCollection(Object.entries(appIdCounts).map(([appId, count]) => ({
+        appId: Number(appId),
+        count
+      })));
       return;
     }
 
@@ -342,16 +349,17 @@
             throw error;
           }
 
-          const appIds = dedupeAppIds((data?.items ?? []).map(item => item.appid));
+          const appIds = filterAppIds((data?.items ?? []).map(item => item.appid));
           if (!appIds.length) {
             snackbarStore.set('error', 'No items found in your Barter.vg tradable collection');
             return;
           }
 
+          const appIdSet = new Set(appIds);
           const groupedTags = new Map();
           for (const item of data?.items ?? []) {
             const appId = Number(item.appid);
-            if (!appIds.includes(appId)) {
+            if (!appIdSet.has(appId)) {
               continue;
             }
 
@@ -396,7 +404,7 @@
             throw error;
           }
 
-          const appIds = dedupeAppIds(data?.appids || []);
+          const appIds = filterAppIds(data?.appids || []);
           const queries = [...new Set((data?.queries || []).map(query => `${query ?? ''}`.trim()).filter(Boolean))];
 
           if (!appIds.length && !queries.length) {
@@ -457,7 +465,7 @@
             return;
           }
 
-          const appIds = dedupeAppIds(data.flatMap(topic => topic?.appids || []));
+          const appIds = filterAppIds(data.flatMap(topic => topic?.appids || []));
           const queries = [...new Set(data.flatMap(topic => topic?.queries || []).map(query => `${query ?? ''}`.trim())
             .filter(Boolean))];
 
