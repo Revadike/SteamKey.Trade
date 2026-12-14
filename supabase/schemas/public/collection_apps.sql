@@ -453,26 +453,6 @@ after delete on collection_apps
 for each row
 execute function collection_apps_update_app_stats();
 
--- Drop an app's tags when it leaves the collection, so tags that were added
--- earlier cannot reappear when the app is added back later.
-create or replace function collection_apps_delete_tags()
-returns trigger
-set search_path = ''
-as $$
-begin
-  delete from public.collection_tags
-  where collection_id = old.collection_id
-    and app_id = old.app_id;
-
-  return null;
-end;
-$$ language plpgsql security definer;
-
-create trigger collection_apps_after_delete_tags
-after delete on collection_apps
-for each row
-execute function collection_apps_delete_tags();
-
 -- An app that joins a tradelist collection immediately takes on the user's vault
 -- count, so every collection in the tradelist shows the same number.
 create or replace function collection_apps_sync_vault_count()

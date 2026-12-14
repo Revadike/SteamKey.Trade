@@ -1,10 +1,11 @@
 -- Create collection_tags table
 create table collection_tags (
-  collection_id text not null references collections(id) on delete cascade,
-  app_id integer not null references apps(id) on delete cascade,
+  collection_id text not null,
+  app_id integer not null,
   tag_id integer not null references tags(id) on delete cascade,
   body text default null,
-  primary key (collection_id, app_id, tag_id)
+  primary key (collection_id, app_id, tag_id),
+  foreign key (collection_id, app_id) references collection_apps (collection_id, app_id) on delete cascade
 );
 
 -- Add table comment

@@ -629,6 +629,36 @@ export class Collection extends Entity {
   }
 
   /**
+   * Filter the given app IDs down to the ones that are in a collection.
+   * @param {import('@supabase/supabase-js').SupabaseClient} supabase - The Supabase client.
+   * @param {string} collectionId - The collection ID.
+   * @param {number[]} appIds - The app IDs to filter.
+   * @returns {Promise<number[]>} The app IDs that belong to the collection.
+   * @throws Will throw an error if the apps cannot be fetched.
+   */
+  static async filterAppIds(supabase, collectionId, appIds) {
+    if (!supabase || !collectionId) {
+      throw new Error('Missing required parameters');
+    }
+
+    if (!appIds?.length) {
+      return [];
+    }
+
+    const { data, error } = await supabase
+      .from(Collection.apps.table)
+      .select(Collection.apps.fields.appId)
+      .eq(Collection.apps.fields.collectionId, collectionId)
+      .in(Collection.apps.fields.appId, appIds);
+
+    if (error) {
+      throw error;
+    }
+
+    return data.map(record => record[Collection.apps.fields.appId]);
+  }
+
+  /**
    * Create a master collection.
    * @param {import('@supabase/supabase-js').SupabaseClient} supabase - The Supabase client.
    * @param {string} userId - The ID of the user.

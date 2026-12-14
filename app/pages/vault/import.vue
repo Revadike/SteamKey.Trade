@@ -293,10 +293,17 @@
           tradelistCount = newAppids.length;
         }
 
+        // Only apps that actually ended up in the tradelist can carry its tags.
+        const memberAppIds = new Set(await Collection.filterAppIds(supabase, collection.id, appids));
+
         const seenTags = new Set();
         const tagRows = [];
         for (const item of linkedImports) {
           const appId = parseInt(item.appid);
+          if (!memberAppIds.has(appId)) {
+            continue;
+          }
+
           for (const tag of itemTags(item)) {
             const key = `${appId}:${tag.tagId}`;
             if (seenTags.has(key)) {

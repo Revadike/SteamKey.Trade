@@ -257,18 +257,11 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: 'collection_tags_app_id_fkey'
-            columns: ['app_id']
+            foreignKeyName: 'collection_tags_collection_app_fkey'
+            columns: ['collection_id', 'app_id']
             isOneToOne: false
-            referencedRelation: 'apps'
-            referencedColumns: ['id']
-          },
-          {
-            foreignKeyName: 'collection_tags_collection_id_fkey'
-            columns: ['collection_id']
-            isOneToOne: false
-            referencedRelation: 'collections'
-            referencedColumns: ['id']
+            referencedRelation: 'collection_apps'
+            referencedColumns: ['collection_id', 'app_id']
           },
           {
             foreignKeyName: 'collection_tags_tag_id_fkey'

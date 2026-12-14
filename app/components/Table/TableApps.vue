@@ -156,16 +156,12 @@
 
   const tagsStore = useTagsStore();
   const getTags = (item) => {
-    if (!item?.collection?.[0]?.tags?.length && !item.snapshot?.tags?.length) {
-      return [];
-    }
-
     const { fields } = Collection.tags;
+    // Snapshots freeze the tags of a traded app; live rows embed the tags of
+    // this collection membership.
     const tags = item.snapshot?.tags?.length
       ? item.snapshot.tags
-      : item.collection[0].tags.filter((tag) => {
-        return tag[fields.appId] === item.id;
-      });
+      : (item.collection?.[0]?.tags ?? []);
 
     return tags.map(tag => Collection.fromDB(tag, fields));
   };
@@ -263,15 +259,15 @@
   const getCollectionSelect = (allowIncludeApps = Boolean(props.includeApps?.length)) => `*,
     collection:${Collection.apps.table}${allowIncludeApps ? '' : '!inner'}(
       ${Collection.apps.fields.collectionId},
+      tags:${Collection.tags.table}(
+        ${Collection.tags.fields.collectionId},
+        ${Collection.tags.fields.appId},
+        ${Collection.tags.fields.tagId},
+        ${Collection.tags.fields.body}
+      ),
       ...${Collection.table}(
         ${Collection.fields.type},
-        ${Collection.fields.userId},
-        tags:${Collection.tags.table}(
-          ${Collection.tags.fields.collectionId},
-          ${Collection.tags.fields.appId},
-          ${Collection.tags.fields.tagId},
-          ${Collection.tags.fields.body}
-        )
+        ${Collection.fields.userId}
       )
     )
   `;
