@@ -376,6 +376,7 @@
                   <dialog-confirm
                     color="red"
                     confirm-text="Empty"
+                    :loading="loading"
                     @confirm="emptyCollection"
                   >
                     <template #activator="{ props: activatorProps }">
@@ -383,6 +384,7 @@
                         :block="!$vuetify.display.mdAndUp"
                         class="flex-grow-1"
                         color="error"
+                        :loading="loading"
                         variant="tonal"
                         v-bind="activatorProps"
                       >
