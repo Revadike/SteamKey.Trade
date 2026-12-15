@@ -203,32 +203,30 @@ export const useSupabaseData = (name, params = {}, options = {}) => {
       key: () => 'vault-counts',
       handler: async () => {
         const { VaultEntry, App } = useORM();
-        const baseQuery = () => supabase
+        const vaultSelect = `*,
+          ${VaultEntry.table}!inner(
+            ${VaultEntry.fields.userId},
+            ${VaultEntry.fields.tradeId}
+          )`;
+        const tradeSelect = `${vaultSelect},
+          ${Trade.apps.table}!inner(
+            ${Trade.apps.fields.appId},
+            ${Trade.apps.fields.tradeId},
+            ${Trade.apps.fields.selected},
+            ${Trade.apps.fields.userId}
+          )`;
+        const baseQuery = select => supabase
           .from(App.table)
-          .select(`*,
-            ${VaultEntry.table}!inner(
-              ${VaultEntry.fields.userId},
-              ${VaultEntry.fields.tradeId}
-            ),
-            ${Trade.apps.table}!inner(
-              ${Trade.apps.fields.appId},
-              ${Trade.apps.fields.tradeId},
-              ${Trade.apps.fields.selected},
-              ${Trade.apps.fields.userId}
-            )
-          `, { count: 'exact', head: true })
+          .select(select, { count: 'exact', head: true })
           .eq(`${VaultEntry.table}.${VaultEntry.fields.userId}`, authUser.id);
+        const tradedQuery = () => baseQuery(tradeSelect)
+          .not(`${VaultEntry.table}.${VaultEntry.fields.tradeId}`, 'is', null)
+          .eq(`${Trade.apps.table}.${Trade.apps.fields.selected}`, true);
 
         const [unsent, sent, received] = await Promise.all([
-          baseQuery().is(`${VaultEntry.table}.${VaultEntry.fields.tradeId}`, null),
-          baseQuery()
-            .not(`${VaultEntry.table}.${VaultEntry.fields.tradeId}`, 'is', null)
-            .eq(`${Trade.apps.table}.${Trade.apps.fields.selected}`, true)
-            .eq(`${Trade.apps.table}.${Trade.apps.fields.userId}`, authUser.id),
-          baseQuery()
-            .not(`${VaultEntry.table}.${VaultEntry.fields.tradeId}`, 'is', null)
-            .eq(`${Trade.apps.table}.${Trade.apps.fields.selected}`, true)
-            .neq(`${Trade.apps.table}.${Trade.apps.fields.userId}`, authUser.id)
+          baseQuery(vaultSelect).is(`${VaultEntry.table}.${VaultEntry.fields.tradeId}`, null),
+          tradedQuery().eq(`${Trade.apps.table}.${Trade.apps.fields.userId}`, authUser.id),
+          tradedQuery().neq(`${Trade.apps.table}.${Trade.apps.fields.userId}`, authUser.id)
         ]);
 
         return {

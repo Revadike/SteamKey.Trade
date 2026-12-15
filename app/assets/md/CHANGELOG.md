@@ -1,3 +1,8 @@
+## December 15, 2026
+
+* Improved database reliability and app filtering performance
+* Fixed vault collection filters returning all apps instead of the filtered vault apps
+
 ## December 9, 2026
 
 * Imported Barter.vg tradables now keep their delivery type and tags

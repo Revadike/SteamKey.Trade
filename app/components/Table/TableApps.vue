@@ -272,6 +272,59 @@
     )
   `;
 
+  // Shared so collection-filter queries keep the active vault tab's scope.
+  const getVaultSelect = () => {
+    if (props.onlyVaultUnsent) {
+      return `${VaultEntry.table}!inner(
+        ${VaultEntry.fields.userId},
+        ${VaultEntry.fields.tradeId}
+      )`;
+    }
+
+    if (props.onlyVaultSent || props.onlyVaultReceived) {
+      return `${VaultEntry.table}!inner(
+        ${VaultEntry.fields.userId},
+        ${VaultEntry.fields.tradeId},
+        ${VaultEntry.fields.revealedAt}
+      ),
+      ${Trade.apps.table}!inner(
+        ${Trade.apps.fields.appId},
+        ${Trade.apps.fields.tradeId},
+        ${Trade.apps.fields.selected},
+        ${Trade.apps.fields.userId}
+      )`;
+    }
+
+    return '';
+  };
+
+  const applyVaultFilters = (query) => {
+    if (!props.onlyVaultUnsent && !props.onlyVaultSent && !props.onlyVaultReceived) {
+      return query;
+    }
+
+    if (!isLoggedIn.value) {
+      throw new Error('User is not logged in and cannot access vault entries.');
+    }
+
+    if (props.onlyVaultUnsent) {
+      return query
+        .eq(`${VaultEntry.table}.${VaultEntry.fields.userId}`, user.value.id)
+        .is(`${VaultEntry.table}.${VaultEntry.fields.tradeId}`, null);
+    }
+
+    query = query
+      .eq(`${VaultEntry.table}.${VaultEntry.fields.userId}`, user.value.id)
+      .not(`${VaultEntry.table}.${VaultEntry.fields.tradeId}`, 'is', null)
+      .eq(`${Trade.apps.table}.${Trade.apps.fields.selected}`, true);
+
+    if (props.onlyVaultSent) {
+      return query.eq(`${Trade.apps.table}.${Trade.apps.fields.userId}`, user.value.id);
+    }
+
+    return query.neq(`${Trade.apps.table}.${Trade.apps.fields.userId}`, user.value.id);
+  };
+
   const resolveCollectionFilterConstraints = (activeFilters = null) => {
     const filters = activeFilters?.collections || { any: false, only: [], exclude: [] };
     // Base collection scope comes from props.onlyCollections.
@@ -366,12 +419,13 @@
       );
       const includeAppIds = resolvedIncludeAppIds?.length ? resolvedIncludeAppIds : null;
 
+      const vaultSelect = getVaultSelect();
       let query = Collection.getCollectionFilteredApps(supabase, {
         onlyCollectionIds,
         excludeCollectionIds: collectionFilterConstraints.excludeCollectionIds,
         anyCollections,
         includeAppIds
-      }).select(getCollectionSelect(Boolean(includeAppIds?.length)));
+      }).select(`${getCollectionSelect(Boolean(includeAppIds?.length))}${vaultSelect ? `,\n${vaultSelect}` : ''}`);
 
       // Keep results scoped to the base collection context when provided.
       if (collectionFilterConstraints.baseOnlyCollectionIds.length) {
@@ -405,6 +459,8 @@
       if (selectedAppIds.length) {
         query = query.in(App.fields.id, selectedAppIds);
       }
+
+      query = applyVaultFilters(query);
 
       return { query };
     }
@@ -459,54 +515,12 @@
         query = query.in(App.fields.id, selected.value.map(({ id }) => id));
       }
     } else if (props.onlyVaultUnsent || props.onlyVaultSent || props.onlyVaultReceived) {
-      if (!isLoggedIn.value) {
-        throw new Error('User is not logged in and cannot access vault entries.');
-      }
-
-      if (props.onlyVaultUnsent) {
-        query = supabase
-          .from(App.table)
-          .select(`*,
-            ${VaultEntry.table}!inner(
-              ${VaultEntry.fields.userId},
-              ${VaultEntry.fields.tradeId}
-            )
-          `)
-          // Only our vault apps (we don't have access to other's vault items anyway)
-          .eq(`${VaultEntry.table}.${VaultEntry.fields.userId}`, user.value.id)
-          // Only unsent vault items
-          .is(`${VaultEntry.table}.${VaultEntry.fields.tradeId}`, null);
-      } else {
-        query = supabase
-          .from(App.table)
-          .select(`*,
-            ${VaultEntry.table}!inner(
-              ${VaultEntry.fields.userId},
-              ${VaultEntry.fields.tradeId},
-              ${VaultEntry.fields.revealedAt}
-            ),
-            ${Trade.apps.table}!inner(
-              ${Trade.apps.fields.appId},
-              ${Trade.apps.fields.tradeId},
-              ${Trade.apps.fields.selected},
-              ${Trade.apps.fields.userId}
-            )
-          `)
-          // Only our vault apps (we don't have access to other's vault items anyway)
-          .eq(`${VaultEntry.table}.${VaultEntry.fields.userId}`, user.value.id)
-          // Only sent vault items
-          .not(`${VaultEntry.table}.${VaultEntry.fields.tradeId}`, 'is', null)
-          // Only those that were selected in a trade
-          .eq(`${Trade.apps.table}.${Trade.apps.fields.selected}`, true);
-
-        if (props.onlyVaultSent) {
-          // Only items that came from me
-          query = query.eq(`${Trade.apps.table}.${Trade.apps.fields.userId}`, user.value.id);
-        } else if (props.onlyVaultReceived) {
-          // Only items that came from the other user
-          query = query.neq(`${Trade.apps.table}.${Trade.apps.fields.userId}`, user.value.id);
-        }
-      }
+      query = supabase
+        .from(App.table)
+        .select(`*,
+          ${getVaultSelect()}
+        `);
+      query = applyVaultFilters(query);
     } else {
       query = supabase
         .from(App.table)

@@ -98,9 +98,12 @@ select
     else 0
   end as avg_trades;
 
+create unique index if not exists site_statistics_total_users_idx
+on public.site_statistics (total_users);
+
 -- Cron job to refresh the materialized view every 30 minutes
 select cron.schedule('refresh_site_statistics', '*/30 * * * *', $$
-  refresh materialized view site_statistics;
+  refresh materialized view concurrently public.site_statistics;
 $$);
 
 -- Materialized view for app facets (unique tags, languages, platforms, etc.)
@@ -162,9 +165,12 @@ select
     order by unnest(publishers)
   ) as publishers;
 
+create unique index if not exists app_facets_platforms_idx
+on public.app_facets (platforms);
+
 -- Cron job to refresh the app_facets view every day at midnight
 select cron.schedule('refresh_app_facets', '0 0 * * *', $$
-  refresh materialized view app_facets;
+  refresh materialized view concurrently public.app_facets;
 $$);
 
 -- Materialized view to store user-specific statistics
@@ -491,7 +497,10 @@ from trades
 where status = 'completed'
 group by least(sender_id, receiver_id), greatest(sender_id, receiver_id);
 
+create unique index if not exists trade_partners_user_partner_idx
+on public.trade_partners (user_id, partner_id);
+
 -- Cron job to refresh the materialized view every 5 minutes
 select cron.schedule('refresh_trade_partners', '*/5 * * * *', $$
-  refresh materialized view trade_partners;
+  refresh materialized view concurrently public.trade_partners;
 $$);

@@ -42,7 +42,7 @@ Migration naming is fixed: **every new migration is named `patch`**. Create a bl
 - Write policies with `(select auth.uid())`, not a bare `auth.uid()` per row.
 - An `update` policy needs a matching `select` policy, or updates silently affect zero rows.
 - Never authorize on user-editable metadata; use `app_metadata`.
-- Prefer materialized views (the project pattern, refreshed by `pg_cron` schedules such as `refresh_user_statistics`). Plain views bypass RLS unless created with `security_invoker = true`.
+- Prefer materialized views (the project pattern, refreshed by `pg_cron` schedules such as `refresh_user_statistics`). Plain views bypass RLS unless created with `security_invoker = true`. Refresh with `refresh materialized view concurrently` when possible; this requires a unique index on plain columns with no predicate or expression, and cron schedules must use the concurrent form.
 - Storage upserts require insert + select + update policies; granting only insert makes replacements fail silently.
 - Deleting an auth user does not invalidate their JWT; revoke sessions when access must end.
 - The `service_role` key never reaches the browser. Only edge functions may use `supabaseAdmin`.
@@ -65,6 +65,8 @@ grant execute on function public.reset_vault() to authenticated;
 ```
 
 Set `search_path` explicitly and schema-qualify every object inside the function; `security definer` functions use `set search_path = ''`.
+
+Do not expose `security definer` helpers in `public`: anything granted execute to an API role is callable over the Data API with the owner's privileges. Use `security definer` in `public` only for intentional RPCs (for example `reset_vault`), enforce the caller's identity and visibility checks in the body, pin `search_path = ''`, and revoke execute from `public`, `anon`, and `authenticated` before granting only the roles that need it.
 
 ## SQL style
 

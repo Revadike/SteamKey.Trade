@@ -134,174 +134,182 @@ returns trigger
 set search_path = ''
 as $$
 declare
-  item text;
+  v_item record;
+  v_field record;
+  v_old_type public.app_type;
+  v_old_developers text[];
+  v_old_publishers text[];
+  v_old_tags text[];
+  v_old_languages text[];
+  v_old_platforms text[];
+  v_old_free boolean := false;
+  v_old_plus_one boolean := false;
+  v_old_exfgls boolean := false;
+  v_old_steamdeck_compatible boolean := false;
+  v_old_cards boolean := false;
+  v_old_achievements boolean := false;
+  v_old_bundles boolean := false;
+  v_old_giveaways boolean := false;
+  v_old_removed boolean := false;
+  v_old_removed_as text;
 begin
-  -- Remove old collections if values changed
   if tg_op = 'UPDATE' then
-    -- Type collection
-    if old.type is not null and (new.type is null or new.type != old.type) then
-      perform public.remove_collection_app('type-' || public.slugify(old.type::text), new.id);
+    v_old_type := old.type;
+    v_old_developers := old.developers;
+    v_old_publishers := old.publishers;
+    v_old_tags := old.tags;
+    v_old_languages := old.languages;
+    v_old_platforms := old.platforms;
+    v_old_free := coalesce(old.free is true or old.retail_price = 0, false);
+    v_old_plus_one := old.plus_one is true;
+    v_old_exfgls := old.exfgls is true;
+    v_old_steamdeck_compatible := coalesce(old.steamdeck in ('Playable', 'Verified'), false);
+    v_old_cards := coalesce(old.cards > 0, false);
+    v_old_achievements := coalesce(old.achievements > 0, false);
+    v_old_bundles := coalesce(old.bundles > 0, false);
+    v_old_giveaways := coalesce(old.giveaways > 0, false);
+    v_old_removed := old.removed_at is not null;
+    v_old_removed_as := old.removed_as;
+
+    -- Remove old scalar collections only when the related values changed
+    if v_old_type is not null and new.type is distinct from v_old_type then
+      perform public.remove_collection_app('type-' || public.slugify(v_old_type::text), new.id);
     end if;
 
-    -- Developer collections
-    if old.developers is not null then
-      foreach item in array old.developers loop
-        perform public.remove_collection_app('developer-' || public.slugify(item), new.id);
-      end loop;
-    end if;
-
-    -- Publisher collections
-    if old.publishers is not null then
-      foreach item in array old.publishers loop
-        perform public.remove_collection_app('publisher-' || public.slugify(item), new.id);
-      end loop;
-    end if;
-
-    -- Tag collections
-    if old.tags is not null then
-      foreach item in array old.tags loop
-        perform public.remove_collection_app('tag-' || public.slugify(item), new.id);
-      end loop;
-    end if;
-
-    -- Language collections
-    if old.languages is not null then
-      foreach item in array old.languages loop
-        perform public.remove_collection_app('language-' || public.slugify(item), new.id);
-      end loop;
-    end if;
-
-    -- Platform collections
-    if old.platforms is not null then
-      foreach item in array old.platforms loop
-        perform public.remove_collection_app('platform-' || public.slugify(item), new.id);
-      end loop;
-    end if;
-
-    -- Other collections
-    if (old.free is true or old.retail_price = 0) and
-       (new.free is false and new.retail_price != 0) then
+    if v_old_free and not coalesce(new.free is true or new.retail_price = 0, false) then
       perform public.remove_collection_app('free', new.id);
     end if;
 
-    if old.plus_one is true and new.plus_one is false then
+    if v_old_plus_one and new.plus_one is not true then
       perform public.remove_collection_app('plus-one', new.id);
     end if;
 
-    if old.exfgls is true and new.exfgls is false then
+    if v_old_exfgls and new.exfgls is not true then
       perform public.remove_collection_app('exfgls', new.id);
     end if;
 
-    if old.steamdeck is not null and
-       (new.steamdeck is null or new.steamdeck not in ('Playable', 'Verified')) then
+    if v_old_steamdeck_compatible and not coalesce(new.steamdeck in ('Playable', 'Verified'), false) then
       perform public.remove_collection_app('steamdeck', new.id);
     end if;
 
-    if old.cards > 0 and (new.cards is null or new.cards = 0) then
+    if v_old_cards and not coalesce(new.cards > 0, false) then
       perform public.remove_collection_app('with-cards', new.id);
     end if;
 
-    if old.achievements > 0 and (new.achievements is null or new.achievements = 0) then
+    if v_old_achievements and not coalesce(new.achievements > 0, false) then
       perform public.remove_collection_app('with-achievements', new.id);
     end if;
 
-    if old.bundles > 0 and (new.bundles is null or new.bundles = 0) then
+    if v_old_bundles and not coalesce(new.bundles > 0, false) then
       perform public.remove_collection_app('bundled', new.id);
     end if;
 
-    if old.giveaways > 0 and (new.giveaways is null or new.giveaways = 0) then
+    if v_old_giveaways and not coalesce(new.giveaways > 0, false) then
       perform public.remove_collection_app('givenaway', new.id);
     end if;
 
-    if old.removed_at is not null and new.removed_at is null then
+    if v_old_removed and new.removed_at is null then
       perform public.remove_collection_app('removed', new.id);
     end if;
 
-    if old.removed_as is not null and
-       (new.removed_as is null or new.removed_as != old.removed_as) then
-      perform public.remove_collection_app('removed-' || public.slugify(old.removed_as), new.id);
+    if v_old_removed_as is not null and new.removed_as is distinct from v_old_removed_as then
+      perform public.remove_collection_app('removed-' || public.slugify(v_old_removed_as), new.id);
     end if;
   end if;
 
-  -- Add new collections
-  -- Type collection
-  if new.type is not null then
+  -- Apply only the array membership changes between old and new values
+  for v_field in
+    select *
+    from (values
+      ('developer-', v_old_developers, new.developers, ' (developer)'),
+      ('publisher-', v_old_publishers, new.publishers, ' (publisher)'),
+      ('tag-', v_old_tags, new.tags, ' (tag)'),
+      ('language-', v_old_languages, new.languages, ' (language)'),
+      ('platform-', v_old_platforms, new.platforms, ' (platform)')
+    ) as f(prefix, old_items, new_items, title_suffix)
+  loop
+    if v_field.old_items is distinct from v_field.new_items then
+      for v_item in
+        select distinct slug
+        from (
+          select public.slugify(x) as slug
+          from unnest(coalesce(v_field.old_items, array[]::text[])) as t(x)
+        ) old_items
+        where slug is not null
+          and not exists (
+            select 1
+            from unnest(coalesce(v_field.new_items, array[]::text[])) as t(x)
+            where public.slugify(x) = old_items.slug
+          )
+      loop
+        perform public.remove_collection_app(v_field.prefix || v_item.slug, new.id);
+      end loop;
+
+      for v_item in
+        select distinct on (slug) slug, value
+        from (
+          select public.slugify(x) as slug, x as value
+          from unnest(coalesce(v_field.new_items, array[]::text[])) as t(x)
+        ) new_items
+        where slug is not null
+          and not exists (
+            select 1
+            from unnest(coalesce(v_field.old_items, array[]::text[])) as t(x)
+            where public.slugify(x) = new_items.slug
+          )
+        order by slug, value
+      loop
+        perform public.add_collection_app(
+          v_field.prefix || v_item.slug,
+          new.id,
+          initcap(v_item.value) || v_field.title_suffix
+        );
+      end loop;
+    end if;
+  end loop;
+
+  -- Add new scalar collections, skipping values that were already present
+  if new.type is not null and v_old_type is distinct from new.type then
     perform public.add_collection_app('type-' || public.slugify(new.type::text), new.id, initcap(new.type::text) || ' (type)');
   end if;
 
-  -- Developer collections
-  if new.developers is not null then
-    foreach item in array new.developers loop
-      perform public.add_collection_app('developer-' || public.slugify(item), new.id, initcap(item) || ' (developer)');
-    end loop;
-  end if;
-
-  -- Publisher collections
-  if new.publishers is not null then
-    foreach item in array new.publishers loop
-      perform public.add_collection_app('publisher-' || public.slugify(item), new.id, initcap(item) || ' (publisher)');
-    end loop;
-  end if;
-
-  -- Tag collections
-  if new.tags is not null then
-    foreach item in array new.tags loop
-      perform public.add_collection_app('tag-' || public.slugify(item), new.id, initcap(item) || ' (tag)');
-    end loop;
-  end if;
-
-  -- Language collections
-  if new.languages is not null then
-    foreach item in array new.languages loop
-      perform public.add_collection_app('language-' || public.slugify(item), new.id, initcap(item) || ' (language)');
-    end loop;
-  end if;
-
-  -- Platform collections
-  if new.platforms is not null then
-    foreach item in array new.platforms loop
-      perform public.add_collection_app('platform-' || public.slugify(item), new.id, initcap(item) || ' (platform)');
-    end loop;
-  end if;
-
-  -- Other collections
-  if new.free is true or new.retail_price = 0 then
+  if coalesce(new.free is true or new.retail_price = 0, false) and not v_old_free then
     perform public.add_collection_app('free', new.id, 'Free');
   end if;
 
-  if new.plus_one is true then
+  if new.plus_one is true and not v_old_plus_one then
     perform public.add_collection_app('plus-one', new.id, 'Plus One');
   end if;
 
-  if new.exfgls is true then
+  if new.exfgls is true and not v_old_exfgls then
     perform public.add_collection_app('exfgls', new.id, 'Excluded from Library Sharing');
   end if;
 
-  if new.steamdeck in ('Playable', 'Verified') then
+  if coalesce(new.steamdeck in ('Playable', 'Verified'), false) and not v_old_steamdeck_compatible then
     perform public.add_collection_app('steamdeck', new.id, 'SteamDeck Compatible');
   end if;
 
-  if new.cards > 0 then
+  if coalesce(new.cards > 0, false) and not v_old_cards then
     perform public.add_collection_app('with-cards', new.id, 'With Cards');
   end if;
 
-  if new.achievements > 0 then
+  if coalesce(new.achievements > 0, false) and not v_old_achievements then
     perform public.add_collection_app('with-achievements', new.id, 'With Achievements');
   end if;
 
-  if new.bundles > 0 then
+  if coalesce(new.bundles > 0, false) and not v_old_bundles then
     perform public.add_collection_app('bundled', new.id, 'Bundled');
   end if;
 
-  if new.giveaways > 0 then
+  if coalesce(new.giveaways > 0, false) and not v_old_giveaways then
     perform public.add_collection_app('givenaway', new.id, 'Givenaway');
   end if;
 
-  if new.removed_at is not null then
+  if new.removed_at is not null and not v_old_removed then
     perform public.add_collection_app('removed', new.id, 'Removed');
   end if;
 
-  if new.removed_as is not null then
+  if new.removed_as is not null and v_old_removed_as is distinct from new.removed_as then
     perform public.add_collection_app('removed-' || public.slugify(new.removed_as), new.id, initcap(new.removed_as));
   end if;
 
@@ -712,7 +720,25 @@ for each row
 execute function apps_handle_title_change();
 
 create trigger apps_manage_collections_trigger
-after insert or update on apps
+after insert or update of
+  type,
+  developers,
+  publishers,
+  tags,
+  languages,
+  platforms,
+  free,
+  retail_price,
+  plus_one,
+  exfgls,
+  steamdeck,
+  cards,
+  achievements,
+  bundles,
+  giveaways,
+  removed_at,
+  removed_as
+on apps
 for each row
 execute function apps_manage_collections();
 

@@ -128,6 +128,7 @@ select
 $$ language sql stable security invoker;
 
 -- Get apps filtered by collection inclusion/exclusion rules.
+-- Runs with caller privileges so RLS controls collection and collection_apps visibility.
 create or replace function get_collection_filtered_apps(
   p_only_collection_ids text[] default null,
   p_exclude_collection_ids text[] default null,
@@ -137,83 +138,166 @@ create or replace function get_collection_filtered_apps(
 returns setof public.apps
 set search_path = ''
 as $$
-with recursive
-only_scope as (
-  select distinct
-    c.id as collection_id,
-    array[c.id]::text[] as path
-  from unnest(coalesce(p_only_collection_ids, array[]::text[])) as root(id)
-  inner join public.collections c on c.id = root.id
+declare
+  v_only_scope text[];
+  v_exclude_scope text[];
+  v_include_ids integer[];
+  v_only_count integer;
+  v_exclude_count integer;
+  v_include_count integer;
+  v_any boolean := coalesce(p_any_collections, false);
+  v_with_excluded text := '';
+  v_excluded_definition text := '';
+  v_excluded_cte text := '';
+  v_excluded_join text := '';
+  v_excluded_filter text := '';
+  v_include_union text := '';
+  v_exists_chain text := '';
+  v_base_condition text;
+  v_sql text;
+begin
+  with recursive only_scope(collection_id) as (
+    select c.id
+    from unnest(coalesce(p_only_collection_ids, array[]::text[])) as root(id)
+    inner join public.collections c on c.id = root.id
 
-  union all
+    union
 
-  select
-    rel.collection_id,
-    os.path || rel.collection_id
-  from public.collection_relations rel
-  inner join only_scope os on rel.parent_id = os.collection_id
-  where not rel.collection_id = any(os.path)
-),
-exclude_scope as (
-  select distinct
-    c.id as collection_id,
-    array[c.id]::text[] as path
-  from unnest(coalesce(p_exclude_collection_ids, array[]::text[])) as root(id)
-  inner join public.collections c on c.id = root.id
-
-  union all
-
-  select
-    rel.collection_id,
-    es.path || rel.collection_id
-  from public.collection_relations rel
-  inner join exclude_scope es on rel.parent_id = es.collection_id
-  where not rel.collection_id = any(es.path)
-),
-only_scope_distinct as (
-  select distinct collection_id
-  from only_scope
-),
-exclude_scope_distinct as (
-  select distinct collection_id
-  from exclude_scope
-),
-only_apps_any as (
-  select distinct ca.app_id
-  from public.collection_apps ca
-  inner join only_scope_distinct os on os.collection_id = ca.collection_id
-),
-only_apps_all as (
-  select ca.app_id
-  from public.collection_apps ca
-  inner join only_scope_distinct os on os.collection_id = ca.collection_id
-  group by ca.app_id
-  having count(distinct ca.collection_id) = (select count(*) from only_scope_distinct)
-),
-excluded_apps as (
-  select distinct ca.app_id
-  from public.collection_apps ca
-  inner join exclude_scope_distinct es on es.collection_id = ca.collection_id
-),
-included_apps as (
-  select distinct app_id
-  from unnest(coalesce(p_include_app_ids, array[]::integer[])) as app_id
-)
-select a.*
-from public.apps a
-where (
-  (
-    (select count(*) from only_scope_distinct) = 0
-    or (p_any_collections and a.id in (select app_id from only_apps_any))
-    or ((not p_any_collections) and a.id in (select app_id from only_apps_all))
-    or a.id in (select app_id from included_apps)
+    select child.id
+    from only_scope os
+    inner join public.collection_relations rel on rel.parent_id = os.collection_id
+    inner join public.collections child on child.id = rel.collection_id
   )
-  and (
-    (select count(*) from exclude_scope_distinct) = 0
-    or a.id not in (select app_id from excluded_apps)
+  select coalesce(array_agg(collection_id order by collection_id), array[]::text[])
+  into v_only_scope
+  from only_scope;
+
+  with recursive exclude_scope(collection_id) as (
+    select c.id
+    from unnest(coalesce(p_exclude_collection_ids, array[]::text[])) as root(id)
+    inner join public.collections c on c.id = root.id
+
+    union
+
+    select child.id
+    from exclude_scope es
+    inner join public.collection_relations rel on rel.parent_id = es.collection_id
+    inner join public.collections child on child.id = rel.collection_id
   )
-);
-$$ language sql stable security invoker;
+  select coalesce(array_agg(collection_id order by collection_id), array[]::text[])
+  into v_exclude_scope
+  from exclude_scope;
+
+  select coalesce(array_agg(distinct id order by id), array[]::integer[])
+  into v_include_ids
+  from unnest(coalesce(p_include_app_ids, array[]::integer[])) as inc(id)
+  where id is not null;
+
+  v_only_count := coalesce(cardinality(v_only_scope), 0);
+  v_exclude_count := coalesce(cardinality(v_exclude_scope), 0);
+  v_include_count := coalesce(cardinality(v_include_ids), 0);
+
+  if v_exclude_count > 0 then
+    v_excluded_definition := format(
+      'excluded as (select distinct ca.app_id from public.collection_apps ca where ca.collection_id = any(%L::text[]))',
+      v_exclude_scope
+    );
+    v_with_excluded := 'with ' || v_excluded_definition || ' ';
+    v_excluded_cte := ', ' || v_excluded_definition;
+    v_excluded_join := ' left join excluded ex on ex.app_id = a.id';
+    v_excluded_filter := ' and ex.app_id is null';
+  end if;
+
+  if v_include_count > 0 then
+    v_include_union := format(
+      ' union select inc.app_id from unnest(%L::integer[]) as inc(app_id)',
+      v_include_ids
+    );
+  end if;
+
+  if v_only_count = 0 then
+    -- No visible limiting collections means every app is a candidate.
+    v_sql := v_with_excluded
+      || 'select a.* from public.apps a'
+      || v_excluded_join
+      || case when v_exclude_count > 0 then ' where ex.app_id is null' else '' end;
+  elsif v_any or v_only_count = 1 then
+    -- Union/any matches: scan the scoped collection_apps rows with the index.
+    v_sql := format(
+      'with candidate as (
+        select distinct ca.app_id
+        from public.collection_apps ca
+        where ca.collection_id = any(%L::text[])
+        %s
+      )%s
+      select a.*
+      from candidate c
+      join public.apps a on a.id = c.app_id
+      %s
+      %s',
+      v_only_scope,
+      v_include_union,
+      v_excluded_cte,
+      v_excluded_join,
+      case when v_exclude_count > 0 then ' where ex.app_id is null' else '' end
+    );
+  elsif v_only_count <= 20 then
+    -- Small intersections: an EXISTS chain lets the planner probe each
+    -- collection through the (collection_id, app_id) primary key.
+    for i in 1..v_only_count loop
+      if i > 1 then
+        v_exists_chain := v_exists_chain || ' and ';
+      end if;
+      v_exists_chain := v_exists_chain || format(
+        'exists (select 1 from public.collection_apps ca%s where ca%s.collection_id = %L and ca%s.app_id = a.id)',
+        i,
+        i,
+        v_only_scope[i],
+        i
+      );
+    end loop;
+
+    v_base_condition := '(' || v_exists_chain || ')';
+    if v_include_count > 0 then
+      v_base_condition := format('(%s or a.id = any(%L::integer[]))', v_base_condition, v_include_ids);
+    end if;
+
+    v_sql := v_with_excluded
+      || 'select a.* from public.apps a'
+      || v_excluded_join
+      || ' where '
+      || v_base_condition
+      || v_excluded_filter;
+  else
+    -- Large intersections: group collection_apps once instead of probing per app.
+    v_sql := format(
+      'with matching as (
+        select ca.app_id
+        from public.collection_apps ca
+        where ca.collection_id = any(%L::text[])
+        group by ca.app_id
+        having count(distinct ca.collection_id) = %s%s
+      )%s
+      select a.*
+      from matching m
+      join public.apps a on a.id = m.app_id
+      %s
+      %s',
+      v_only_scope,
+      v_only_count,
+      v_include_union,
+      v_excluded_cte,
+      v_excluded_join,
+      case when v_exclude_count > 0 then ' where ex.app_id is null' else '' end
+    );
+  end if;
+
+  return query execute v_sql;
+end;
+$$ language plpgsql stable security invoker;
+
+revoke execute on function public.get_collection_filtered_apps(text[], text[], boolean, integer[]) from public, anon, authenticated;
+grant execute on function public.get_collection_filtered_apps(text[], text[], boolean, integer[]) to anon, authenticated, service_role;
 
 -- Create function to clean app collections
 create or replace function clean_app_collections(
