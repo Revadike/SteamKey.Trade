@@ -65,6 +65,8 @@ await user.load();
 
 In edge functions the same classes are constructed with an explicit client: `new User(supabaseAdmin, userId)`.
 
+When writing a raw Supabase PostgREST SDK query (`supabase.from(...)`), consider whether it belongs in the ORM as an entity method or static first. Add it there when the query fits naturally and is reusable (e.g. `Collection.filterAppIds`, `Collection.getTags`), rather than duplicating query knowledge across components and edge functions.
+
 `BaseEntity` behaviour that is easy to get wrong:
 
 - `fields` maps camelCase properties to snake_case columns. Every key becomes a tracked instance property; **assigning a property missing from `schema.properties` throws**.

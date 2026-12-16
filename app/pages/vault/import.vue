@@ -7,7 +7,7 @@
   const { encrypt } = useVaultSecurity();
   const { smAndUp, xlAndUp, mobile } = useDisplay();
   const tagsStore = useTagsStore();
-  const { barterTagsToTags, decodeHtml, defaultVaultType, getItemTags, getTitleTags } = useImportTags();
+  const { barterTagsToTags, decodeHtml, defaultVaultType, getItemTags, getTitleTags, saveImportTags } = useImportTags();
 
   const supabase = useSupabaseClient();
   const snackbarStore = useSnackbarStore();
@@ -319,9 +319,7 @@
           }
         }
 
-        if (tagRows.length > 0) {
-          await Collection.upsertTags(supabase, tagRows, { overwrite: false });
-        }
+        await saveImportTags(collection.id, tagRows);
       }
 
       // Added after the tradelist updates so the vault change can sync Count tags.

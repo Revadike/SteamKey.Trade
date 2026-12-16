@@ -130,10 +130,13 @@ const toDate = (extras) => {
  *   decodeHtml: (text: string) => string,
  *   defaultVaultType: (type: string|null) => string,
  *   getItemTags: (item: Object) => Array<Object>,
- *   getTitleTags: (text: string, matchedTitle: string|null) => Array<Object>
+ *   getTitleTags: (text: string, matchedTitle: string|null) => Array<Object>,
+ *   saveImportTags: (collectionId: string, rows: Array<Object>) => Promise<void>
  * }} The import tag helpers
  */
 export const useImportTags = () => {
+  const { Collection } = useORM();
+  const supabase = useSupabaseClient();
   const tagsStore = useTagsStore();
   const tagIds = computed(() => Object.fromEntries(
     Object.entries(tagsStore.getNames()).map(([id, name]) => [name, Number(id)])
@@ -223,11 +226,47 @@ export const useImportTags = () => {
     return tags;
   };
 
+  const saveImportTags = async (collectionId, rows) => {
+    if (!rows.length) {
+      return;
+    }
+
+    const countTagId = resolveTagId('Count');
+    const countRows = countTagId ? rows.filter(row => row.tagId === countTagId) : [];
+    const otherRows = countTagId ? rows.filter(row => row.tagId !== countTagId) : rows;
+
+    if (otherRows.length > 0) {
+      await Collection.upsertTags(supabase, otherRows, { overwrite: false });
+    }
+
+    if (countRows.length === 0) {
+      return;
+    }
+
+    const appIds = [...new Set(countRows.map(row => row.appId))];
+    const existing = await Collection.getTags(supabase, {
+      collectionId,
+      tagId: countTagId,
+      appIds
+    });
+
+    const currentCounts = new Map(existing.map(tag => [
+      tag.appId,
+      Number.parseInt(tag.body, 10) || 0
+    ]));
+
+    await Collection.upsertTags(supabase, countRows.map(row => ({
+      ...row,
+      body: `${(currentCounts.get(row.appId) ?? 0) + Number(row.body)}`
+    })));
+  };
+
   return {
     barterTagsToTags,
     decodeHtml,
     defaultVaultType: type => VAULT_TYPES[`${type ?? ''}`.toLowerCase()] ?? 'key',
     getItemTags,
-    getTitleTags
+    getTitleTags,
+    saveImportTags
   };
 };

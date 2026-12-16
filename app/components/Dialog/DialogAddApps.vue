@@ -14,7 +14,7 @@
   const { Collection } = useORM();
   const snackbarStore = useSnackbarStore();
   const supabase = useSupabaseClient();
-  const { barterTagsToTags, getItemTags, getTitleTags } = useImportTags();
+  const { barterTagsToTags, getItemTags, getTitleTags, saveImportTags } = useImportTags();
 
   const { close, loading: isLoading } = useDialog('dialog');
   const matchingDialogOpen = ref(false);
@@ -245,9 +245,7 @@
         tagId,
         body: body ?? null
       })));
-      if (tags.length > 0) {
-        await Collection.upsertTags(supabase, tags, { overwrite: false });
-      }
+      await saveImportTags(instance.id, tags);
 
       if (isNew) {
         snackbarStore.set('success', 'Collection created');

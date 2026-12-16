@@ -744,6 +744,47 @@ export class Collection extends Entity {
   }
 
   /**
+   * Get tags for a collection.
+   * @param {import('@supabase/supabase-js').SupabaseClient} supabase - The Supabase client.
+   * @param {Object} filter - The filter options.
+   * @param {string} filter.collectionId - The collection ID.
+   * @param {number} [filter.tagId] - Only include this tag ID.
+   * @param {number[]} [filter.appIds] - Only include these app IDs.
+   * @returns {Promise<Object[]>} The tag rows.
+   */
+  static async getTags(supabase, { collectionId, tagId = null, appIds = null } = {}) {
+    if (!supabase || !collectionId) {
+      throw new Error('Missing required parameters');
+    }
+
+    if (appIds?.length === 0) {
+      return [];
+    }
+
+    const { fields } = Collection.tags;
+    let query = supabase
+      .from(Collection.tags.table)
+      .select('*')
+      .eq(fields.collectionId, collectionId);
+
+    if (tagId != null) {
+      query = query.eq(fields.tagId, tagId);
+    }
+
+    if (appIds) {
+      query = query.in(fields.appId, appIds);
+    }
+
+    const { data, error } = await query;
+
+    if (error) {
+      throw error;
+    }
+
+    return data.map(record => Collection.fromDB(record, fields));
+  }
+
+  /**
    * Attach tags to apps in a collection, optionally overwriting the value of tags that already exist.
    * @param {import('@supabase/supabase-js').SupabaseClient} supabase - The Supabase client.
    * @param {Object|Object[]} data - Tag row data (`collectionId`, `appId`, `tagId`, `body`), or an array of rows.
