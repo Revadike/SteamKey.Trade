@@ -34,13 +34,16 @@ jobs:
         run: |
           scp -p -P ${{ secrets.VPS_SSH_PORT }} \
             functions.tar \
-            ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}:"${{ secrets.VPS_FUNCTIONS_FOLDER }}/functions.tar"
+            ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}:functions.tar
 
       - name: Extract archive on VPS
+        env:
+          VPS_FUNCTIONS_FOLDER: ${{ secrets.VPS_FUNCTIONS_FOLDER }}
         run: |
+          printf -v remote_folder '%q' "$VPS_FUNCTIONS_FOLDER"
           ssh -p ${{ secrets.VPS_SSH_PORT }} \
             ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }} \
-            "cd '${{ secrets.VPS_FUNCTIONS_FOLDER }}' && tar --no-same-owner --no-same-permissions --no-overwrite-dir --touch -xf functions.tar && rm -f functions.tar"
+            "sudo -n install -d -m 755 -o \"\$(id -un)\" -g \"\$(id -gn)\" -- $remote_folder && tar --no-same-owner --no-same-permissions --no-overwrite-dir --touch -C $remote_folder -xf \"\$HOME/functions.tar\" && rm -f \"\$HOME/functions.tar\""
 
       - name: Cleanup
         if: always()
