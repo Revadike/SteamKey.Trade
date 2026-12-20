@@ -1,3 +1,7 @@
+## December 20, 2026
+
+* Automatically remove Steam keys from app import text
+
 ## December 15, 2026
 
 * Improved database reliability and app filtering performance

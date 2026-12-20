@@ -22,6 +22,12 @@
   const titleCounts = ref({});
 
   const inputText = ref('');
+  const textInput = computed({
+    get: () => inputText.value,
+    set: (text) => {
+      inputText.value = text.replace(/[A-NP-RTV-Z02-9]{5}(-[A-NP-RTV-Z02-9]{5}){2}/g, '');
+    }
+  });
   const preview = ref([]);
   const previewCount = 10;
   const validationError = ref('');
@@ -672,12 +678,16 @@
 
           <template v-if="selectedInputType === 'text'">
             <v-textarea
-              v-model="inputText"
+              v-model="textInput"
               class="mt-4"
               :label="`Enter ${selectedValueType === 'appid' ? 'app IDs' : 'app titles'}`"
               rows="6"
               variant="outlined"
             />
+
+            <p class="text-caption mb-6">
+              <strong>TIP:</strong> Steam keys are automatically removed from the input.
+            </p>
 
             <v-expand-transition>
               <div v-if="showDelimiterOption">
