@@ -146,7 +146,10 @@
     // () => props.rowProps,
     () => selectedOnly.value,
     () => activeFilters.value
-  ], () => nextTick(refresh), { deep: true });
+  ], () => {
+    currentPage.value = 1;
+    nextTick(refresh);
+  }, { deep: true });
 
   watch(() => selected.value, (newValue) => {
     if (props.maxSelection > 0 && newValue.length > props.maxSelection) {
@@ -282,6 +285,9 @@
   const loading = ref(false);
   const currentPage = ref(1);
   const search = useDebouncedRef('', 600);
+  watch(search, () => {
+    currentPage.value = 1;
+  });
   const totalItems = ref(0);
   const serverItems = ref([]);
   let queryResults = [];
