@@ -190,8 +190,13 @@
     return typeLabelsByValue.value[type] || App.labels.unknown || 'Unknown';
   };
 
+  const getSearchTitle = (title) => {
+    const value = `${title ?? ''}`.trim();
+    return value.split('\t')[0].trim() || value;
+  };
+
   const sanitizeSearchTitle = (title) => {
-    const originalTitle = `${title ?? ''}`.trim();
+    const originalTitle = getSearchTitle(title);
     const cleanedTitle = originalTitle
       .replace(/\[[^\]]*]/g, ' ')
       .replace(/\([^)]*\)/g, ' ')
@@ -377,7 +382,7 @@
           row.status = 'matching';
         });
 
-        const batchResults = await searchMany(batchRows.map(row => row.title), 12);
+        const batchResults = await searchMany(batchRows.map(row => getSearchTitle(row.title)), 12);
 
         if (runToken.value !== currentToken || !modelValue.value) {
           return;
@@ -390,8 +395,9 @@
         // Retry with bracket/parenthesis metadata stripped only when the raw
         // title produced no confident match, so a 1:1 copy stays exact.
         const fallbackRows = batchRows.filter((row) => {
+          const searchTitle = getSearchTitle(row.title);
           const stripped = sanitizeSearchTitle(row.title);
-          return stripped !== row.title
+          return stripped !== searchTitle
             && (!row.options.length || row.options[0].quality.key === 'weak');
         });
 

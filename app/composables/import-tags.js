@@ -45,6 +45,7 @@ const NAMED_ENTITIES = Object.freeze({
   quot: '"'
 });
 
+const TAB_NOTE_PATTERN = /\t+\s*(.+?)\s*$/;
 const BRACKET_NOTE_PATTERN = /\s*[([{]\s*([^)\]}]+?)\s*[)\]}]\s*$/;
 const DASH_NOTE_PATTERN = /\s+[-–—]\s+([^-–—]{1,24})$/;
 
@@ -78,7 +79,7 @@ const decodeHtml = text => `${text ?? ''}`.replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, 
 });
 
 /**
- * Split a trailing annotation from a title, e.g. "Game (Asia)" or "Game - Asia".
+ * Split a trailing annotation from a title, e.g. "Game (Asia)", "Game - Asia" or "Game\tMay be used".
  *
  * @param {string} text - The imported title
  * @param {string} matchedTitle - The title of the app the import was matched to
@@ -86,7 +87,7 @@ const decodeHtml = text => `${text ?? ''}`.replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, 
  */
 const extractNote = (text, matchedTitle) => {
   const value = `${text ?? ''}`.trim();
-  const match = value.match(BRACKET_NOTE_PATTERN) ?? value.match(DASH_NOTE_PATTERN);
+  const match = value.match(TAB_NOTE_PATTERN) ?? value.match(BRACKET_NOTE_PATTERN) ?? value.match(DASH_NOTE_PATTERN);
   const note = match ? match[1].trim() : null;
   const remainder = match ? normalizeTitle(value.slice(0, match.index)) : '';
 
