@@ -117,9 +117,9 @@ When writing a raw Supabase PostgREST SDK query (`supabase.from(...)`), consider
 
 ## Boundaries
 
-- ✅ **Always:** read the nearest `AGENTS.md`; keep schemas, migrations, entities, and UI metadata in sync; verify against the local stack.
+- ✅ **Always:** read the nearest `AGENTS.md`; read `supabase/schemas/**` instead of migrations; keep schemas, migrations, entities, and UI metadata in sync; verify against the local stack.
 - ⚠️ **Ask first:** anything production-facing (`npm run dev:prod` writes, `npm run supabase:deploy`, `npm run deploy`, `git:merge`), destructive SQL, new dependencies (check `package.json` first; browser ones may need `vite.optimizeDeps.include`), and auth/vault changes.
-- 🚫 **Never:** commit secrets or real env files (`.env*` except `.env.example`, `supabase/.env*`, `proxies.txt`); hand-edit generated files (`.nuxt/**`, `app/types/database.types.ts`, `supabase/seed.sql`); rewrite an applied migration; disable RLS; use a service-role key in the browser; point development tools at the production database.
+- 🚫 **Never:** commit secrets or real env files (`.env*` except `.env.example`, `supabase/.env*`, `proxies.txt`); hand-edit generated files (`.nuxt/**`, `app/types/database.types.ts`, `supabase/seed.sql`); read migrations to understand the current schema (use `supabase/schemas/**` instead); rewrite an applied migration; disable RLS; use a service-role key in the browser; point development tools at the production database.
 
 ## Agent Guidelines
 
