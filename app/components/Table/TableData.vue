@@ -332,9 +332,20 @@
   };
 
   const itemsPerPageOptions = computed(() => {
-    return [1, 5, 10, 25, 50, 100, 250, 500, 1000].filter(item => item <= totalItems.value).concat(
-      totalItems.value > 1000 ? [] : [{ title: 'All', value: totalItems.value }]
-    );
+    const options = [1, 5, 10, 25, 50, 100, 250, 500, 1000]
+      .filter(item => item < totalItems.value)
+      .map(item => ({ title: String(item), value: item }));
+
+    if (totalItems.value > 0 && totalItems.value <= 1000) {
+      options.push({ title: 'All', value: totalItems.value });
+    }
+
+    // Keep a persisted page size selectable even when it no longer matches the current item count.
+    if (!options.some(option => option.value === itemsPerPage.value)) {
+      options.push({ title: String(itemsPerPage.value), value: itemsPerPage.value });
+    }
+
+    return options.sort((a, b) => a.value - b.value);
   });
 
   const mapper = (result) => {
@@ -575,7 +586,7 @@
     fixed-header
     :header-props="{ class: 'text-overline', style: { lineHeight: 1.5 } }"
     :headers="activeHeaders"
-    :hide-default-footer="totalItems <= itemsPerPage"
+    :hide-default-footer="totalItems === 0 || (totalItems <= itemsPerPage && !storedItemsPerPage)"
     hover
     :initial-sort-order="initialSortOrder"
     :items="serverItems"
