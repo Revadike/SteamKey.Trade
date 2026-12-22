@@ -1,6 +1,6 @@
-import { parseDate, relativeDate } from './date.js';
+import { isRecent, parseDate, relativeDate } from './date.js';
 
-export { relativeDate, parseDate };
+export { isRecent, relativeDate, parseDate };
 
 /**
  * Formats a number according to the 'en-US' locale with a maximum of one decimal place.
