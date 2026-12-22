@@ -181,44 +181,157 @@
   });
 
   const submitting = ref(false);
-  const updateStatus = async (status) => {
-    if (!Object.values(Trade.enums.status).includes(status)) {
-      snackbarStore.set('error', 'Invalid status');
-      return;
-    }
 
+  const getVaultComplete = () => {
+    return ['sender', 'receiver'].every((side) => {
+      const selected = selectedApps.value[side];
+      if (selected.length !== trade.value[`${side}Total`]) {
+        return false;
+      }
+
+      const selectedIds = new Set(selected.map(app => app.id));
+      return tradeApps.value[side]
+        .filter(({ appId }) => selectedIds.has(appId))
+        .every(({ vaultEntries, total }) => vaultEntries && vaultEntries.filter(Boolean).length === total);
+    });
+  };
+
+  const saveTrade = async (changes, { saveApps = false, successMessage } = {}) => {
     submitting.value = true;
     try {
       const instance = new Trade(props.id);
 
-      if ([Trade.enums.status.accepted, Trade.enums.status.completed].includes(status)) {
+      if (saveApps) {
         if (!isValid.value) {
           snackbarStore.set('error', 'Please select all apps');
-          submitting.value = false;
           return;
         }
 
         const apps = Object.values(tradeApps.value).flat();
-        const bothVaultless = trade.value.senderVaultless && trade.value.receiverVaultless;
-        const vaultComplete = apps.every(({ vaultEntries, total }) => vaultEntries && vaultEntries.filter(Boolean).length === total);
-        if (vaultComplete || bothVaultless) {
-          status = Trade.enums.status.completed;
-        }
-
         await instance.setApps(apps, true); // Update selection and connected vault entries
       }
 
-      instance.status = status;
-      instance.receiverVaultless = trade.value.receiverVaultless;
-      instance.senderVaultless = trade.value.senderVaultless;
+      Object.assign(instance, changes);
       await instance.save();
 
-      snackbarStore.set('success', `Trade ${status}`);
+      snackbarStore.set('success', successMessage || `Trade ${changes.status}`);
     } catch (error) {
       snackbarStore.set('error', error.message);
+    } finally {
+      submitting.value = false;
+      await refresh();
     }
-    submitting.value = false;
   };
+
+  const acceptTrade = async ({ vaultless = false } = {}) => {
+    const senderVaultless = !!trade.value.senderVaultless;
+    const receiverVaultless = vaultless || !!trade.value.receiverVaultless;
+    const bothVaultless = senderVaultless && receiverVaultless;
+    const vaultComplete = !senderVaultless && !receiverVaultless && getVaultComplete();
+    const status = bothVaultless || vaultComplete
+      ? Trade.enums.status.completed
+      : Trade.enums.status.accepted;
+
+    let successMessage = 'Trade accepted';
+    if (status === Trade.enums.status.completed) {
+      successMessage = 'Trade completed';
+    } else if (receiverVaultless && !senderVaultless) {
+      successMessage = 'Off-platform exchange requested';
+    }
+
+    await saveTrade({
+      status,
+      senderVaultless,
+      receiverVaultless
+    }, {
+      saveApps: true,
+      successMessage
+    });
+  };
+
+  const completeTrade = async ({ vaultless = false } = {}) => {
+    const receiverVaultless = !!trade.value.receiverVaultless;
+    const senderVaultless = vaultless;
+    const bothVaultless = senderVaultless && receiverVaultless;
+    const vaultComplete = !senderVaultless && !receiverVaultless && getVaultComplete();
+    const status = bothVaultless || vaultComplete
+      ? Trade.enums.status.completed
+      : Trade.enums.status.accepted;
+
+    let successMessage = 'Vault entries saved';
+    if (status === Trade.enums.status.completed) {
+      successMessage = 'Trade completed';
+    } else if (senderVaultless && !receiverVaultless) {
+      successMessage = 'Off-platform exchange requested';
+    }
+
+    await saveTrade({
+      status,
+      senderVaultless,
+      receiverVaultless
+    }, {
+      saveApps: !vaultless,
+      successMessage
+    });
+  };
+
+  const agreeOffPlatform = async () => {
+    const senderVaultless = isSender.value ? true : !!trade.value.senderVaultless;
+    const receiverVaultless = isSender.value ? !!trade.value.receiverVaultless : true;
+
+    await saveTrade({
+      status: Trade.enums.status.completed,
+      senderVaultless,
+      receiverVaultless
+    }, {
+      successMessage: 'Trade completed'
+    });
+  };
+
+  const proposeOffPlatform = async () => {
+    const senderVaultless = isSender.value ? true : !!trade.value.senderVaultless;
+    const receiverVaultless = isSender.value ? !!trade.value.receiverVaultless : true;
+
+    await saveTrade({
+      status: Trade.enums.status.accepted,
+      senderVaultless,
+      receiverVaultless
+    }, {
+      successMessage: 'Off-platform exchange requested'
+    });
+  };
+
+  const cancelOffPlatform = async () => {
+    const senderVaultless = isSender.value ? false : !!trade.value.senderVaultless;
+    const receiverVaultless = isSender.value ? !!trade.value.receiverVaultless : false;
+
+    await saveTrade({
+      status: Trade.enums.status.accepted,
+      senderVaultless,
+      receiverVaultless
+    }, {
+      successMessage: 'Off-platform request cancelled'
+    });
+  };
+
+  const abortTrade = () => saveTrade({ status: Trade.enums.status.aborted }, { successMessage: 'Trade aborted' });
+  const declineTrade = () => saveTrade({ status: Trade.enums.status.declined }, { successMessage: 'Trade declined' });
+  const declineOffPlatform = () => abortTrade();
+
+  const isSender = computed(() => trade.value?.senderId === user.id);
+  const isAccepted = computed(() => trade.value?.status === Trade.enums.status.accepted);
+  const bothVaultless = computed(() => isAccepted.value && trade.value.senderVaultless && trade.value.receiverVaultless);
+  const senderProposedOffPlatform = computed(() => isAccepted.value && trade.value.senderVaultless && !trade.value.receiverVaultless);
+  const receiverProposedOffPlatform = computed(() => isAccepted.value && trade.value.receiverVaultless && !trade.value.senderVaultless);
+  const offPlatformProposed = computed(() => senderProposedOffPlatform.value || receiverProposedOffPlatform.value);
+  const isProposer = computed(() => {
+    if (!trade.value || !user.id) {
+      return false;
+    }
+
+    return (isSender.value && senderProposedOffPlatform.value)
+      || (!isSender.value && receiverProposedOffPlatform.value);
+  });
 
   const isDisputed = computed(() => trade.value && (trade.value.senderDisputed || trade.value.receiverDisputed));
   const reportTrade = async (value) => {
@@ -340,7 +453,7 @@
 
     <v-form
       class="d-flex flex-column flex-grow-1"
-      @submit.prevent="updateStatus(Trade.enums.status.accepted)"
+      @submit.prevent
     >
       <v-row class="flex-grow-1">
         <v-col
@@ -541,7 +654,7 @@
           color="error"
           confirm-text="Yes"
           title="Have you tried to counter?"
-          @confirm="updateStatus(Trade.enums.status.declined)"
+          @confirm="declineTrade"
         >
           <template #activator="attrs">
             <v-btn
@@ -556,7 +669,7 @@
         </dialog-confirm>
 
         <v-btn
-          v-if="trade.senderId === user.id && trade.status === Trade.enums.status.pending"
+          v-if="isSender && trade.status === Trade.enums.status.pending"
           color="error"
           variant="tonal"
           @click="deleteTrade"
@@ -565,9 +678,9 @@
         </v-btn>
 
         <dialog-confirm
-          v-if="trade.status === Trade.enums.status.accepted"
+          v-if="isAccepted"
           color="error"
-          @confirm="updateStatus(Trade.enums.status.aborted)"
+          @confirm="abortTrade"
         >
           <template #activator="attrs">
             <v-btn
@@ -585,7 +698,6 @@
         <v-btn
           class="text-disabled"
           :to="`/trade/new?copy=${id}`"
-          type="submit"
           variant="text"
         >
           Copy
@@ -595,7 +707,6 @@
             class="mx-4"
             color="warning"
             :to="`/trade/new?counter=${id}`"
-            type="submit"
             variant="tonal"
           >
             Counter
@@ -606,7 +717,7 @@
             color="warning"
             confirm-text="Agree"
             title="Exchange off-platform"
-            @confirm="trade.receiverVaultless = true; updateStatus(Trade.enums.status.accepted)"
+            @confirm="acceptTrade({ vaultless: true })"
           >
             <template #activator="attrs">
               <v-btn
@@ -640,8 +751,8 @@
             v-model="tradeApps.receiver"
             :only-apps="selectedApps.receiver"
             :user-id="trade.senderId"
-            @submit="updateStatus(Trade.enums.status.accepted)"
-            @vaultless="trade.receiverVaultless = true; updateStatus(Trade.enums.status.accepted)"
+            @submit="acceptTrade()"
+            @vaultless="acceptTrade({ vaultless: true })"
           >
             <template #activator="attrs">
               <v-btn
@@ -657,68 +768,123 @@
           </dialog-vault-selector>
         </template>
 
-        <template v-if="trade.senderId === user.id">
-          <v-btn
-            v-if="trade.status === Trade.enums.status.pending"
-            class="ml-4"
-            color="primary"
-            :to="`/trade/${id}/edit`"
-            variant="tonal"
-          >
-            Edit
-          </v-btn>
-          <dialog-confirm
-            v-if="trade.senderId === user.id && trade.status === Trade.enums.status.accepted && trade.receiverVaultless"
-            color="warning"
-            confirm-text="Agree"
-            title="Exchange off-platform"
-            @confirm="trade.senderVaultless = true; updateStatus(Trade.enums.status.completed)"
-          >
-            <template #activator="attrs">
-              <v-btn
-                v-bind="attrs.props"
-                class="ml-4"
-                color="success"
-                variant="tonal"
+        <v-btn
+          v-if="isSender && trade.status === Trade.enums.status.pending"
+          class="ml-4"
+          color="primary"
+          :to="`/trade/${id}/edit`"
+          variant="tonal"
+        >
+          Edit
+        </v-btn>
+
+        <template v-if="isAccepted">
+          <template v-if="bothVaultless">
+            <v-chip
+              class="ml-4"
+              color="success"
+              variant="tonal"
+            >
+              Off-platform agreed
+            </v-chip>
+            <v-btn
+              class="ml-4"
+              color="success"
+              variant="tonal"
+              @click="agreeOffPlatform"
+            >
+              Complete
+            </v-btn>
+          </template>
+          <template v-else-if="offPlatformProposed">
+            <v-chip
+              v-if="isProposer"
+              class="ml-4"
+              color="warning"
+              variant="tonal"
+            >
+              Waiting for partner
+            </v-chip>
+            <v-btn
+              v-if="isProposer"
+              class="ml-4"
+              color="error"
+              variant="tonal"
+              @click="cancelOffPlatform"
+            >
+              Cancel
+            </v-btn>
+            <template v-else>
+              <dialog-confirm
+                color="warning"
+                confirm-text="Agree"
+                title="Exchange off-platform"
+                @confirm="agreeOffPlatform"
               >
-                Complete
+                <template #activator="attrs">
+                  <v-btn
+                    v-bind="attrs.props"
+                    class="ml-4"
+                    color="success"
+                    variant="tonal"
+                  >
+                    Accept (Off-Platform)
+                  </v-btn>
+                </template>
+
+                <template #body>
+                  <v-alert
+                    icon="mdi-alert"
+                    type="warning"
+                    variant="outlined"
+                  >
+                    <p>Your trade partner has requested to exchange off-platform. Are you sure you want to proceed?</p>
+                    <br>
+                    <p>Beware that trading off-platform carries a higher risk, as tracking the exchange will not be possible. This can make resolving potential disputes significantly more difficult.</p>
+                    <br>
+                    <p>To successfully mark this trade as completed, <b>both parties must acknowledge and agree to do the exchange outside the platform.</b> Decline this trade if you do not agree.</p>
+                  </v-alert>
+                </template>
+              </dialog-confirm>
+              <v-btn
+                class="ml-4"
+                color="error"
+                variant="tonal"
+                @click="declineOffPlatform"
+              >
+                Decline
               </v-btn>
             </template>
+          </template>
 
-            <template #body>
-              <v-alert
-                icon="mdi-alert"
-                type="warning"
-                variant="outlined"
-              >
-                <p>Your trade partner has requested to exchange off-platform. Are you sure you want to proceed?</p>
-                <br>
-                <p>Beware that trading off-platform carries a higher risk, as tracking the exchange will not be possible. This can make resolving potential disputes significantly more difficult.</p>
-                <br>
-                <p>To successfully mark this trade as completed, <b>both parties must acknowledge and agree to do the exchange outside the platform.</b> Abort this trade if you do not agree.</p>
-              </v-alert>
-            </template>
-          </dialog-confirm>
-
-          <dialog-vault-selector
-            v-if="trade.senderId === user.id && trade.status === Trade.enums.status.accepted && !trade.receiverVaultless"
-            v-model="tradeApps.sender"
-            :only-apps="selectedApps.sender"
-            :user-id="trade.receiverId"
-            @submit="updateStatus(Trade.enums.status.completed)"
-            @vaultless="trade.senderVaultless = true; updateStatus(Trade.enums.status.completed)"
-          >
-            <template #activator="attrs">
-              <v-btn
-                v-bind="attrs.props"
-                class="ml-4"
-                color="success"
-                variant="tonal"
-              >
-                Complete
-              </v-btn>
-            </template>
-          </dialog-vault-selector>
+          <template v-else>
+            <v-btn
+              class="ml-4 text-disabled"
+              variant="text"
+              @click="proposeOffPlatform"
+            >
+              Off-platform
+            </v-btn>
+            <dialog-vault-selector
+              v-if="isSender"
+              v-model="tradeApps.sender"
+              :only-apps="selectedApps.sender"
+              :user-id="trade.receiverId"
+              @submit="completeTrade()"
+              @vaultless="completeTrade({ vaultless: true })"
+            >
+              <template #activator="attrs">
+                <v-btn
+                  v-bind="attrs.props"
+                  class="ml-4"
+                  color="success"
+                  variant="tonal"
+                >
+                  Complete
+                </v-btn>
+              </template>
+            </dialog-vault-selector>
+          </template>
         </template>
         <dialog-confirm
           v-if="trade.status === Trade.enums.status.completed && !isDisputed"

@@ -20,11 +20,14 @@
 
   const { decrypt, encrypt } = useVaultSecurity();
   const { user: authUser, password } = toRefs(useAuthStore());
+  const hasVault = computed(() => !!authUser.value?.publicKey);
   const validPassword = ref(!!password.value);
   const snackbarStore = useSnackbarStore();
   const supabase = useSupabaseClient();
   const { VaultEntry } = useORM();
   const { close, isOpen, loading } = useDialog('dialog');
+  const vaultChosen = ref(hasVault.value);
+  const showOffPlatformConfirm = ref(false);
 
   const { data: user, error: userError } = useSupabaseData('user', { id: props.userId });
 
@@ -183,10 +186,34 @@
   };
 
   watch(isOpen, (open) => {
-    if (!open) {
-      resetRowStates();
+    if (open) {
+      vaultChosen.value = hasVault.value;
+      return;
+    }
+
+    resetRowStates();
+    showOffPlatformConfirm.value = false;
+  }, { immediate: true });
+
+  watch(hasVault, (value) => {
+    if (!isOpen.value) {
+      vaultChosen.value = value;
     }
   });
+
+  const chooseVault = () => {
+    vaultChosen.value = true;
+  };
+
+  const chooseOffPlatform = () => {
+    showOffPlatformConfirm.value = true;
+  };
+
+  const confirmOffPlatform = () => {
+    showOffPlatformConfirm.value = false;
+    close();
+    emit('vaultless');
+  };
 
   const submit = async () => {
     if (isIncomplete.value) {
@@ -347,10 +374,48 @@
     </template>
     <v-card>
       <v-card-title class="text-primary">
-        Select your vault entries
+        {{ vaultChosen ? 'Select your vault entries' : 'How do you want to exchange?' }}
       </v-card-title>
       <v-card-text
-        v-if="authUser.publicKey"
+        v-if="!vaultChosen"
+        class="text-center px-10 py-6"
+      >
+        <v-icon
+          class="mb-2"
+          color="primary"
+          icon="mdi-lock"
+          size="64"
+        />
+
+        <h2 class="mb-2">
+          Exchange securely
+        </h2>
+
+        <p class="mb-6 text-medium-emphasis">
+          Use the vault to securely exchange keys on-platform. Both parties are protected and the exchange is tracked.
+        </p>
+
+        <v-btn
+          block
+          color="primary"
+          prepend-icon="mdi-lock"
+          variant="tonal"
+          @click="chooseVault"
+        >
+          Use vault
+        </v-btn>
+
+        <div class="mt-6">
+          <small
+            class="text-decoration-underline cursor-pointer text-disabled"
+            @click="chooseOffPlatform"
+          >
+            I prefer to exchange off-platform
+          </small>
+        </div>
+      </v-card-text>
+      <v-card-text
+        v-else-if="authUser.publicKey"
         class="pa-0"
       >
         <dialog-vault-unlocker @unlocked="validPassword = true" />
@@ -557,53 +622,51 @@
       <v-card-actions>
         <v-btn
           variant="text"
-          @click="close"
+          @click="vaultChosen && !hasVault ? (vaultChosen = false) : close()"
         >
-          Cancel
+          {{ vaultChosen && !hasVault ? 'Back' : 'Cancel' }}
         </v-btn>
         <v-spacer />
-
-        <dialog-confirm
-          color="warning"
-          confirm-text="Confirm"
-          title="Exchange off-platform"
-          @confirm="emit('vaultless'); close()"
-        >
-          <template #activator="attrs">
-            <small
-              class="text-decoration-underline cursor-pointer"
-              v-bind="attrs.props"
-            >
-              I prefer to exchange off-platform
-            </small>
-          </template>
-
-          <template #body>
-            <v-alert
-              icon="mdi-alert"
-              type="warning"
-              variant="outlined"
-            >
-              <p>Are you sure you wish to trade outside of SteamKey.Trade?</p>
-              <br>
-              <p>Beware that trading off-platform carries a higher risk, as tracking the exchange will not be possible. This can make resolving potential disputes significantly more difficult.</p>
-              <br>
-              <p>To successfully mark this trade as completed, <b>both parties must acknowledge and agree to do the exchange outside the platform.</b> Communicate this with your trade partner.</p>
-            </v-alert>
-          </template>
-        </dialog-confirm>
-
-        <v-spacer />
-        <v-btn
-          color="primary"
-          :disabled="!validPassword || isIncomplete || loading || missingPartnerVault"
-          :loading="loading"
-          variant="tonal"
-          @click="submit"
-        >
-          Submit
-        </v-btn>
+        <template v-if="vaultChosen">
+          <small
+            class="text-decoration-underline cursor-pointer text-disabled mr-4"
+            @click="chooseOffPlatform"
+          >
+            I prefer to exchange off-platform
+          </small>
+          <v-btn
+            color="primary"
+            :disabled="!validPassword || isIncomplete || loading || missingPartnerVault"
+            :loading="loading"
+            variant="tonal"
+            @click="submit"
+          >
+            Submit
+          </v-btn>
+        </template>
       </v-card-actions>
+
+      <dialog-confirm
+        v-model="showOffPlatformConfirm"
+        color="warning"
+        confirm-text="Confirm"
+        title="Exchange off-platform"
+        @confirm="confirmOffPlatform"
+      >
+        <template #body>
+          <v-alert
+            icon="mdi-alert"
+            type="warning"
+            variant="outlined"
+          >
+            <p>Are you sure you wish to trade outside of SteamKey.Trade?</p>
+            <br>
+            <p>Beware that trading off-platform carries a higher risk, as tracking the exchange will not be possible. This can make resolving potential disputes significantly more difficult.</p>
+            <br>
+            <p>To successfully mark this trade as completed, <b>both parties must acknowledge and agree to do the exchange outside the platform.</b> Communicate this with your trade partner.</p>
+          </v-alert>
+        </template>
+      </dialog-confirm>
     </v-card>
   </s-dialog>
 </template>

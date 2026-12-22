@@ -1,5 +1,7 @@
 ## December 22, 2026
 
+* Fixed trades getting stuck when one party requested an off-platform exchange
+* Off-platform trades no longer require entering your vault password
 * Fixed sent vault entries showing up as received
 * Fixed new collections showing all apps instead of an empty list
 * Fixed beta and playtest apps being saved as game type
