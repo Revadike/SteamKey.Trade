@@ -639,6 +639,7 @@
                 v-for="tab in sides"
                 :key="tab"
                 class="fill-height"
+                eager
                 :value="tab"
               >
                 <v-container class="d-flex flex-column fill-height">

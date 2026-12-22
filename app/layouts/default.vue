@@ -416,7 +416,7 @@
     flex-grow: 1;
     flex-direction: column;
 
-    .v-window-item--active,
+    .v-window-item,
     .v-window__container {
       display: flex;
       flex-grow: 1;
