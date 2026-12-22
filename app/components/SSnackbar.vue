@@ -5,6 +5,7 @@
 <template>
   <v-snackbar
     v-model="store.visible"
+    :close-on-back="false"
     close-on-content-click
     :color="store.type"
     :location="$vuetify.display.xs ? 'bottom' : 'top right'"
