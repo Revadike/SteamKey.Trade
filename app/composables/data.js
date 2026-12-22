@@ -183,7 +183,8 @@ const sources = {
         throw err;
       }
     },
-    cache: false
+    cache: false,
+    deep: true
   },
 
   'trade-apps': {
