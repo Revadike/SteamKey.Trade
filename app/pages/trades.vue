@@ -178,7 +178,10 @@
         <v-divider />
       </div>
 
-      <s-quick-filters :filters="quickFilters" />
+      <s-quick-filters
+        :filters="quickFilters"
+        filters-in-url
+      />
 
       <v-window
         v-model="activeTab"

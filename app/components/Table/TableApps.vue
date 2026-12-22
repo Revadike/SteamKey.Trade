@@ -69,6 +69,10 @@
       type: Array,
       default: () => []
     },
+    filtersInUrl: {
+      type: Boolean,
+      default: false
+    },
     defaultSortBy: {
       type: Array,
       default: () => []
@@ -713,7 +717,7 @@
         queryGetter,
         quickFilters: props.quickFilters,
         defaultSortBy: props.defaultSortBy,
-        filtersInUrl: props.quickFilters.length > 0,
+        filtersInUrl: props.filtersInUrl,
         // mapItem: (item) => item.apps || item,
         // mapKey: (key) => `apps(${key})`,
         collectionFilters: masterCollectionOptions.value,

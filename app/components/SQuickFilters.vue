@@ -9,9 +9,18 @@
     chipSize: {
       type: String,
       default: 'default'
+    },
+    filtersInUrl: {
+      type: Boolean,
+      default: false
+    },
+    modelValue: {
+      type: Object,
+      default: null
     }
   });
 
+  const emit = defineEmits(['update:modelValue']);
   const route = useRoute();
   const router = useRouter();
 
@@ -22,13 +31,27 @@
     encodedFilters.value = await Promise.all(
       props.filters.map(async filter => ({
         title: filter.title,
-        value: await encodeForQuery(filter.value)
+        value: await encodeForQuery(filter.value),
+        raw: filter.value
       }))
     );
   });
 
-  // Get active filter directly from the URL, matching it against our encoded filters
+  const localActiveFilter = computed(() => {
+    if (!props.modelValue) {
+      return null;
+    }
+
+    const serialized = JSON.stringify(props.modelValue);
+    return encodedFilters.value.find(({ raw }) => JSON.stringify(raw) === serialized)?.value || null;
+  });
+
+  // Get active filter from the URL or v-model, matching it against our encoded filters
   const activeFilter = computed(() => {
+    if (!props.filtersInUrl) {
+      return localActiveFilter.value;
+    }
+
     if (!route.query.filters) {
       return null;
     }
@@ -40,9 +63,17 @@
 
   // Handle navigation when a filter is clicked
   const handleFilterClick = (filterValue) => {
+    const isActive = activeFilter.value === filterValue;
+
+    if (!props.filtersInUrl) {
+      const filter = encodedFilters.value.find(({ value }) => value === filterValue);
+      emit('update:modelValue', isActive ? null : filter?.raw || null);
+      return;
+    }
+
     const currentQuery = { ...route.query };
 
-    if (activeFilter.value === filterValue) {
+    if (isActive) {
       // If clicking the active filter, remove the filter
       delete currentQuery.filters;
     } else {

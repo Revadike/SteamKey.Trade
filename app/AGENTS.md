@@ -52,7 +52,7 @@ const { data: counts, refresh } = useSupabaseData('vault-counts');
 - Pass `queryGetter` (a Supabase query builder with filters applied) and `headers`.
 - Joined columns use `` `${Entity.table}.${Entity.fields.x}` `` in both the header `value` and the slot name (`#[`item.${...}`]`).
 - Use `map-item` for async per-row transforms (e.g. decrypting vault values) and `Entity.labels`/`Entity.fields` instead of hard-coded strings.
-- `filters-in-url`, `sort-in-url`, `filters-in-header` and `quick-filters` (`{ fields: [{ field, operation, value }] }`) sync table state to the query string; `useTablesStore` persists sort and page size.
+- `filters-in-url`, `sort-in-url`, `filters-in-header` and `quick-filters` (`{ fields: [{ field, operation, value }] }`) sync table state to the query string; without `filters-in-url` dialog and quick filters stay local to the table instance. `useTablesStore` persists sort and page size.
 - PostgREST constraints: a column used in an embedded filter must be included in the `!inner` projection, and top-level `order` cannot target an embedded relation's column — sort on parent columns.
 
 ## Pages and components

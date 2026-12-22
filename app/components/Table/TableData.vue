@@ -129,7 +129,7 @@
   });
 
   const filtersSyncedWithUrl = computed(() => {
-    return props.filtersInUrl || props.quickFilters.length > 0;
+    return props.filtersInUrl;
   });
 
   const hasDialogFilters = computed(() => {
@@ -305,7 +305,9 @@
     }
   });
 
-  const applyFilters = (filters) => {
+  const activeQuickFilter = ref(null);
+
+  const setActiveFilters = (filters = {}) => {
     activeFilters.value = {
       fields: filters.fields || [],
       collections: {
@@ -315,20 +317,23 @@
       }
     };
     waitingForUrlFilters.value = false;
+  };
+
+  const applyFilters = (filters) => {
+    activeQuickFilter.value = null;
+    setActiveFilters(filters);
     loadItems({ itemsPerPage: itemsPerPage.value, page: 1, search: search.value, sortBy: sortBy.value });
   };
 
   const clearFilters = () => {
-    activeFilters.value = {
-      fields: [],
-      collections: {
-        any: false,
-        only: [],
-        exclude: []
-      }
-    };
-    waitingForUrlFilters.value = false;
+    activeQuickFilter.value = null;
+    setActiveFilters();
     loadItems({ itemsPerPage: itemsPerPage.value, page: 1, search: search.value, sortBy: sortBy.value });
+  };
+
+  const applyQuickFilter = (filter) => {
+    activeQuickFilter.value = filter;
+    setActiveFilters(filter || undefined);
   };
 
   const itemsPerPageOptions = computed(() => {
@@ -642,6 +647,9 @@
           chip-size="large"
           class="mr-n2"
           :filters="props.quickFilters"
+          :filters-in-url="filtersSyncedWithUrl"
+          :model-value="activeQuickFilter"
+          @update:model-value="applyQuickFilter"
         />
 
         <dialog-data-filter

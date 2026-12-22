@@ -326,6 +326,7 @@
                 <table-apps
                   class="h-100"
                   :default-sort-by="[{ key: App.fields.title, order: 'asc' }]"
+                  filters-in-url
                   :only-vault-received="activeTab === 'received'"
                   :only-vault-sent="activeTab === 'sent'"
                   :only-vault-unsent="activeTab === 'unsent'"

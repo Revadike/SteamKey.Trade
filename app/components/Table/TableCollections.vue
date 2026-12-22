@@ -53,6 +53,10 @@
       type: Boolean,
       default: false
     },
+    filtersInUrl: {
+      type: Boolean,
+      default: false
+    },
     maxSelection: {
       type: Number,
       default: null
@@ -221,7 +225,8 @@
         ...attrs,
         queryGetter,
         searchField: Collection.fields.title,
-        filters
+        filters,
+        filtersInUrl: props.filtersInUrl
       };
     }
   });
@@ -282,7 +287,10 @@
       v-if="showQuickFilters && !props.items"
       #top
     >
-      <s-quick-filters :filters="quickFilters" />
+      <s-quick-filters
+        :filters="quickFilters"
+        :filters-in-url="props.filtersInUrl"
+      />
     </template>
 
     <template #[`item.${Collection.fields.type}`]="{ item }">
