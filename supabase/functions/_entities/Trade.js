@@ -1,4 +1,5 @@
 import { Entity } from './BaseEntity.js';
+import { Collection } from './Collection.js';
 import { User } from './User.js';
 
 export class Trade extends Entity {
@@ -430,6 +431,57 @@ export class Trade extends Entity {
     }
 
     return true;
+  }
+
+  /**
+   * Refresh the frozen tags of a trade app from its collection tags.
+   *
+   * @param {import('@supabase/supabase-js').SupabaseClient} supabase - The Supabase client.
+   * @param {Object} key - The trade app identity.
+   * @param {string} key.tradeId - The trade ID.
+   * @param {string} key.userId - The trade app owner ID.
+   * @param {number} key.appId - The app ID.
+   * @param {string} key.collectionId - The collection the app was offered from.
+   * @returns {Promise<Object[]>} The refreshed tag rows.
+   */
+  static async updateAppSnapshotTags(supabase, { tradeId, userId, appId, collectionId }) {
+    if (!supabase || !tradeId || !userId || !appId || !collectionId) {
+      throw new Error('Missing required parameters');
+    }
+
+    const tags = (await Collection.getTags(supabase, { collectionId, appIds: [appId] }))
+      .map(tag => Collection.toDB(tag, Collection.tags.fields));
+
+    const { table, fields: appFields } = this.apps;
+    const { data: tradeApp, error: tradeAppError } = await supabase
+      .from(table)
+      .select(appFields.snapshot)
+      .eq(appFields.tradeId, tradeId)
+      .eq(appFields.userId, userId)
+      .eq(appFields.appId, appId)
+      .single();
+
+    if (tradeAppError) {
+      throw tradeAppError;
+    }
+
+    const { error: updateError } = await supabase
+      .from(table)
+      .update({
+        [appFields.snapshot]: {
+          ...tradeApp[appFields.snapshot],
+          tags
+        }
+      })
+      .eq(appFields.tradeId, tradeId)
+      .eq(appFields.userId, userId)
+      .eq(appFields.appId, appId);
+
+    if (updateError) {
+      throw updateError;
+    }
+
+    return tags;
   }
 
   /**

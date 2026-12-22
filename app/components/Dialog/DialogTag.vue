@@ -52,7 +52,7 @@
 
     const { fields } = Collection.tags;
     const existing = props.apps.filter(app =>
-      (app.collection?.[0]?.tags ?? []).some(tag =>
+      (app.snapshot?.tags ?? app.collection?.[0]?.tags ?? []).some(tag =>
         tag[fields.appId] === app.id && tag[fields.tagId] === selectedTag.value
       )
     ).length;

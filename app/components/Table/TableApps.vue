@@ -86,6 +86,15 @@
     return table.value?.refresh?.();
   };
 
+  const onTagsChanged = () => {
+    if (Array.isArray(props.items)) {
+      emit('refresh', tagDialogApps.value);
+      return;
+    }
+
+    refresh();
+  };
+
   watch([
     () => props.excludeApps,
     () => props.includeApps,
@@ -159,7 +168,7 @@
     const { fields } = Collection.tags;
     // Snapshots freeze the tags of a traded app; live rows embed the tags of
     // this collection membership.
-    const tags = item.snapshot?.tags?.length
+    const tags = Array.isArray(item.snapshot?.tags)
       ? item.snapshot.tags
       : (item.collection?.[0]?.tags ?? []);
 
@@ -653,6 +662,7 @@
             ...item.snapshot,
             app: App.toDB(item.snapshot?.app)
           },
+          collection: item.collection,
           total: item.total
         })),
         itemsPerPage: 10,
@@ -676,7 +686,7 @@
     }
   });
 
-  const emit = defineEmits(['click:row']);
+  const emit = defineEmits(['click:row', 'refresh']);
   const clickRow = (item) => {
     emit('click:row', item);
     select(item);
@@ -1272,7 +1282,7 @@
     :apps="tagDialogApps"
     :collection-type="tagDialogCollectionType"
     :tag="tagDialogTag"
-    @submit="refresh"
+    @submit="onTagsChanged"
   />
 </template>
 

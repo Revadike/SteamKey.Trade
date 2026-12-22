@@ -77,8 +77,8 @@ begin
     'updated_at', app_data->'updated_at'
   );
 
-  -- Store collection tag data if exists
-  select row_to_json(t)::jsonb into tag_data
+  -- Store all collection tags as an array
+  select coalesce(jsonb_agg(to_jsonb(t)), '[]'::jsonb) into tag_data
   from public.collection_tags t
   where t.collection_id = new.collection_id
   and t.app_id = new.app_id;
@@ -99,12 +99,18 @@ returns trigger
 set search_path = ''
 as $$
 begin
-  -- Prevent updating certain fields
+  -- Prevent updating certain fields. The owner may update the tags part of the
+  -- snapshot (used when editing tags from the trade view).
   if new.trade_id != old.trade_id or 
     new.user_id != old.user_id or 
     new.app_id != old.app_id or 
     new.collection_id != old.collection_id or 
-    new.snapshot != old.snapshot then
+    (new.snapshot != old.snapshot and not (
+      new.user_id = (select auth.uid())
+      and new.snapshot is not null
+      and new.snapshot ? 'tags'
+      and (new.snapshot - 'tags') = (old.snapshot - 'tags')
+    )) then
     raise exception 'Cannot update trade_id, user_id, app_id, collection_id, or snapshot';
   end if;
 

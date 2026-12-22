@@ -19,7 +19,7 @@
   }
 
   const { user, isLoggedIn } = useAuthStore();
-  const { App, Trade, Review } = useORM();
+  const { App, Collection, Trade, Review } = useORM();
   const snackbarStore = useSnackbarStore();
   const supabase = useSupabaseClient();
 
@@ -108,11 +108,19 @@
         const mapAppsWithSnapshot = (data, sourceApps, filterFn = () => true) => {
           return data
             .filter(app => sourceApps.some(({ appId }) => appId === app.id && filterFn({ appId, ...sourceApps.find(a => a.appId === app.id) })))
-            .map(app => ({
-              ...app,
-              snapshot: sourceApps.find(({ appId }) => appId === app.id)?.snapshot,
-              total: sourceApps.find(({ appId }) => appId === app.id)?.total // pass total to TableApps
-            }));
+            .map((app) => {
+              const source = sourceApps.find(({ appId }) => appId === app.id);
+              return {
+                ...app,
+                snapshot: source?.snapshot,
+                total: source?.total, // pass total to TableApps
+                collection: source?.collectionId ? [{
+                  [Collection.tags.fields.collectionId]: source.collectionId,
+                  [Collection.fields.userId]: source.userId,
+                  [Collection.fields.type]: Collection.enums.type.tradelist
+                }] : undefined
+              };
+            });
         };
 
         // Update `sender` and `receiver` arrays based on the current state
@@ -136,6 +144,37 @@
       });
     }
   }, { deep: true, immediate: true });
+
+  const onTagsChanged = async (items) => {
+    try {
+      const updated = await Promise.all(items.map(async (item) => {
+        const collection = item.collection?.[0];
+        if (!collection) {
+          return null;
+        }
+
+        const tags = await Trade.updateAppSnapshotTags(supabase, {
+          tradeId: props.id,
+          userId: collection[Collection.fields.userId],
+          appId: item.id,
+          collectionId: collection[Collection.tags.fields.collectionId]
+        });
+        return { appId: item.id, tags };
+      }));
+
+      const matches = updated.filter(Boolean);
+      for (const side of ['sender', 'receiver']) {
+        for (const app of apps.value[side]) {
+          const match = matches.find(({ appId }) => appId === app.id);
+          if (match) {
+            app.snapshot = { ...app.snapshot, tags: match.tags };
+          }
+        }
+      }
+    } catch (error) {
+      snackbarStore.set('error', error.message);
+    }
+  };
 
   watch(() => selectedApps.value, () => {
     for (const type of ['sender', 'receiver']) {
@@ -452,6 +491,7 @@
                 :max-selection="trade.senderTotal"
                 no-mandatory
                 :show-select="isAccepting"
+                @refresh="onTagsChanged"
               />
 
               <v-spacer />
@@ -486,6 +526,7 @@
                 :max-selection="trade.receiverTotal"
                 no-mandatory
                 :show-select="isAccepting"
+                @refresh="onTagsChanged"
               />
             </v-card-text>
           </v-card>
