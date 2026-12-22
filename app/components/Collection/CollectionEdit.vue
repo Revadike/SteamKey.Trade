@@ -16,7 +16,7 @@
   const valid = ref(false);
   const loading = ref(false);
   const isNew = !props.id;
-  const onlyCollections = isNew ? [] : [props.id];
+  const onlyCollections = isNew ? null : [props.id];
 
   const newCollectionData = () => ({
     ...new Collection().toObject(),
@@ -339,7 +339,7 @@
                       v-bind="attrs.props"
                       :block="!$vuetify.display.mdAndUp"
                       class="flex-grow-1"
-                      :disabled="!Object.keys(selectedApps).length"
+                      :disabled="isNew || !Object.keys(selectedApps).length"
                       variant="tonal"
                     >
                       <v-icon
@@ -374,6 +374,7 @@
                   </v-btn>
                   <span class="d-none d-md-inline-block">or</span>
                   <dialog-confirm
+                    v-if="!isNew"
                     color="red"
                     confirm-text="Empty"
                     :loading="loading"
@@ -404,7 +405,9 @@
                 class="flex-grow-1"
                 :exclude-apps="appidsToRemove"
                 :include-apps="appidsToAdd"
+                :no-data-text="isNew ? 'No apps added yet' : 'No apps found'"
                 no-mandatory
+                :only-apps="isNew ? appidsToAdd : null"
                 :only-collections="onlyCollections"
                 show-select
               />

@@ -59,6 +59,10 @@
       type: Boolean,
       default: false
     },
+    noDataText: {
+      type: String,
+      default: 'No apps found'
+    },
     simple: {
       type: Boolean,
       default: false
@@ -638,7 +642,7 @@
       maxSelection: props.showSelect ? props.maxSelection : 0,
       multiple: true,
       mustSort: true,
-      noDataText: 'No apps found',
+      noDataText: props.noDataText,
       returnObject: true,
       showSelect: true,
       simple: props.simple,
@@ -814,7 +818,7 @@
           paddingBottom: '56px',
         }"
       >
-        <span class="text-disabled font-italic">No apps found</span>
+        <span class="text-disabled font-italic">{{ props.noDataText }}</span>
       </div>
       <tbody
         v-else

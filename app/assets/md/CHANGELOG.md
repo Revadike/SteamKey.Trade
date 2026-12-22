@@ -1,6 +1,7 @@
 ## December 22, 2026
 
 * Fixed sent vault entries showing up as received
+* Fixed new collections showing all apps instead of an empty list
 * Fixed beta and playtest apps being saved as game type
 * Show and edit collection app tags in trade view
 
