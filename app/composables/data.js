@@ -11,10 +11,15 @@
  * const { data: user, error } = useSupabaseData('user', { id: userId });
  * const { data: trades, refresh } = useSupabaseData('my-recent-trades');
  */
-export const useSupabaseData = (name, params = {}, options = {}) => {
+export const useSupabaseData = (name, rawParams = {}, options = {}) => {
   const { App, User, Trade, Collection, Review, TradeMessage } = useORM();
   const supabase = useSupabaseClient();
   const { user: authUser, isLoggedIn } = useAuthStore();
+
+  // Resolve params lazily so refs/getters stay current when the key changes.
+  const params = new Proxy({}, {
+    get: (_, key) => toValue(toValue(rawParams)?.[key])
+  });
 
   const sources = {
     'user': {
@@ -448,7 +453,7 @@ export const useSupabaseData = (name, params = {}, options = {}) => {
     throw new Error(`Unknown data definition: ${name}`);
   }
 
-  return useAsyncData(source.key(), source.handler, {
+  return useAsyncData(() => source.key(), source.handler, {
     lazy: true,
     server: false,
     deep: true,

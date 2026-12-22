@@ -9,9 +9,7 @@
   const supabase = useSupabaseClient();
   const { preferences, isLoggedIn, user } = storeToRefs(useAuthStore());
   const { inLibrary, inWishlist, inBlacklist, inTradelist } = useCollectionsStore();
-  const { data: ownMasterCollections } = useSupabaseData('master-collections', { userId: user.value?.id }, {
-    watch: [() => user.value?.id]
-  });
+  const { data: ownMasterCollections } = useSupabaseData('master-collections', { userId: () => user.value?.id });
 
   const table = ref(null);
   const props = defineProps({

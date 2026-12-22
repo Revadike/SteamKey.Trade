@@ -158,12 +158,8 @@
   const selectedApps = ref({ sender: [], receiver: [] });
   const mandatoryApps = ref({ sender: [], receiver: [] });
 
-  const { data: senderMasterCollections } = useSupabaseData('master-collections', { userId: users.value.sender }, {
-    watch: [() => users.value.sender]
-  });
-  const { data: receiverMasterCollections } = useSupabaseData('master-collections', { userId: users.value.receiver }, {
-    watch: [() => users.value.receiver]
-  });
+  const { data: senderMasterCollections } = useSupabaseData('master-collections', { userId: () => users.value.sender });
+  const { data: receiverMasterCollections } = useSupabaseData('master-collections', { userId: () => users.value.receiver });
 
   const getPartnerSide = side => side === 'sender' ? 'receiver' : 'sender';
 
