@@ -14,9 +14,15 @@
   });
   const { Review } = useORM();
   const { close, loading, onSubmit } = useDialog('dialog');
-  const valid = ref(true);
+  const formValid = ref(true);
+  const maxBodyLength = Review.schema.properties.body.maxLength;
 
   const { data: review, status, error } = useSupabaseData('user-review', { subjectId: props.userId });
+  const isLoading = computed(() => loading.value || status.value === 'pending');
+  const hasAllRatings = computed(() => Boolean(
+    review.value && Object.values(Review.enums.metric).every(key => Boolean(review.value[key]))
+  ));
+  const isValid = computed(() => Boolean(formValid.value && hasAllRatings.value));
 
   const snackbarStore = useSnackbarStore();
   watch(() => error.value, (error) => {
@@ -26,8 +32,12 @@
   });
 
   const submit = onSubmit(async () => {
-    if (!valid.value) {
+    if (!hasAllRatings.value) {
       snackbarStore.set('error', 'Please fill out all required fields');
+      return false;
+    }
+
+    if (!formValid.value) {
       return false;
     }
 
@@ -55,9 +65,9 @@
         v-bind="attrs"
       />
     </template>
-    <v-card :loading="loading || status === 'loading'">
+    <v-card :loading="isLoading">
       <v-form
-        v-model="valid"
+        v-model="formValid"
         @submit.prevent="submit"
       >
         <v-card-title>
@@ -103,7 +113,6 @@
                 hover
                 :item-labels="[Review.labels.min[key], '', '', '', Review.labels.max[key]]"
                 :length="5"
-                :rules="[v => !!v || 'Required']"
                 size="32"
               />
             </v-col>
@@ -128,8 +137,9 @@
                   auto-grow
                   autofocus
                   clearable
-                  hide-details
+                  hide-details="auto"
                   :placeholder="Review.descriptions.body"
+                  :rules="[v => !v || v.length <= maxBodyLength || `Maximum ${maxBodyLength} characters`]"
                 />
               </v-expansion-panel-text>
             </v-expansion-panel>
@@ -138,6 +148,7 @@
         <v-divider />
         <v-card-actions>
           <v-btn
+            :disabled="loading"
             variant="text"
             @click="close"
           >
@@ -145,7 +156,8 @@
           </v-btn>
           <v-spacer />
           <v-btn
-            :disabled="!valid"
+            :disabled="!isValid || isLoading"
+            :loading="loading"
             type="submit"
             variant="tonal"
           >

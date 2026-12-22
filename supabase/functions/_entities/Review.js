@@ -57,6 +57,8 @@ export class Review extends Entity {
         body: {
           type: 'string',
           nullable: true,
+          minLength: 1,
+          maxLength: 5000,
           title: 'Comment',
           description: 'Optional comment about the review.'
         },
