@@ -3,6 +3,7 @@ import ESteamDeckCompatibilityCategory from 'npm:steam-user/enums/ESteamDeckComp
 import tags from '../_assets/tags.json' with { type: 'json' }; // Cached at 2025-04-27
 import categories from '../_assets/categories.json' with { type: 'json' }; // Cached at 2025-04-27
 import { App } from '../_entities/index.js';
+import { supabaseAdmin } from '../_helpers/supabase.js';
 import { saveToDatabase } from '../_helpers/updater.js';
 
 /**
@@ -205,6 +206,26 @@ export const processSteamPICS = async (appids, client) => {
       throw new Error(`Steam PICS API returned error: ${error}`);
     }
 
+    const appIdsWithoutType = Object.entries(apps)
+      .filter(([, details]) => !details.appinfo?.common?.type)
+      .map(([appid]) => parseInt(appid));
+
+    const existingTypes = new Map();
+    if (appIdsWithoutType.length > 0) {
+      const { data, error: queryError } = await supabaseAdmin
+        .from(App.table)
+        .select(`${App.fields.id},${App.fields.type}`)
+        .in(App.fields.id, appIdsWithoutType);
+
+      if (queryError) {
+        throw queryError;
+      }
+
+      for (const row of data) {
+        existingTypes.set(row[App.fields.id], row[App.fields.type]);
+      }
+    }
+
     for (const [appid, details] of Object.entries(apps)) {
       const appId = parseInt(appid);
       const data = details.appinfo;
@@ -214,14 +235,14 @@ export const processSteamPICS = async (appids, client) => {
         [App.fields.changeNumber]: details.changenumber
       };
 
-      // PICS omits app info when the access token is missing; don't keep the store API's guess.
-      record[App.fields.type] = App.enums.type.unknown;
+      if (data.common?.type) {
+        record[App.fields.type] = data.common.type.toLowerCase();
+      } else if (!existingTypes.has(appId) || existingTypes.get(appId) === App.enums.type.game) {
+        // PICS omits app info when the access token is missing; replace the store API's guess.
+        record[App.fields.type] = App.enums.type.unknown;
+      }
 
       if (data.common) {
-        if (data.common.type) {
-          record[App.fields.type] = data.common.type.toLowerCase();
-        }
-
         if (data.common.name_localized) {
           record[App.fields.title] = data.common.name_localized;
         }

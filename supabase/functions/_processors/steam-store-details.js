@@ -36,10 +36,6 @@ export const processSteamStoreDetails = async (appids) => {
         throw new Error(`Steam Store API returned an error for app ${appid}: ${JSON.stringify(data)}`);
       }
 
-      if (storeInfo.type) {
-        record[App.fields.type] = storeInfo.type.toLowerCase();
-      }
-
       if (storeInfo.name) {
         record[App.fields.title] = storeInfo.name;
       }
