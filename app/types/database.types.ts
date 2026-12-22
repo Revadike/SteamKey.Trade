@@ -1315,7 +1315,6 @@ export type Database = {
         Returns: boolean
       }
       normalize_app_title: { Args: { p_title: string }, Returns: string }
-      pgroonga_sanitize_query: { Args: { p_query: string }, Returns: string }
       process_automatic_steam_syncs: { Args: Record<PropertyKey, never>, Returns: undefined }
       process_unread_message_notifications: {
         Args: Record<PropertyKey, never>

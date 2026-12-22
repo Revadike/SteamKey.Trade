@@ -404,17 +404,6 @@ begin
 end;
 $$ language plpgsql security invoker;
 
--- TODO: search_apps now uses the trigram index below, so this helper and
--- idx_apps_search_pgroonga can be dropped once nothing else needs them.
--- Create function to sanitize pgroonga queries
-create or replace function public.pgroonga_sanitize_query(p_query text)
-returns text
-immutable parallel safe
-set search_path = ''
-as $$
-  select trim(regexp_replace(p_query, '["\+\-\*\(\)\~\\\:<>]', ' ', 'g'));
-$$ language sql security invoker;
-
 -- Normalize a title for similarity scoring: strip accents, lowercase,
 -- replace every non-alphanumeric run with a space, split letter/digit
 -- boundaries ("VA11" -> "va 11") and fold multi-character roman numerals to
@@ -749,14 +738,6 @@ for each row
 execute function public.apps_sync_search_columns();
 
 -- Create indexes
-create index if not exists idx_apps_search_pgroonga
-  on public.apps using pgroonga (search_text)
-  with (
-    tokenizer  = 'TokenNgram("loose_symbol", true, "loose_blank", true)',
-    normalizer = 'NormalizerNFKC100'
-  )
-  where search_text is not null;
-
 -- Accent- and punctuation-insensitive trigram index used for KNN title
 -- retrieval. The GiST operator class supports ordered nearest-neighbour
 -- scans, so a query can stop after the closest candidates instead of
