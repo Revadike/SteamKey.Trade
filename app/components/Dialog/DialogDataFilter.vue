@@ -322,8 +322,11 @@
   ];
 
   // Utility functions for filter operations
-  const getFilterDefinition = fieldValue =>
-    props.fieldFilters.find(filter => filter.value === fieldValue);
+  const filterDefinitions = computed(() => new Map(
+    props.fieldFilters.map(filter => [filter.value, filter])
+  ));
+
+  const getFilterDefinition = fieldValue => filterDefinitions.value.get(fieldValue);
 
   const getOperationOptions = (fieldValue) => {
     if (!fieldValue) {
@@ -339,12 +342,7 @@
     return filterOperations[typeName];
   };
 
-  const getValueOptions = (fieldValue) => {
-    const filterDef = getFilterDefinition(fieldValue);
-    if (!filterDef) {
-      return [];
-    }
-
+  const normalizeValueOptions = (filterDef) => {
     if (Array.isArray(filterDef.options) && filterDef.options.length > 0) {
       // Already in the correct format with title/value
       if (typeof filterDef.options[0] === 'object' && filterDef.options[0] !== null) {
@@ -352,13 +350,15 @@
       }
 
       // Simple array values need to be converted to objects with title/value
-      return filterDef.options.map(option => ({
-        title: option.toString(),
-        value: option
-      }));
+      return filterDef.options
+        .filter(option => option !== null && option !== undefined && option !== '')
+        .map(option => ({
+          title: option.toString(),
+          value: option
+        }));
     }
 
-    if (isBooleanType(fieldValue)) {
+    if (filterDef.type?.name === 'Boolean') {
       return [
         { title: 'Yes', value: true },
         { title: 'No', value: false }
@@ -367,6 +367,13 @@
 
     return [];
   };
+
+  // Keep option arrays stable so Vuetify does not rebuild its item list on every render.
+  const valueOptionsByField = computed(() => new Map(
+    props.fieldFilters.map(filterDef => [filterDef.value, normalizeValueOptions(filterDef)])
+  ));
+
+  const getValueOptions = fieldValue => valueOptionsByField.value.get(fieldValue) || [];
 
   const isDateType = (fieldValue) => {
     if (!fieldValue) {
@@ -781,7 +788,7 @@
               dense
             >
               <v-col cols="3">
-                <v-select
+                <v-autocomplete
                   density="compact"
                   hide-details
                   item-title="title"
@@ -816,7 +823,7 @@
                   :model-value="filter.value"
                   @update:model-value="value => updateFilter(index, 'value', value)"
                 />
-                <v-select
+                <v-autocomplete
                   v-else-if="['in', 'cs', 'cd', 'ov'].includes(filter.operation)"
                   chips
                   closable-chips
@@ -830,7 +837,7 @@
                   multiple
                   @update:model-value="value => updateFilter(index, 'value', value)"
                 />
-                <v-select
+                <v-autocomplete
                   v-else-if="getFilterDefinition(filter.field)?.options?.length"
                   density="compact"
                   hide-details
@@ -899,7 +906,7 @@
               dense
             >
               <v-col cols="3">
-                <v-select
+                <v-autocomplete
                   v-model="newFilter.field"
                   density="compact"
                   hide-details
@@ -934,7 +941,7 @@
                   label="Value"
                   @update:model-value="addFilter"
                 />
-                <v-select
+                <v-autocomplete
                   v-else-if="['in', 'cs', 'cd', 'ov'].includes(newFilter.operation)"
                   v-model="newFilter.value"
                   chips
@@ -949,7 +956,7 @@
                   multiple
                   @update:model-value="addFilter"
                 />
-                <v-select
+                <v-autocomplete
                   v-else-if="getFilterDefinition(newFilter.field)?.options?.length"
                   v-model="newFilter.value"
                   density="compact"

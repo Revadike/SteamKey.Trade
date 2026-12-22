@@ -1,6 +1,7 @@
 ## December 22, 2026
 
 * Fixed not being able to change items per page after selecting all (fixes #298)
+* Made filter fields and large option lists searchable
 * Fixed trades getting stuck when one party requested an off-platform exchange
 * Off-platform trades no longer require entering your vault password
 * Fixed sent vault entries showing up as received
