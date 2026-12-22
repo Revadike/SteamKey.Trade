@@ -15,7 +15,7 @@
       default: false
     },
     modelValue: {
-      type: Object,
+      type: String,
       default: null
     }
   });
@@ -31,8 +31,7 @@
     encodedFilters.value = await Promise.all(
       props.filters.map(async filter => ({
         title: filter.title,
-        value: await encodeForQuery(filter.value),
-        raw: filter.value
+        value: await encodeForQuery(filter.value)
       }))
     );
   });
@@ -42,11 +41,10 @@
       return null;
     }
 
-    const serialized = JSON.stringify(props.modelValue);
-    return encodedFilters.value.find(({ raw }) => JSON.stringify(raw) === serialized)?.value || null;
+    return encodedFilters.value.find(({ title }) => title === props.modelValue)?.value || null;
   });
 
-  // Get active filter from the URL or v-model, matching it against our encoded filters
+  // Get active filter from the URL or the v-model title, matching it against our encoded filters
   const activeFilter = computed(() => {
     if (!props.filtersInUrl) {
       return localActiveFilter.value;
@@ -67,7 +65,7 @@
 
     if (!props.filtersInUrl) {
       const filter = encodedFilters.value.find(({ value }) => value === filterValue);
-      emit('update:modelValue', isActive ? null : filter?.raw || null);
+      emit('update:modelValue', isActive ? null : filter?.title || null);
       return;
     }
 

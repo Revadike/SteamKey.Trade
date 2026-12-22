@@ -331,10 +331,23 @@
     loadItems({ itemsPerPage: itemsPerPage.value, page: 1, search: search.value, sortBy: sortBy.value });
   };
 
-  const applyQuickFilter = (filter) => {
-    activeQuickFilter.value = filter;
-    setActiveFilters(filter || undefined);
+  const getQuickFilter = title => props.quickFilters.find(filter => filter.title === title);
+
+  const quickFiltersSignature = computed(() => props.quickFilters
+    .map(({ title, value }) => `${title}:${JSON.stringify(value)}`)
+    .join('|'));
+
+  const applyQuickFilter = (title) => {
+    const filter = title ? getQuickFilter(title) : null;
+    activeQuickFilter.value = filter ? filter.title : null;
+    setActiveFilters(filter?.value);
   };
+
+  watch(quickFiltersSignature, () => {
+    if (activeQuickFilter.value) {
+      applyQuickFilter(activeQuickFilter.value);
+    }
+  });
 
   const itemsPerPageOptions = computed(() => {
     const options = [1, 5, 10, 25, 50, 100, 250, 500, 1000]
