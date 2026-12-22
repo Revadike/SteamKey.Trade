@@ -3,7 +3,6 @@ import ESteamDeckCompatibilityCategory from 'npm:steam-user/enums/ESteamDeckComp
 import tags from '../_assets/tags.json' with { type: 'json' }; // Cached at 2025-04-27
 import categories from '../_assets/categories.json' with { type: 'json' }; // Cached at 2025-04-27
 import { App } from '../_entities/index.js';
-import { supabaseAdmin } from '../_helpers/supabase.js';
 import { saveToDatabase } from '../_helpers/updater.js';
 
 /**
@@ -210,20 +209,25 @@ export const processSteamPICS = async (appids, client) => {
       .filter(([, details]) => !details.appinfo?.common?.type)
       .map(([appid]) => parseInt(appid));
 
-    const existingTypes = new Map();
-    if (appIdsWithoutType.length > 0) {
-      const { data, error: queryError } = await supabaseAdmin
-        .from(App.table)
-        .select(`${App.fields.id},${App.fields.type}`)
-        .in(App.fields.id, appIdsWithoutType);
+    const fallbackTypes = new Map();
+    const secretApiHost = Deno.env.get('SECRET_API_HOST');
+    if (appIdsWithoutType.length > 0 && secretApiHost) {
+      await Promise.all(appIdsWithoutType.map(async (appId) => {
+        try {
+          const response = await fetch(new URL(`/apptype/${appId}`, secretApiHost));
+          if (!response.ok) {
+            return;
+          }
 
-      if (queryError) {
-        throw queryError;
-      }
-
-      for (const row of data) {
-        existingTypes.set(row[App.fields.id], row[App.fields.type]);
-      }
+          const data = await response.json();
+          const type = Object.values(data)[0];
+          if (type) {
+            fallbackTypes.set(appId, type.toLowerCase());
+          }
+        } catch (error) {
+          console.warn(`Failed to fetch fallback type for app ${appId}:`, error);
+        }
+      }));
     }
 
     for (const [appid, details] of Object.entries(apps)) {
@@ -237,9 +241,9 @@ export const processSteamPICS = async (appids, client) => {
 
       if (data.common?.type) {
         record[App.fields.type] = data.common.type.toLowerCase();
-      } else if (!existingTypes.has(appId) || existingTypes.get(appId) === App.enums.type.game) {
-        // PICS omits app info when the access token is missing; replace the store API's guess.
-        record[App.fields.type] = App.enums.type.unknown;
+      } else {
+        // PICS omits app info when the access token is missing; fall back to the secret API, then unknown.
+        record[App.fields.type] = fallbackTypes.get(appId) ?? App.enums.type.unknown;
       }
 
       if (data.common) {
