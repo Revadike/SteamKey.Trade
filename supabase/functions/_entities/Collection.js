@@ -279,9 +279,11 @@ export class Collection extends Entity {
 
     const { error } = await this._client
       .from(Collection.relations.table)
-      .insert({
+      .upsert({
         [Collection.relations.fields.collectionId]: subcollection.id,
         [Collection.relations.fields.parentId]: this.id
+      }, {
+        ignoreDuplicates: true
       });
 
     if (error) {

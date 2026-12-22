@@ -107,13 +107,16 @@
 
   const addCollections = (collections) => {
     const newIds = collections.map(collection => collection.id);
-    subcollectionsToAdd.value.push(...newIds.filter(id => !subcollectionsToAdd.value.includes(id)));
-    subcollectionsToRemove.value = subcollectionsToRemove.value.filter(id => !subcollectionsToAdd.value.includes(id));
+    const existingIds = (fetchedSubcollections.value || []).map(({ id }) => id);
+    subcollectionsToRemove.value = subcollectionsToRemove.value.filter(id => !newIds.includes(id));
+    subcollectionsToAdd.value.push(...newIds.filter(id => !existingIds.includes(id) && !subcollectionsToAdd.value.includes(id)));
   };
 
   const removeCollections = () => {
-    subcollectionsToRemove.value.push(...selectedCollections.value.map(({ id }) => id));
-    subcollectionsToAdd.value = subcollectionsToAdd.value.filter(id => !subcollectionsToRemove.value.includes(id));
+    const ids = selectedCollections.value.map(({ id }) => id);
+    const existingIds = (fetchedSubcollections.value || []).map(({ id }) => id);
+    subcollectionsToRemove.value.push(...ids.filter(id => existingIds.includes(id) && !subcollectionsToRemove.value.includes(id)));
+    subcollectionsToAdd.value = subcollectionsToAdd.value.filter(id => !ids.includes(id));
     selectedCollections.value = [];
   };
 
@@ -157,7 +160,7 @@
       }));
 
       // Handle subcollections to add
-      await Promise.all(subcollections.value.map((data) => {
+      await Promise.all(subcollectionsToAdd.value.map((data) => {
         const subInstance = new Collection(data);
         return instance.addSubcollection(subInstance);
       }));
