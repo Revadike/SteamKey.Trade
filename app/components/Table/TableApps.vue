@@ -1228,12 +1228,10 @@
                 :key="tag.tagId"
                 v-tooltip:top="tagLabel(tag)"
                 :aria-label="tagLabel(tag)"
-                class="app-tags__chip"
-                :color="getTagStyle(tag.tagId).color"
+                :class="['app-tags__chip', `bg-${getTagStyle(tag.tagId).color}-darken-3`]"
                 density="compact"
                 :link="isOwner(item)"
                 size="small"
-                variant="tonal"
                 @click.stop="isOwner(item) && openTagDialog(item, tag)"
               >
                 <v-icon
@@ -1247,11 +1245,9 @@
                 v-if="isOwner(item)"
                 v-tooltip:top="'Add tag'"
                 aria-label="Add tag"
-                class="app-tags__chip app-tags__add"
-                color="primary"
+                class="app-tags__chip app-tags__add bg-blue-darken-3"
                 density="compact"
                 size="small"
-                variant="tonal"
                 @click.stop="openTagDialog(item)"
               >
                 <v-icon
@@ -1324,14 +1320,13 @@
     .app-tags__chip {
       flex: 0 0 auto;
       padding: 0 8px;
-      background-color: rgb(var(--v-theme-surface));
-      background-color: color-mix(in srgb, currentColor 22%, rgb(var(--v-theme-surface)));
-      border: 1px solid currentColor;
+      border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
       border-radius: 6px;
       box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
-      font-weight: 500;
+      font-weight: 600;
+      letter-spacing: 0.01em;
       pointer-events: auto;
-      transition: transform 0.15s ease, box-shadow 0.15s ease;
+      transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
 
       ::v-deep(.v-chip__underlay) {
         display: none;
@@ -1339,12 +1334,12 @@
 
       &.v-chip--link:hover {
         box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35);
+        filter: brightness(1.12);
         transform: translateY(-1px);
       }
     }
 
     .app-tags__add {
-      background-color: color-mix(in srgb, currentColor 32%, rgb(var(--v-theme-surface)));
       opacity: 0;
       transition: opacity 0.15s ease;
     }
