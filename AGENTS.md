@@ -44,6 +44,7 @@ Environment files:
 | `npm run supabase:diff`                                | `stop` → `db diff -f patch` → `start`; regenerates a migration. Slow.     |
 | `npm run supabase:pull` / `push`                       | Pull local schema changes / apply migrations locally.                     |
 | `npm run supabase:types`                               | Regenerate `app/types/database.types.ts`.                                 |
+| `npm run supabase:seed`                                | Seed local users, apps, tags, collections, and a pending trade for e2e.   |
 | `npm run supabase:dump`                                | Dump remote data to `supabase/seed.sql` and local schema.                 |
 | `npm run supabase:deploy`                              | Deploy functions, secrets, and migrations to production.                  |
 | `npm run deploy`                                       | `git:merge` (merge `develop` into `master`, push) then `supabase:deploy`. |
@@ -113,6 +114,7 @@ When writing a raw Supabase PostgREST SDK query (`supabase.from(...)`), consider
 - `npm run build` passes when client config, routes, or dependencies changed.
 - Database/function changes: migrations apply via `push`/`reset`, and `npm run lint` passes with the local stack running.
 - The affected screen or function was exercised against the local stack.
+- Non-trivial or uncertain changes: run an e2e check with Playwright; ask the user if unsure.
 - No tests exist; never claim verification you did not run.
 
 ## Boundaries
