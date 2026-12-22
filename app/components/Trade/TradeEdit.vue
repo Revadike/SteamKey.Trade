@@ -38,7 +38,6 @@
 
   const sides = ['sender', 'receiver'];
   const currentSide = ref(sides[0]);
-  const valid = ref(false);
   const isNew = !props.id;
   const isCounter = !!props.counterId;
   const isCopy = !!props.copyId;
@@ -460,8 +459,7 @@
   }, { deep: true, immediate: true });
 
   const isValid = computed(() => {
-    return !!(valid.value
-      && selectedApps.value.sender.length
+    return !!(selectedApps.value.sender.length
       && tradeForm.senderTotal
       && selectedApps.value.sender.length >= tradeForm.senderTotal
       && mandatoryApps.value.sender.length <= tradeForm.senderTotal
@@ -554,7 +552,6 @@
     :loading="isLoading"
   >
     <v-form
-      v-model="valid"
       class="d-flex flex-column flex-grow-1"
       @submit.prevent="submit"
     >
