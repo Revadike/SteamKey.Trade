@@ -35,7 +35,7 @@ There is no test runner. Do not run `npm test`.
 | The data source for `TableData` (server pagination/filter/sort) | `queryGetter` returning a Supabase query builder |
 | Anything needing secrets, service role, Steam, or admin rights | `supabase.functions.invoke('<function>')` |
 
-`useSupabaseData(name, params, options)` entries define `key()`, an async `handler`, `cache`, and optional `defaultOptions`; it wraps `useAsyncData` with `{ lazy: true, server: false, deep: true, dedupe: 'defer' }`.
+`useSupabaseData(name, params, options)` entries define `key(params)`, an async `handler(params, ctx)`, `cache`, optional `deep`, and optional `defaultOptions`; it wraps `useAsyncData` via `createUseAsyncData` with `{ lazy: true, server: false, dedupe: 'defer' }`. `deep` is opt-in per source (only for data mutated in place). Params may be refs/getters and are resolved reactively; cached sources only reuse payload data for the initial fetch, so `refresh()` always hits the handler.
 
 ```js
 const { data: counts, refresh } = useSupabaseData('vault-counts');
@@ -87,7 +87,7 @@ Non-obvious traps:
 
 **Add a data source**
 
-1. Add an entry to the `useSupabaseData` registry in `app/composables/data.js` with a stable `key()` and an async `handler`.
+1. Add an entry to the `useSupabaseData` registry in `app/composables/data.js` with a stable `key(params)` and an async `handler(params, ctx)`.
 2. Set `cache: true` only when reuse across components is safe; scope keys to the user.
 3. Consume it with `useSupabaseData('<name>', params)`; do not create a parallel `useAsyncData` key.
 4. `npx eslint app/composables/data.js`.
