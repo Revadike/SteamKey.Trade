@@ -2,6 +2,7 @@
 
 * Fixed browser back navigation being blocked while a notification is visible
 * Fixed profile pictures swapping after deleting a trade chat message
+* Fixed trade completion window missing apps after acceptance
 * Fixed not being able to change items per page after selecting all
 * Made filter fields and large option lists searchable
 * Fixed trades getting stuck when one party requested an off-platform exchange

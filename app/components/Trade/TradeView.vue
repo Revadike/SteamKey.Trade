@@ -86,42 +86,51 @@
     const addedReceiverApps = newReceiverAppIds.filter(appId => !oldReceiverAppIds.includes(appId));
     const removedReceiverApps = oldReceiverAppIds.filter(appId => !newReceiverAppIds.includes(appId));
 
-    // If there are any changes (added/removed), update the data
-    if (addedSenderApps.length || removedSenderApps.length || addedReceiverApps.length || removedReceiverApps.length) {
-      // Helper function to map embedded app data with snapshot information
-      const mapAppsWithSnapshot = (sourceApps, filterFn = () => true) => {
-        return sourceApps
-          .filter(app => app.app && filterFn(app))
-          .map(source => ({
-            ...source.app,
-            snapshot: source.snapshot,
-            total: source.total, // pass total to TableApps
-            collection: source.collectionId ? [{
-              [Collection.tags.fields.collectionId]: source.collectionId,
-              [Collection.fields.userId]: source.userId,
-              [Collection.fields.type]: Collection.enums.type.tradelist
-            }] : undefined
-          }));
-      };
+    const appsChanged = addedSenderApps.length || removedSenderApps.length || addedReceiverApps.length || removedReceiverApps.length;
+    // A new object reference means the trade apps were refreshed from the server;
+    // in-place mutations come from local selection changes.
+    const refreshed = newTradeApps !== oldTradeApps;
 
-      // Update `sender` and `receiver` arrays based on the current state
-      apps.value.sender = mapAppsWithSnapshot(newTradeApps.sender);
-      apps.value.receiver = mapAppsWithSnapshot(newTradeApps.receiver);
+    if (!appsChanged && !refreshed) {
+      return;
+    }
 
-      // Update `mandatoryApps` for both sender and receiver
-      mandatoryApps.value.sender = mapAppsWithSnapshot(newTradeApps.sender, ({ mandatory }) => mandatory);
-      mandatoryApps.value.receiver = mapAppsWithSnapshot(newTradeApps.receiver, ({ mandatory }) => mandatory);
+    // Helper function to map embedded app data with snapshot information
+    const mapAppsWithSnapshot = (sourceApps, filterFn = () => true) => {
+      return sourceApps
+        .filter(app => app.app && filterFn(app))
+        .map(source => ({
+          ...source.app,
+          snapshot: source.snapshot,
+          total: source.total, // pass total to TableApps
+          collection: source.collectionId ? [{
+            [Collection.tags.fields.collectionId]: source.collectionId,
+            [Collection.fields.userId]: source.userId,
+            [Collection.fields.type]: Collection.enums.type.tradelist
+          }] : undefined
+        }));
+    };
 
-      // Set `selectedApps` based on the current state
-      if (isAccepting.value) {
+    // Update `sender` and `receiver` arrays based on the current state
+    apps.value.sender = mapAppsWithSnapshot(newTradeApps.sender);
+    apps.value.receiver = mapAppsWithSnapshot(newTradeApps.receiver);
+
+    // Update `mandatoryApps` for both sender and receiver
+    mandatoryApps.value.sender = mapAppsWithSnapshot(newTradeApps.sender, ({ mandatory }) => mandatory);
+    mandatoryApps.value.receiver = mapAppsWithSnapshot(newTradeApps.receiver, ({ mandatory }) => mandatory);
+
+    // Set `selectedApps` based on the current state
+    if (isAccepting.value) {
+      // Keep the receiver's local selection across refreshes; only reset it when the app list changes
+      if (appsChanged) {
         // When accepting, selected apps are the same as mandatory apps, or all selected if required total matches total offered apps
         selectedApps.value.sender = apps.value.sender.length === trade.value.senderTotal ? [...apps.value.sender] : [...mandatoryApps.value.sender];
         selectedApps.value.receiver = apps.value.receiver.length === trade.value.receiverTotal ? [...apps.value.receiver] : [...mandatoryApps.value.receiver];
-      } else {
-        // Otherwise, use the selected flag from trade apps
-        selectedApps.value.sender = mapAppsWithSnapshot(newTradeApps.sender, ({ selected }) => selected);
-        selectedApps.value.receiver = mapAppsWithSnapshot(newTradeApps.receiver, ({ selected }) => selected);
       }
+    } else {
+      // Otherwise, use the selected flag from trade apps
+      selectedApps.value.sender = mapAppsWithSnapshot(newTradeApps.sender, ({ selected }) => selected);
+      selectedApps.value.receiver = mapAppsWithSnapshot(newTradeApps.receiver, ({ selected }) => selected);
     }
   }, { deep: true, immediate: true });
 
