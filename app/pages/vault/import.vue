@@ -173,41 +173,17 @@
   const importCollection = async (collection) => {
     importingCollection.value = true;
     try {
-      let allAppIds = [];
-      let processed = 0;
-      const batchSize = 1000;
-      while (true) {
-        const { data, error } = await supabase
-          .from(Collection.apps.table)
-          .select(Collection.apps.fields.appId)
-          .eq(Collection.apps.fields.collectionId, collection.id)
-          .range(processed, processed + batchSize - 1);
-
-        if (error) {
-          throw error;
-        }
-
-        if (!data || data.length === 0) {
-          break;
-        }
-
-        allAppIds = allAppIds.concat(data);
-        if (data.length < batchSize) {
-          break;
-        }
-
-        processed += batchSize;
-      }
+      const allAppIds = await Collection.getAppIds(supabase, collection.id);
 
       if (allAppIds.length === 0) {
         snackbarStore.set('error', 'No apps found in the selected collection');
         return;
       }
 
-      const items = allAppIds.map(row => ({
-        appid: row[Collection.apps.fields.appId],
+      const items = allAppIds.map(appid => ({
+        appid,
         name: null,
-        query: row[Collection.apps.fields.appId],
+        query: appid,
         score: 0,
         quality: MATCH_QUALITIES.appid,
         suggestions: [],

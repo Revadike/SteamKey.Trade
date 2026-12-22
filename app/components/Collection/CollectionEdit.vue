@@ -4,6 +4,8 @@
   const snackbarStore = useSnackbarStore();
   const { Collection } = useORM();
   const { user } = useAuthStore();
+  const { countTagId, saveImportTags } = useImportTags();
+  const supabase = useSupabaseClient();
   const router = useRouter();
 
   const props = defineProps({
@@ -13,7 +15,6 @@
     }
   });
 
-  const valid = ref(false);
   const loading = ref(false);
   const isNew = !props.id;
   const onlyCollections = isNew ? null : [props.id];
@@ -31,6 +32,13 @@
   const { data: fetchedCollection, status: collectionStatus, error: collectionError } = useSupabaseData('collection', { id: props.id });
   const { data: fetchedSubcollections, status: subStatus, error: subError } = useSupabaseData('collection-subcollections', { id: props.id });
 
+  const originalCollection = ref(null);
+  watch(fetchedCollection, (value) => {
+    if (value) {
+      originalCollection.value = structuredClone(toRaw(value));
+    }
+  }, { immediate: true });
+
   // Watch for loading errors
   watch([
     () => collectionError.value,
@@ -42,12 +50,13 @@
     }
   });
 
-  const appsTable = useTemplateRef('appsTable');
   const activeTab = ref('apps');
   const appidsToAdd = ref([]);
   const appidsToRemove = ref([]);
   const subcollectionsToAdd = ref([]);
   const subcollectionsToRemove = ref([]);
+  const stagedTags = ref([]);
+  const empty = ref(false);
   const newApp = ref(null);
   const selectedApps = ref([]);
   const selectedCollections = ref([]);
@@ -57,6 +66,30 @@
     .filter(id => !subcollectionsToRemove.value.includes(id))
     .concat(subcollectionsToAdd.value)
     .filter((id, index, self) => self.indexOf(id) === index));
+
+  const isValid = computed(() => Boolean(collection.value?.title && collection.value?.type));
+  const isDirty = computed(() => {
+    if (isNew) {
+      return true;
+    }
+
+    if (empty.value
+      || appidsToAdd.value.length
+      || appidsToRemove.value.length
+      || subcollectionsToAdd.value.length
+      || subcollectionsToRemove.value.length
+      || stagedTags.value.length) {
+      return true;
+    }
+
+    const original = originalCollection.value;
+    if (!original) {
+      return false;
+    }
+
+    return ['title', 'type', 'private', 'master', 'description', 'startsAt', 'endsAt', 'links']
+      .some(field => JSON.stringify(collection.value?.[field] ?? null) !== JSON.stringify(original[field] ?? null));
+  });
 
   watch(() => collection.value?.master, (master) => {
     if (master) {
@@ -86,23 +119,113 @@
     selectedApps.value = [];
   };
 
-  const emptyCollection = async () => {
-    loading.value = true;
-    try {
-      const instance = new Collection(collection.value.id);
-      await instance.empty();
-      appidsToRemove.value = [];
-      appidsToAdd.value = [];
+  const emptyCollection = () => {
+    empty.value = true;
+    appidsToRemove.value = [];
+    appidsToAdd.value = [];
+    stagedTags.value = [];
+    newApp.value = null;
+    selectedApps.value = [];
+  };
+
+  const addApps = ({ appIds, tags = [] }) => {
+    appidsToRemove.value = appidsToRemove.value.filter(appid => !appIds.includes(appid));
+    appidsToAdd.value.push(...appIds.filter(appid => !appidsToAdd.value.includes(appid)));
+    const tagKeys = new Set(tags.map(tag => `${tag.appId}:${tag.tagId}`));
+    stagedTags.value = stagedTags.value.filter(tag => !tagKeys.has(`${tag.appId}:${tag.tagId}`));
+    stagedTags.value.push(...tags.map(tag => ({ ...tag, overwrite: false })));
+    newApp.value = null;
+    selectedApps.value = [];
+  };
+
+  const addTag = ({ appIds, tagId, body, previousTagId = null, remove = false }) => {
+    newApp.value = null;
+    const keys = new Set(appIds.map(appId => `${appId}:${tagId}`));
+    stagedTags.value = stagedTags.value.filter(tag => !keys.has(`${tag.appId}:${tag.tagId}`));
+
+    if (remove) {
+      stagedTags.value.push(...appIds.map(appId => ({ appId, tagId, remove: true })));
       selectedApps.value = [];
-      if (appsTable.value) {
-        await appsTable.value.refresh();
+      return;
+    }
+
+    if (previousTagId !== null && previousTagId !== tagId) {
+      const previousKeys = new Set(appIds.map(appId => `${appId}:${previousTagId}`));
+      stagedTags.value = stagedTags.value.filter(tag => !previousKeys.has(`${tag.appId}:${tag.tagId}`));
+      stagedTags.value.push(...appIds.map(appId => ({ appId, tagId: previousTagId, remove: true })));
+    }
+
+    stagedTags.value.push(...appIds.map(appId => ({
+      appId,
+      tagId,
+      body: body ?? null,
+      overwrite: true
+    })));
+    selectedApps.value = [];
+  };
+
+  const mergedStagedTags = computed(() => {
+    const tags = new Map();
+    const removals = new Map();
+    for (const tag of stagedTags.value) {
+      const key = `${tag.appId}:${tag.tagId}`;
+      if (tag.remove) {
+        removals.set(key, tag);
+        continue;
       }
 
-      snackbarStore.set('success', 'Collection updated');
-    } catch (error) {
-      snackbarStore.set('error', error.message || 'Failed to empty collection');
+      const existing = tags.get(key);
+      if (existing?.overwrite && !tag.overwrite) {
+        continue;
+      }
+
+      if (tag.tagId === countTagId.value && existing && !tag.overwrite && !existing.overwrite) {
+        tags.set(key, { ...existing, body: `${(Number(existing.body) || 0) + (Number(tag.body) || 0)}` });
+        continue;
+      }
+
+      tags.set(key, tag);
     }
-    loading.value = false;
+
+    for (const [key, tag] of removals) {
+      if (!tags.has(key)) {
+        tags.set(key, tag);
+      }
+    }
+
+    return [...tags.values()];
+  });
+
+  const tagEditing = computed(() => ({
+    collectionType: collection.value?.type,
+    stagedTags: mergedStagedTags.value,
+    defer: true
+  }));
+
+  const saveStagedTags = async (collectionId, appIds) => {
+    const appIdSet = new Set(appIds);
+    const rows = mergedStagedTags.value.filter(tag => appIdSet.has(tag.appId));
+    const manualRows = rows.filter(tag => !tag.remove && tag.overwrite);
+    const importRows = rows.filter(tag => !tag.remove && !tag.overwrite);
+    const upsertedKeys = new Set(manualRows.map(tag => `${tag.appId}:${tag.tagId}`));
+    const removals = rows.filter(tag => tag.remove && !upsertedKeys.has(`${tag.appId}:${tag.tagId}`));
+
+    await Promise.all(removals.map(tag => Collection.deleteTag(supabase, {
+      collectionId,
+      appId: tag.appId,
+      tagId: tag.tagId
+    })));
+
+    if (manualRows.length > 0) {
+      await Collection.upsertTags(supabase, manualRows.map(tag => ({
+        collectionId,
+        appId: tag.appId,
+        tagId: tag.tagId,
+        body: tag.body
+      })));
+    }
+
+    await saveImportTags(collectionId, importRows);
   };
 
   const addCollections = (collections) => {
@@ -121,7 +244,7 @@
   };
 
   const submit = async () => {
-    if (!valid.value) {
+    if (!isValid.value) {
       snackbarStore.set('warning', 'Collection is incomplete');
       return;
     }
@@ -142,6 +265,10 @@
 
       // Save collection
       await instance.save();
+
+      if (empty.value) {
+        await instance.empty();
+      }
 
       // Handle apps to remove
       if (appidsToRemove.value.length > 0) {
@@ -164,6 +291,13 @@
         const subInstance = new Collection(data);
         return instance.addSubcollection(subInstance);
       }));
+
+      const stagedAppIds = [...new Set(mergedStagedTags.value.map(tag => tag.appId))];
+      const remainingAppIds = stagedAppIds.length
+        ? await Collection.filterAppIds(supabase, instance.id, stagedAppIds)
+        : [];
+
+      await saveStagedTags(instance.id, remainingAppIds);
 
       snackbarStore.set('success', isNew ? 'Collection created' : 'Collection saved');
       await navigateTo(`/collection/${instance.id}`);
@@ -198,7 +332,6 @@
     :loading="isLoading"
   >
     <v-form
-      v-model="valid"
       class="d-flex flex-column flex-grow-1"
       @submit.prevent="submit"
     >
@@ -309,7 +442,7 @@
                 <span class="d-none d-md-inline-block">or</span>
                 <dialog-add-apps
                   :collection="collection"
-                  @submit="appsTable.refresh(); snackbarStore.set('success', 'Collection updated')"
+                  @submit="addApps"
                 >
                   <template #activator="attrs">
                     <v-btn
@@ -335,7 +468,8 @@
                 <dialog-tag
                   :apps="selectedApps"
                   :collection-type="collection.type"
-                  @submit="selectedApps = []; appsTable.refresh()"
+                  defer
+                  @submit="addTag"
                 >
                   <template #activator="attrs">
                     <v-btn
@@ -380,7 +514,6 @@
                     v-if="!isNew"
                     color="red"
                     confirm-text="Empty"
-                    :loading="loading"
                     @confirm="emptyCollection"
                   >
                     <template #activator="{ props: activatorProps }">
@@ -403,16 +536,17 @@
                 </div>
               </div>
               <table-apps
-                ref="appsTable"
                 v-model="selectedApps"
                 class="flex-grow-1"
                 :exclude-apps="appidsToRemove"
                 :include-apps="appidsToAdd"
-                :no-data-text="isNew ? 'No apps added yet' : 'No apps found'"
+                :no-data-text="isNew || empty ? 'No apps added yet' : 'No apps found'"
                 no-mandatory
-                :only-apps="isNew ? appidsToAdd : null"
-                :only-collections="onlyCollections"
+                :only-apps="isNew || empty ? appidsToAdd : null"
+                :only-collections="isNew || empty ? null : onlyCollections"
                 show-select
+                :tag-editing="tagEditing"
+                @tag-submit="addTag"
               />
             </v-card-text>
           </v-window-item>
@@ -541,7 +675,7 @@
         </v-btn>
         <v-spacer />
         <v-btn
-          :disabled="!valid || isLoading"
+          :disabled="!isValid || !isDirty || isLoading"
           :loading="loading"
           type="submit"
           variant="tonal"

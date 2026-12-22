@@ -315,6 +315,7 @@ export class Collection extends Entity {
       throw error;
     }
 
+    await this.refreshUpdatedAt();
     return true;
   }
 
@@ -378,14 +379,13 @@ export class Collection extends Entity {
   }
 
   /**
-   * Add apps to this collection.
+   * Add apps to this collection. Apps already in the collection are ignored.
    * @param {Number[]|String[]} appIds - The collection app IDs to add.
    * @param {string} [source='user'] - The source of the apps.
-   * @param {boolean} [onlyInsert=false] - Whether to only insert the apps.
    * @returns {Promise<boolean>} Whether the apps were added
    * @throws Will throw an error if the apps cannot be added.
    */
-  async addApps(appIds, source = Collection.enums.source.user, onlyInsert = false) {
+  async addApps(appIds, source = Collection.enums.source.user) {
     if (!appIds || !Array.isArray(appIds)) {
       throw new Error('No apps to add');
     }
@@ -404,34 +404,19 @@ export class Collection extends Entity {
       source
     }, Collection.apps.fields)));
 
-    if (onlyInsert) {
-      const { error } = await this._client.rpc('bulk_insert', {
-        p_table: Collection.apps.table,
-        p_records: records
-      });
+    const batchSize = 1000;
+
+    // Split into batches for better performance
+    for (let i = 0; i < records.length; i += batchSize) {
+      const batchRecords = records.slice(i, i + batchSize);
+      const { error } = await this._client
+        .from(Collection.apps.table)
+        .upsert(batchRecords, {
+          ignoreDuplicates: true
+        });
 
       if (error) {
-        if (error.code === '23505') {
-          throw new Error('App already exists in collection');
-        }
-
         throw error;
-      }
-    } else {
-      const batchSize = 1000;
-
-      // Split into batches for better performance
-      for (let i = 0; i < records.length; i += batchSize) {
-        const batchRecords = records.slice(i, i + batchSize);
-        const { error } = await this._client
-          .from(Collection.apps.table)
-          .upsert(batchRecords, {
-            ignoreDuplicates: true
-          });
-
-        if (error) {
-          throw error;
-        }
       }
     }
 
@@ -628,6 +613,51 @@ export class Collection extends Entity {
       p_any_collections: Boolean(anyCollections),
       p_include_app_ids: includeAppIds
     });
+  }
+
+  /**
+   * Get all app IDs in a collection. Loads the full list, so prefer `filterAppIds`
+   * when only checking membership of specific apps.
+   * @param {import('@supabase/supabase-js').SupabaseClient} supabase - The Supabase client.
+   * @param {string} collectionId - The collection ID.
+   * @returns {Promise<number[]>} The app IDs in the collection.
+   * @throws Will throw an error if the apps cannot be fetched.
+   */
+  static async getAppIds(supabase, collectionId) {
+    if (!supabase || !collectionId) {
+      throw new Error('Missing required parameters');
+    }
+
+    const batchSize = 1000;
+    const appIds = [];
+    let rangeStart = 0;
+
+    while (true) {
+      const { data, error } = await supabase
+        .from(Collection.apps.table)
+        .select(Collection.apps.fields.appId)
+        .eq(Collection.apps.fields.collectionId, collectionId)
+        .order(Collection.apps.fields.appId)
+        .range(rangeStart, rangeStart + batchSize - 1);
+
+      if (error) {
+        throw error;
+      }
+
+      if (!data?.length) {
+        break;
+      }
+
+      appIds.push(...data.map(record => record[Collection.apps.fields.appId]));
+
+      if (data.length < batchSize) {
+        break;
+      }
+
+      rangeStart += batchSize;
+    }
+
+    return appIds;
   }
 
   /**

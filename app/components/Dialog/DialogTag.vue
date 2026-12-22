@@ -11,6 +11,10 @@
     tag: {
       type: Object,
       default: null
+    },
+    defer: {
+      type: Boolean,
+      default: false
     }
   });
 
@@ -72,6 +76,16 @@
 
     const body = tagBody.value || null;
 
+    if (props.defer) {
+      emit('submit', {
+        appIds: props.apps.map(app => app.id),
+        tagId: selectedTag.value,
+        body,
+        previousTagId: isEditing.value ? props.tag.tagId : null
+      });
+      return;
+    }
+
     if (isEditing.value) {
       const { collectionId, appId, tagId } = props.tag;
 
@@ -102,6 +116,15 @@
   });
 
   const remove = onSubmit(async () => {
+    if (props.defer) {
+      emit('submit', {
+        appIds: props.apps.map(app => app.id),
+        tagId: props.tag.tagId,
+        remove: true
+      });
+      return;
+    }
+
     const { collectionId, appId, tagId } = props.tag;
 
     await Collection.deleteTag(supabase, { collectionId, appId, tagId });

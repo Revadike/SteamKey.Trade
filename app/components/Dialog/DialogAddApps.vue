@@ -14,9 +14,9 @@
   const { Collection } = useORM();
   const snackbarStore = useSnackbarStore();
   const supabase = useSupabaseClient();
-  const { barterTagsToTags, getItemTags, getTitleTags, saveImportTags } = useImportTags();
+  const { barterTagsToTags, getItemTags, getTitleTags } = useImportTags();
 
-  const { close, loading: isLoading } = useDialog('dialog');
+  const { close } = useDialog('dialog');
   const matchingDialogOpen = ref(false);
   const matchingTitles = ref([]);
   const titleCounts = ref({});
@@ -227,50 +227,16 @@
       imports.set(Number(appId), entry);
     }
 
-    isLoading.value = true;
-    validationError.value = '';
+    const tags = finalAppIds.flatMap(appId => [...(presetTags.value[appId] ?? []), ...getItemTags(imports.get(appId))].map(({ tagId, body }) => ({
+      appId,
+      tagId,
+      body: body ?? null
+    })));
 
-    try {
-      if (!props.collection) {
-        throw new Error('Collection is required');
-      }
-
-      let instance = new Collection(props.collection.id);
-      Object.assign(instance, props.collection);
-
-      const isNew = !!instance.isNew;
-      if (isNew) {
-        instance = await instance.save();
-      }
-
-      await instance.addApps(finalAppIds);
-
-      const tags = finalAppIds.flatMap(appId => [...(presetTags.value[appId] ?? []), ...getItemTags(imports.get(appId))].map(({ tagId, body }) => ({
-        collectionId: instance.id,
-        appId,
-        tagId,
-        body: body ?? null
-      })));
-      await saveImportTags(instance.id, tags);
-
-      if (isNew) {
-        snackbarStore.set('success', 'Collection created');
-        await navigateTo(`/collection/${instance.id}/edit`);
-      } else {
-        emit('submit', finalAppIds);
-      }
-
-      matchingDialogOpen.value = false;
-      close();
-      resetForm();
-    } catch (error) {
-      console.error(error);
-      const message = error?.message || 'Failed to add apps';
-      validationError.value = `Error: ${message}`;
-      snackbarStore.set('error', message);
-    } finally {
-      isLoading.value = false;
-    }
+    emit('submit', { appIds: finalAppIds, tags });
+    matchingDialogOpen.value = false;
+    close();
+    resetForm();
   };
 
   const submitParsedInput = async () => {
@@ -548,7 +514,6 @@
 <template>
   <s-dialog
     ref="dialog"
-    :persistent="isLoading"
     width="760"
   >
     <template #activator="attrs">
@@ -559,10 +524,7 @@
     </template>
 
     <template #default>
-      <v-card
-        class="dialog-add-shell"
-        :loading="isLoading"
-      >
+      <v-card class="dialog-add-shell">
         <v-card-title class="px-6 pt-6 pb-2">
           <div class="d-flex flex-column">
             <span class="text-overline">{{ stepOverline }}</span>
@@ -785,14 +747,14 @@
 
         <v-card-actions class="px-6 pb-6 pt-0">
           <v-btn @click="close">
-            {{ isLoading ? 'Abort' : 'Close' }}
+            Close
           </v-btn>
 
           <v-spacer />
 
           <v-btn
             color="primary"
-            :disabled="isLoading || preview.length === 0 || !!validationError"
+            :disabled="preview.length === 0 || !!validationError"
             variant="tonal"
             @click="submitParsedInput"
           >
@@ -806,7 +768,6 @@
   <dialog-match-apps
     v-model="matchingDialogOpen"
     :collection="props.collection"
-    :loading="isLoading"
     :titles="matchingTitles"
     @save="submitMatchedApps"
   />

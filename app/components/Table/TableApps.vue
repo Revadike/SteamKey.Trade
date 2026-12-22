@@ -81,6 +81,10 @@
     maxSelection: {
       type: Number,
       default: null
+    },
+    tagEditing: {
+      type: Object,
+      default: null
     }
   });
 
@@ -100,6 +104,7 @@
   watch([
     () => props.excludeApps,
     () => props.includeApps,
+    () => props.onlyApps,
     () => props.onlyCollections,
     () => props.onlyParents,
     () => props.onlyVaultUnsent,
@@ -173,19 +178,55 @@
     const tags = Array.isArray(item.snapshot?.tags)
       ? item.snapshot.tags
       : (item.collection?.[0]?.tags ?? []);
+    const mapped = tags.map(tag => Collection.fromDB(tag, fields));
 
-    return tags.map(tag => Collection.fromDB(tag, fields));
+    if (!props.tagEditing) {
+      return mapped;
+    }
+
+    const staged = new Map((props.tagEditing.stagedTags ?? [])
+      .filter(tag => tag.appId === item.id)
+      .map(tag => [tag.tagId, tag]));
+    const merged = mapped
+      .filter(tag => !staged.get(tag.tagId)?.remove)
+      .map((tag) => {
+        const stagedTag = staged.get(tag.tagId);
+        if (!stagedTag || stagedTag.overwrite === false) {
+          return tag;
+        }
+
+        return { ...tag, ...stagedTag, staged: true };
+      });
+
+    for (const [tagId, tag] of staged) {
+      if (tag.remove || merged.some(existing => existing.tagId === tagId)) {
+        continue;
+      }
+
+      merged.push({ ...tag, staged: true });
+    }
+
+    return merged;
   };
 
   const getTagStyle = tagId => tagsStore.getStyle(tagId);
   const tagLabel = tagsStore.getLabel;
 
-  const isOwner = item => item.collection?.[0]?.[Collection.fields.userId] === user.value?.id;
+  const isOwner = item => Boolean(props.tagEditing) || item.collection?.[0]?.[Collection.fields.userId] === user.value?.id;
 
   const tagDialog = useTemplateRef('tagDialog');
   const tagDialogApps = ref([]);
   const tagDialogTag = ref(null);
   const tagDialogCollectionType = ref(null);
+
+  const onTagDialogSubmit = (payload) => {
+    if (props.tagEditing?.defer) {
+      emit('tag-submit', payload);
+      return;
+    }
+
+    onTagsChanged();
+  };
 
   /**
    * Open the tag dialog for a single app, optionally editing an existing tag.
@@ -196,7 +237,7 @@
   const openTagDialog = (item, tag = null) => {
     tagDialogApps.value = [item];
     tagDialogTag.value = tag;
-    tagDialogCollectionType.value = item.collection?.[0]?.[Collection.fields.type] ?? null;
+    tagDialogCollectionType.value = item.collection?.[0]?.[Collection.fields.type] ?? props.tagEditing?.collectionType ?? null;
 
     nextTick(() => tagDialog.value?.open());
   };
@@ -682,7 +723,7 @@
     }
   });
 
-  const emit = defineEmits(['click:row', 'refresh']);
+  const emit = defineEmits(['click:row', 'refresh', 'tag-submit']);
   const clickRow = (item) => {
     emit('click:row', item);
     select(item);
@@ -1228,7 +1269,7 @@
                 :key="tag.tagId"
                 v-tooltip:top="tagLabel(tag)"
                 :aria-label="tagLabel(tag)"
-                :class="['app-tags__chip', `bg-${getTagStyle(tag.tagId).color}-darken-3`]"
+                :class="['app-tags__chip', `bg-${getTagStyle(tag.tagId).color}-darken-3`, { 'app-tags__chip--staged': tag.staged }]"
                 density="compact"
                 :link="isOwner(item)"
                 size="small"
@@ -1271,8 +1312,9 @@
     ref="tagDialog"
     :apps="tagDialogApps"
     :collection-type="tagDialogCollectionType"
+    :defer="Boolean(tagEditing?.defer)"
     :tag="tagDialogTag"
-    @submit="onTagsChanged"
+    @submit="onTagDialogSubmit"
   />
 </template>
 
@@ -1337,6 +1379,10 @@
         filter: brightness(1.12);
         transform: translateY(-1px);
       }
+    }
+
+    .app-tags__chip--staged {
+      border-style: dashed;
     }
 
     .app-tags__add {

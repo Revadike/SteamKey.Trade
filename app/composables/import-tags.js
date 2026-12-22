@@ -128,6 +128,7 @@ const toDate = (extras) => {
  *
  * @returns {{
  *   barterTagsToTags: (barterTags: Array<Object>) => Array<Object>,
+ *   countTagId: import('vue').ComputedRef<number|null>,
  *   decodeHtml: (text: string) => string,
  *   defaultVaultType: (type: string|null) => string,
  *   getItemTags: (item: Object) => Array<Object>,
@@ -227,14 +228,19 @@ export const useImportTags = () => {
     return tags;
   };
 
+  const countTagId = computed(() => resolveTagId('Count'));
+
   const saveImportTags = async (collectionId, rows) => {
     if (!rows.length) {
       return;
     }
 
-    const countTagId = resolveTagId('Count');
-    const countRows = countTagId ? rows.filter(row => row.tagId === countTagId) : [];
-    const otherRows = countTagId ? rows.filter(row => row.tagId !== countTagId) : rows;
+    const withCollection = rows.map(row => ({
+      ...row,
+      collectionId: row.collectionId ?? collectionId
+    }));
+    const countRows = countTagId.value ? withCollection.filter(row => row.tagId === countTagId.value) : [];
+    const otherRows = countTagId.value ? withCollection.filter(row => row.tagId !== countTagId.value) : withCollection;
 
     if (otherRows.length > 0) {
       await Collection.upsertTags(supabase, otherRows, { overwrite: false });
@@ -244,10 +250,24 @@ export const useImportTags = () => {
       return;
     }
 
-    const appIds = [...new Set(countRows.map(row => row.appId))];
+    const countsByApp = new Map();
+    for (const row of countRows) {
+      const count = Number(row.body);
+      if (!Number.isFinite(count) || count <= 0) {
+        continue;
+      }
+
+      countsByApp.set(row.appId, (countsByApp.get(row.appId) ?? 0) + count);
+    }
+
+    if (countsByApp.size === 0) {
+      return;
+    }
+
+    const appIds = [...countsByApp.keys()];
     const existing = await Collection.getTags(supabase, {
       collectionId,
-      tagId: countTagId,
+      tagId: countTagId.value,
       appIds
     });
 
@@ -256,14 +276,17 @@ export const useImportTags = () => {
       Number.parseInt(tag.body, 10) || 0
     ]));
 
-    await Collection.upsertTags(supabase, countRows.map(row => ({
-      ...row,
-      body: `${(currentCounts.get(row.appId) ?? 0) + Number(row.body)}`
+    await Collection.upsertTags(supabase, [...countsByApp].map(([appId, count]) => ({
+      collectionId,
+      appId,
+      tagId: countTagId.value,
+      body: `${(currentCounts.get(appId) ?? 0) + count}`
     })));
   };
 
   return {
     barterTagsToTags,
+    countTagId,
     decodeHtml,
     defaultVaultType: type => VAULT_TYPES[`${type ?? ''}`.toLowerCase()] ?? 'key',
     getItemTags,
