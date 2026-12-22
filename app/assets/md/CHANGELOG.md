@@ -7,6 +7,7 @@
 * Fixed beta and playtest apps being saved as game type
 * Show and edit collection app tags in trade view
 * Fixed large trades failing to load apps due to overly long request URLs
+* Fixed removed apps being re-added when toggling quick filters in a trade started from matches
 
 ## December 20, 2026
 

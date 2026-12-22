@@ -355,6 +355,7 @@
   );
 
   // Pre-select apps for new trades if senderSelected/receiverSelected are provided
+  let appliedSelectionKey = null;
   watch(
     [() => selectedCollections.value, () => props.senderSelected, () => props.receiverSelected],
     async ([collections, senderIds, receiverIds]) => {
@@ -362,12 +363,21 @@
         // Only for brand new trades
         (!isNew || isCounter || isCopy)
         // Only if both collections are ready
-        && (!collections.sender || !collections.receiver)
+        || (!collections.sender || !collections.receiver)
         // Only if senderSelected/receiverSelected are non-empty
-        && (!senderIds?.length && !receiverIds?.length)
+        || (!senderIds?.length && !receiverIds?.length)
       ) {
         return;
       }
+
+      // Apply each selection only once so re-renders (e.g. quick filter toggles)
+      // don't re-add apps the user removed.
+      const selectionKey = `${senderIds.join(',')}|${receiverIds.join(',')}`;
+      if (appliedSelectionKey === selectionKey) {
+        return;
+      }
+
+      appliedSelectionKey = selectionKey;
 
       const allIds = [...new Set([...senderIds, ...receiverIds])];
       const appInstances = await App.get(supabase, allIds);
