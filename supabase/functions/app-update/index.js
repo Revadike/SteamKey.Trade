@@ -17,8 +17,9 @@ const appUpdate = async ({ count = 100 } = {}) => {
     return { success: false, message: 'Too many apps to update. Try lowering the count.' };
   }
 
-  const steamPICSResult = await processSteamPICS(appids);
+  // Store details run first so PICS, the more authoritative source, can overwrite its fields (e.g. beta/playtest types).
   const steamStoreDetailsResult = await processSteamStoreDetails(appids);
+  const steamPICSResult = await processSteamPICS(appids);
   const steamReviewsResult = await processSteamReviews(appids);
   const ggdealsDetailsResult = await processGGDealsDetails(appids);
 
