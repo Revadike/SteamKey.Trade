@@ -732,5 +732,9 @@
     ::v-deep(.v-data-table__td) {
       max-width: 300px;
     }
+
+    ::v-deep(.v-data-table-footer__items-per-page > .v-select) {
+      width: 120px;
+    }
   }
 </style>
