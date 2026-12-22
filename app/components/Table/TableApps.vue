@@ -837,7 +837,6 @@
             <td
               v-if="(showSelect || tableProps.showSelect)"
               class="v-data-table__td v-data-table-column--align-start d-flex flex-row align-center h-100 justify-space-between"
-              :style="getTags(item).length ? { borderBottom: 'none' } : {}"
             >
               <div
                 v-if="item.total != null && item.total !== undefined && hasTotals"
@@ -878,7 +877,6 @@
               v-for="header in headers"
               :key="header.key"
               :class="['v-data-table__td', header.key === 'links' ? 'v-data-table-column--align-end' : 'v-data-table-column--align-start']"
-              :style="getTags(item).length ? { borderBottom: 'none' } : {}"
             >
               <!-- Title column -->
               <template v-if="[App.fields.title, App.fields.altTitles].includes(header.key)">
