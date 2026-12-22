@@ -214,14 +214,14 @@ export const processSteamPICS = async (appids, client) => {
         [App.fields.changeNumber]: details.changenumber
       };
 
-      if (data.common?.type) {
-        record[App.fields.type] = data.common.type.toLowerCase();
-      } else {
-        // PICS omits app info when the access token is missing; don't keep the store API's guess.
-        record[App.fields.type] = App.enums.type.unknown;
-      }
+      // PICS omits app info when the access token is missing; don't keep the store API's guess.
+      record[App.fields.type] = App.enums.type.unknown;
 
       if (data.common) {
+        if (data.common.type) {
+          record[App.fields.type] = data.common.type.toLowerCase();
+        }
+
         if (data.common.name_localized) {
           record[App.fields.title] = data.common.name_localized;
         }
