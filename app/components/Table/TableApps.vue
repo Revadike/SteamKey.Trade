@@ -5,7 +5,7 @@
 
   defineOptions({ inheritAttrs: false });
 
-  const { App, Collection, VaultEntry, Trade } = useORM();
+  const { App, Collection, VaultEntry } = useORM();
   const supabase = useSupabaseClient();
   const { preferences, isLoggedIn, user } = storeToRefs(useAuthStore());
   const { inLibrary, inWishlist, inBlacklist, inTradelist } = useCollectionsStore();
@@ -294,13 +294,8 @@
       return `${VaultEntry.table}!inner(
         ${VaultEntry.fields.userId},
         ${VaultEntry.fields.tradeId},
-        ${VaultEntry.fields.revealedAt}
-      ),
-      ${Trade.apps.table}!inner(
-        ${Trade.apps.fields.appId},
-        ${Trade.apps.fields.tradeId},
-        ${Trade.apps.fields.selected},
-        ${Trade.apps.fields.userId}
+        ${VaultEntry.fields.revealedAt},
+        is_sent
       )`;
     }
 
@@ -324,14 +319,13 @@
 
     query = query
       .eq(`${VaultEntry.table}.${VaultEntry.fields.userId}`, user.value.id)
-      .not(`${VaultEntry.table}.${VaultEntry.fields.tradeId}`, 'is', null)
-      .eq(`${Trade.apps.table}.${Trade.apps.fields.selected}`, true);
+      .not(`${VaultEntry.table}.${VaultEntry.fields.tradeId}`, 'is', null);
 
     if (props.onlyVaultSent) {
-      return query.eq(`${Trade.apps.table}.${Trade.apps.fields.userId}`, user.value.id);
+      return query.eq(`${VaultEntry.table}.is_sent`, true);
     }
 
-    return query.neq(`${Trade.apps.table}.${Trade.apps.fields.userId}`, user.value.id);
+    return query.eq(`${VaultEntry.table}.is_sent`, false);
   };
 
   const resolveCollectionFilterConstraints = (activeFilters = null) => {

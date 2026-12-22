@@ -206,27 +206,20 @@ export const useSupabaseData = (name, params = {}, options = {}) => {
         const vaultSelect = `*,
           ${VaultEntry.table}!inner(
             ${VaultEntry.fields.userId},
-            ${VaultEntry.fields.tradeId}
-          )`;
-        const tradeSelect = `${vaultSelect},
-          ${Trade.apps.table}!inner(
-            ${Trade.apps.fields.appId},
-            ${Trade.apps.fields.tradeId},
-            ${Trade.apps.fields.selected},
-            ${Trade.apps.fields.userId}
+            ${VaultEntry.fields.tradeId},
+            is_sent
           )`;
         const baseQuery = select => supabase
           .from(App.table)
           .select(select, { count: 'exact', head: true })
           .eq(`${VaultEntry.table}.${VaultEntry.fields.userId}`, authUser.id);
-        const tradedQuery = () => baseQuery(tradeSelect)
-          .not(`${VaultEntry.table}.${VaultEntry.fields.tradeId}`, 'is', null)
-          .eq(`${Trade.apps.table}.${Trade.apps.fields.selected}`, true);
+        const tradedQuery = () => baseQuery(vaultSelect)
+          .not(`${VaultEntry.table}.${VaultEntry.fields.tradeId}`, 'is', null);
 
         const [unsent, sent, received] = await Promise.all([
           baseQuery(vaultSelect).is(`${VaultEntry.table}.${VaultEntry.fields.tradeId}`, null),
-          tradedQuery().eq(`${Trade.apps.table}.${Trade.apps.fields.userId}`, authUser.id),
-          tradedQuery().neq(`${Trade.apps.table}.${Trade.apps.fields.userId}`, authUser.id)
+          tradedQuery().eq(`${VaultEntry.table}.is_sent`, true),
+          tradedQuery().eq(`${VaultEntry.table}.is_sent`, false)
         ]);
 
         return {
