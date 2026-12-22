@@ -1,3 +1,7 @@
+## December 22, 2026
+
+* Fixed beta and playtest apps being saved as game type
+
 ## December 20, 2026
 
 * Automatically remove Steam keys from app import text
