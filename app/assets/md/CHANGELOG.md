@@ -4,6 +4,7 @@
 * Fixed new collections showing all apps instead of an empty list
 * Fixed beta and playtest apps being saved as game type
 * Show and edit collection app tags in trade view
+* Fixed large trades failing to load apps due to overly long request URLs
 
 ## December 20, 2026
 

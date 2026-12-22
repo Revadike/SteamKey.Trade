@@ -424,6 +424,34 @@ export class App extends Entity {
     return true;
   }
 
+  /**
+   * Fetches apps by ID, splitting the request into chunks so the PostgREST
+   * `in` filter URL never exceeds the server's URI length limit.
+   *
+   * @param {import('@supabase/supabase-js').SupabaseClient} supabase - The Supabase client.
+   * @param {number|Array<number>} appIds - The app ID(s) to fetch.
+   * @param {number} [chunkSize=500] - Maximum number of IDs per request.
+   * @returns {Promise<App[]>} The matching app instances.
+   */
+  static async get(supabase, appIds, chunkSize = 500) {
+    const ids = [...new Set(Array.isArray(appIds) ? appIds : [appIds])]
+      .filter(id => id !== null && id !== undefined);
+    if (!ids.length) {
+      return [];
+    }
+
+    const chunks = [];
+    for (let i = 0; i < ids.length; i += chunkSize) {
+      chunks.push(ids.slice(i, i + chunkSize));
+    }
+
+    const results = await Promise.all(chunks.map(chunk => this.query(supabase, [
+      { filter: 'in', params: [this.fields.id, chunk] }
+    ])));
+
+    return results.flat();
+  }
+
   static async search(supabase, queries, limit = 20) {
     const queryList = (Array.isArray(queries) ? queries : [queries])
       .map(query => `${query ?? ''}`.trim())

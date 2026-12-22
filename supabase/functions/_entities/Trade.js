@@ -1,4 +1,5 @@
 import { Entity } from './BaseEntity.js';
+import { App } from './App.js';
 import { Collection } from './Collection.js';
 import { User } from './User.js';
 
@@ -357,7 +358,8 @@ export class Trade extends Entity {
   }
 
   /**
-   * Retrieves a list of apps related to the current trade.
+   * Retrieves a list of apps related to the current trade, including the
+   * embedded app details so no separate ID lookup is needed.
    *
    * @param {boolean} [withTrade=false] - If true, includes trade information in the result.
    * @returns {Promise<Array<Object>>} A promise that resolves to an array of trade app objects.
@@ -367,7 +369,9 @@ export class Trade extends Entity {
     const { table, fields } = this.constructor.apps;
     const { data, error } = await this._client
       .from(table)
-      .select(withTrade ? `*, trade:${this.constructor.table}!inner(*)` : '*')
+      .select(withTrade
+        ? `*, trade:${this.constructor.table}!inner(*), app:${App.table}!inner(*)`
+        : `*, app:${App.table}!inner(*)`)
       .eq(fields.tradeId, this.id);
 
     if (error) {
@@ -376,6 +380,7 @@ export class Trade extends Entity {
 
     return data.map(app => ({
       ...this.constructor.fromDB(app, fields),
+      app: App.fromDB(app.app),
       ...(withTrade ? { trade: this.constructor.fromDB(app.trade) } : {})
     }));
   }

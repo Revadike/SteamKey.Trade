@@ -334,49 +334,25 @@
           }
         }
 
-        // Check which app IDs need to be loaded
-        const existingAppIds = [
-          ...selectedApps.value.sender.map(app => app.id),
-          ...selectedApps.value.receiver.map(app => app.id)
-        ];
+        const allApps = Array.from(
+          new Map([...value.sender, ...value.receiver]
+            .filter(({ app }) => app?.id)
+            .map(({ app }) => [app.id, app]))
+            .values()
+        );
 
-        const appIdsToQuery = [...value.sender, ...value.receiver]
-          .map(app => app.appId)
-          .filter((appId, index, self) =>
-            appId
-            && self.indexOf(appId) === index
-            && !existingAppIds.includes(appId)
-          );
-
-        if (!appIdsToQuery.length) {
-          return;
-        }
-
-        // Only query apps that aren't already loaded
-        App.query(supabase, [
-          { filter: 'in', params: [App.fields.id, appIdsToQuery] }
-        ]).then((instances) => {
-          const newApps = instances.map(instance => instance.toObject());
-          const allApps = Array.from(
-            new Map([...selectedApps.value.sender, ...selectedApps.value.receiver, ...newApps]
-              .filter(app => app.id)
-              .map(app => [app.id, app]))
-              .values()
-          );
-
-          selectedApps.value.sender = allApps.filter(app =>
-            value.sender.some(({ appId }) => appId === app.id)
-          );
-          selectedApps.value.receiver = allApps.filter(app =>
-            value.receiver.some(({ appId }) => appId === app.id)
-          );
-          mandatoryApps.value.sender = allApps.filter(app =>
-            value.sender.some(({ appId, mandatory }) => appId === app.id && mandatory)
-          );
-          mandatoryApps.value.receiver = allApps.filter(app =>
-            value.receiver.some(({ appId, mandatory }) => appId === app.id && mandatory)
-          );
-        });
+        selectedApps.value.sender = allApps.filter(app =>
+          value.sender.some(({ appId }) => appId === app.id)
+        );
+        selectedApps.value.receiver = allApps.filter(app =>
+          value.receiver.some(({ appId }) => appId === app.id)
+        );
+        mandatoryApps.value.sender = allApps.filter(app =>
+          value.sender.some(({ appId, mandatory }) => appId === app.id && mandatory)
+        );
+        mandatoryApps.value.receiver = allApps.filter(app =>
+          value.receiver.some(({ appId, mandatory }) => appId === app.id && mandatory)
+        );
       }
     },
     { immediate: true }
@@ -398,9 +374,7 @@
       }
 
       const allIds = [...new Set([...senderIds, ...receiverIds])];
-      const appInstances = await App.query(supabase, [
-        { filter: 'in', params: [App.fields.id, allIds] }
-      ]);
+      const appInstances = await App.get(supabase, allIds);
 
       const allApps = appInstances.map(instance => instance.toObject());
 
