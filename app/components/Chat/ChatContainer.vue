@@ -142,8 +142,8 @@
       class="chat-messages"
     >
       <chat-message
-        v-for="(message, index) in messages"
-        :key="index"
+        v-for="message in messages"
+        :key="message.id"
         :message="message"
         @delete="handleDelete"
         @edit="startEdit"

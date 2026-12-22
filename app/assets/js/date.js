@@ -22,6 +22,22 @@ export const parseDate = (value) => {
 };
 
 /**
+ * Checks whether a date is within the given threshold of the current time.
+ *
+ * @param {string|Date} date - The date/time to compare with the current date/time.
+ * @param {number} [threshold=60 * 60 * 1000] - The maximum age in milliseconds.
+ * @returns {boolean} True when the date is valid and within the threshold.
+ */
+export const isRecent = (date, threshold = 60 * 60 * 1000) => {
+  const dt = parseDate(date);
+  if (!dt) {
+    return false;
+  }
+
+  return Date.now() - dt.getTime() <= threshold;
+};
+
+/**
  * Calculates the relative date/time from the current date/time to the provided date/time.
  *
  * @param {string|Date} date - The date/time to compare with the current date/time.

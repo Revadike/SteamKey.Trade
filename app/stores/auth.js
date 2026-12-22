@@ -1,4 +1,6 @@
 let expirer = null;
+let userChannel = null;
+let activeUserId = null;
 
 /**
  * Store your authentication state data.
@@ -82,6 +84,46 @@ export const useAuthStore = defineStore('auth', () => {
     notificationCount.value = count;
   };
 
+  const refreshUser = async (userId) => {
+    const { User } = useORM();
+
+    try {
+      const userInstance = new User(userId);
+      await userInstance.load();
+
+      if (activeUserId !== userId) {
+        return;
+      }
+
+      setUser(userInstance.toObject());
+    } catch (error) {
+      console.error('Error loading user:', error);
+    }
+  };
+
+  const subscribeUser = (userId) => {
+    if (userChannel) {
+      return;
+    }
+
+    const supabase = useSupabaseClient();
+    const { User } = useORM();
+
+    userChannel = supabase
+      .channel(`user-${userId}`)
+      .on('postgres_changes', {
+        event: 'UPDATE',
+        schema: 'public',
+        table: User.table,
+        filter: `${User.fields.id}=eq.${userId}`
+      }, (payload) => {
+        if (user.value?.id === userId) {
+          setUser({ ...user.value, ...User.fromDB(payload.new) });
+        }
+      })
+      .subscribe();
+  };
+
   const onAuthStateChange = (authEvent, session) => {
     const supabase = useSupabaseClient();
     const { User } = useORM();
@@ -89,10 +131,12 @@ export const useAuthStore = defineStore('auth', () => {
 
     const oldUser = user.value;
     const newUser = session?.user ?? null;
+    activeUserId = newUser?.id ?? null;
     const gotLoggedIn = !oldUser && !!newUser;
     const gotLoggedOut = !!oldUser && !newUser;
 
     if (gotLoggedOut) {
+      userChannel = null;
       supabase.removeAllChannels();
       setUser(null);
       setPreferences(null);
@@ -107,21 +151,23 @@ export const useAuthStore = defineStore('auth', () => {
     } else if (gotLoggedIn) {
       clearNuxtData(); // Remove personalized (or anonymous) cached data
 
-      const userInstance = new User(newUser.id);
-      userInstance.load().then(() => {
-        setUser(userInstance.toObject());
-
+      refreshUser(newUser.id).then(() => {
         collectionsStore.refresh();
         collectionsStore.subscribe();
       });
+      subscribeUser(newUser.id);
 
+      const userInstance = new User(newUser.id);
       userInstance.getPreferences().then((prefs) => {
         setPreferences(prefs);
       });
 
       navigateTo(fromPath.value || '/');
     } else if (newUser) {
-      // Restored session, e.g. on page load: catch up on changes made while away
+      // Restored session, e.g. on page load: reload the profile so changes made on other devices are picked up
+      refreshUser(newUser.id);
+      subscribeUser(newUser.id);
+
       collectionsStore.refresh();
       collectionsStore.subscribe();
     }

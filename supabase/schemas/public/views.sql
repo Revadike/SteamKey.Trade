@@ -221,7 +221,7 @@ master_collection_apps as (
 sessions_agg as (
   select
     user_id,
-    max(refreshed_at) as last_active_at
+    max(greatest(updated_at, refreshed_at at time zone 'utc')) as last_active_at
   from auth.sessions
   group by user_id
 ),
@@ -402,7 +402,7 @@ collections_agg as (
 select
   u.id as user_id,
 
-  sa.last_active_at,
+  greatest(au.last_sign_in_at, sa.last_active_at) as last_active_at,
 
   mca.master_wishlist_apps,
   mca.master_tradelist_apps,
@@ -435,6 +435,8 @@ select
 
   ca.total_collections
 from users u
+left join auth.users au
+  on au.id = u.id
 left join sessions_agg sa
   on sa.user_id = u.id
 left join master_collection_apps mca
@@ -459,6 +461,9 @@ left join latest_trade lt
   on lt.user_id = u.id
 left join collections_agg ca
   on ca.user_id = u.id;
+
+create unique index if not exists user_statistics_user_id_idx
+on public.user_statistics (user_id);
 
 -- Function to refresh the user_statistics materialized view with locking to prevent concurrent refreshes
 create or replace function refresh_user_statistics()

@@ -789,12 +789,12 @@
             />
           </template>
 
-          <p>
+          <p v-if="!props.noMandatory">
             <v-icon icon="mdi-lock" /> is a mandatory pick for the user
           </p>
 
           <p>
-            <v-icon icon="mdi-check" /> is a choice for the user
+            <v-icon icon="mdi-check" /> {{ props.noMandatory ? 'is selected' : 'is a choice for the user' }}
           </p>
         </v-tooltip>
       </div>

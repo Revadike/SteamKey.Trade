@@ -1,5 +1,5 @@
 <script setup>
-  import { formatNumber } from '~/assets/js/format';
+  import { formatNumber, isRecent } from '~/assets/js/format';
   import { toAccountID } from '~/assets/js/steamid';
 
   const props = defineProps({
@@ -87,7 +87,7 @@
               </td>
               <td>
                 <rich-date
-                  v-if="Date.now() - new Date(stats.lastActiveAt) > 60 * 60 * 1000"
+                  v-if="!isRecent(stats.lastActiveAt)"
                   class="text-disabled"
                   :date="stats.lastActiveAt"
                 />

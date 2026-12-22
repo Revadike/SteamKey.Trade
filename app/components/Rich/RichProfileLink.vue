@@ -1,5 +1,5 @@
 <script setup>
-  import { formatNumber } from '~/assets/js/format';
+  import { formatNumber, isRecent } from '~/assets/js/format';
 
   const { user: authUser, isLoggedIn } = useAuthStore();
 
@@ -37,9 +37,9 @@
   });
 
   // Fetch user data only if not provided via props
-  const { data: fetchedUser, status: userStatus, error: userError } = useSupabaseData('user', { id: props.userId });
-  const { data: fetchedStats, status: statsStatus, error: statsError } = useSupabaseData('user-stats', { id: props.userId });
-  const { data: tradesCommon, status: tradesStatus, error: tradesError } = useSupabaseData('user-trades-with-partner', { partnerId: props.userId });
+  const { data: fetchedUser, status: userStatus, error: userError } = useSupabaseData('user', { id: () => props.userId });
+  const { data: fetchedStats, status: statsStatus, error: statsError } = useSupabaseData('user-stats', { id: () => props.userId });
+  const { data: tradesCommon, status: tradesStatus, error: tradesError } = useSupabaseData('user-trades-with-partner', { partnerId: () => props.userId });
 
   const { User } = useORM();
   const user = computed(() => {
@@ -218,7 +218,7 @@
               <template v-if="stats?.lastActiveAt">
                 Last seen
                 <rich-date
-                  v-if="Date.now() - new Date(stats.lastActiveAt) > 60 * 60 * 1000"
+                  v-if="!isRecent(stats.lastActiveAt)"
                   class="text-primary font-weight-bold"
                   :date="stats.lastActiveAt"
                 />
