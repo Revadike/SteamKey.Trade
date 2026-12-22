@@ -37,9 +37,9 @@
   });
 
   // Fetch user data only if not provided via props
-  const { data: fetchedUser, status: userStatus, error: userError } = useSupabaseData('user', { id: props.userId });
-  const { data: fetchedStats, status: statsStatus, error: statsError } = useSupabaseData('user-stats', { id: props.userId });
-  const { data: tradesCommon, status: tradesStatus, error: tradesError } = useSupabaseData('user-trades-with-partner', { partnerId: props.userId });
+  const { data: fetchedUser, status: userStatus, error: userError } = useSupabaseData('user', { id: () => props.userId });
+  const { data: fetchedStats, status: statsStatus, error: statsError } = useSupabaseData('user-stats', { id: () => props.userId });
+  const { data: tradesCommon, status: tradesStatus, error: tradesError } = useSupabaseData('user-trades-with-partner', { partnerId: () => props.userId });
 
   const { User } = useORM();
   const user = computed(() => {
