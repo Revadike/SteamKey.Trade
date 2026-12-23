@@ -1323,6 +1323,8 @@
 </template>
 
 <style lang="scss" scoped>
+  $app-tags-overhang: 3px;
+
   .app-table {
     display: flex;
     flex-grow: 1;
@@ -1335,6 +1337,8 @@
     ::v-deep(.v-table__wrapper) {
       margin-left: -6px;
       padding-left: 6px;
+      /* Absorb the tag strip overhang so it cannot cause a vertical scrollbar */
+      padding-bottom: $app-tags-overhang;
     }
 
     .row-link {
@@ -1353,7 +1357,7 @@
     .app-tags {
       position: absolute;
       right: 0;
-      bottom: -3px;
+      bottom: -$app-tags-overhang;
       left: -4px;
       z-index: 3;
       display: flex;
