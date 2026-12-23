@@ -3,6 +3,18 @@
 
   const have = ref(null);
   const want = ref(null);
+
+  const matchesRoute = computed(() => {
+    const query = {};
+    if (have.value) {
+      query.have = have.value;
+    }
+    if (want.value) {
+      query.want = want.value;
+    }
+
+    return { path: '/matches', query };
+  });
 </script>
 
 <template>
@@ -66,7 +78,6 @@
             <input-app-search
               v-model="have"
               clearable
-              :disabled="!!want"
               hide-details
               label="Have"
               outlined
@@ -80,7 +91,6 @@
             <input-app-search
               v-model="want"
               clearable
-              :disabled="!!have"
               hide-details
               label="Want"
               outlined
@@ -99,10 +109,9 @@
               :rounded="$vuetify.display.mdAndUp || 'xs'"
               size="large"
               :text="$vuetify.display.mdAndUp ? undefined : 'Search'"
-              :to="`/matches?app=${have || want}`"
+              :to="matchesRoute"
               variant="tonal"
             />
-            <!-- TODO: Match specifically for either have or want -->
           </v-col>
         </v-row>
       </div>

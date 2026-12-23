@@ -348,6 +348,9 @@ schema_paths = [
 
   # Depends on all tables
   "./schemas/public/views.sql",
+
+  # Depends on users, collections, collection_relations, collection_apps, preferences, views and common
+  "./schemas/public/matches.sql",
 ]
 
 # Off-loaded to a VPS

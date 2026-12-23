@@ -20,6 +20,11 @@
 
   const { data: totalUsers } = useSupabaseData('total-users');
 
+  const matchesLink = computed(() => {
+    const param = inTradelist.value(appid) && !inWishlist.value(appid) ? 'have' : 'want';
+    return `/matches?${param}=${appid}`;
+  });
+
   const snackbarStore = useSnackbarStore();
   const addToCollections = async (collections) => {
     try {
@@ -211,7 +216,7 @@
 
       <v-btn
         v-if="isLoggedIn"
-        :to="`/matches?app=${appid}`"
+        :to="matchesLink"
         variant="flat"
       >
         <v-icon

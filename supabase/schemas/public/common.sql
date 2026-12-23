@@ -9,6 +9,9 @@ create extension if not exists pg_trgm with schema extensions;
 -- Enable edit distance for token-level typo tolerance
 create extension if not exists fuzzystrmatch with schema extensions;
 
+-- Enable integer array operators and GIN opclass for instant trade matching
+create extension if not exists intarray with schema extensions;
+
 -- Enable cron extension
 create extension pg_cron with schema pg_catalog;
 grant usage on schema cron to postgres;

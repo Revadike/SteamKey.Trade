@@ -365,11 +365,12 @@ export class Entity {
    * @param {Array} [filters=[]] - Query filters to apply.
    * @param {String} filters[].filter - The filter method to use.
    * @param {Array} filters[].params - The parameters to pass to the filter method
+   * @param {String} [select] - Optional PostgREST column projection string.
    * @returns {Promise<Entity[]>} Array of entity instances.
    * @throws {Error} If the fetch operation fails.
    */
-  static async query(client, filters = []) {
-    let query = client.from(this.table).select();
+  static async query(client, filters = [], select = undefined) {
+    let query = client.from(this.table).select(select);
     for (const { filter, params } of filters) {
       query = query[filter](...params);
     }

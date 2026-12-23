@@ -14,6 +14,14 @@
       type: Object,
       default: null
     },
+    statsData: {
+      type: Object,
+      default: null
+    },
+    tradesCommon: {
+      type: Object,
+      default: null
+    },
     avatarSize: {
       type: [String, Number],
       default: 30
@@ -37,9 +45,9 @@
   });
 
   // Fetch user data only if not provided via props
-  const { data: fetchedUser, status: userStatus, error: userError } = useSupabaseData('user', { id: () => props.userId });
-  const { data: fetchedStats, status: statsStatus, error: statsError } = useSupabaseData('user-stats', { id: () => props.userId });
-  const { data: tradesCommon, status: tradesStatus, error: tradesError } = useSupabaseData('user-trades-with-partner', { partnerId: () => props.userId });
+  const { data: fetchedUser, status: userStatus, error: userError } = useSupabaseData('user', { id: () => props.userData ? null : props.userId });
+  const { data: fetchedStats, status: statsStatus, error: statsError } = useSupabaseData('user-stats', { id: () => props.statsData ? null : props.userId });
+  const { data: fetchedTradesCommon, status: tradesStatus, error: tradesError } = useSupabaseData('user-trades-with-partner', { partnerId: () => props.tradesCommon ? null : props.userId });
 
   const { User } = useORM();
   const user = computed(() => {
@@ -57,10 +65,13 @@
 
     return fetchedUser.value;
   });
-  const stats = computed(() => fetchedStats.value);
+  const stats = computed(() => props.statsData || fetchedStats.value);
+  const tradesCommon = computed(() => props.tradesCommon || fetchedTradesCommon.value);
 
   const isLoading = computed(() => {
-    return userStatus.value === 'pending' || statsStatus.value === 'pending' || tradesStatus.value === 'pending';
+    return (!props.userData && userStatus.value === 'pending')
+      || (!props.statsData && statsStatus.value === 'pending')
+      || (!props.tradesCommon && tradesStatus.value === 'pending');
   });
 
   const hasError = computed(() => {

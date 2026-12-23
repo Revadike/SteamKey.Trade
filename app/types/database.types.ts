@@ -373,6 +373,49 @@ export type Database = {
           }
         ]
       }
+      matches: {
+        Row: {
+          tradelist: number[]
+          tradelist_count: number | null
+          updated_at: string | null
+          user_id: string
+          wishlist: number[]
+          wishlist_count: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          tradelist?: number[]
+          tradelist_count?: never
+          updated_at?: string | null
+          user_id: string
+          wishlist?: number[]
+          wishlist_count?: never
+        }
+        Update: {
+          tradelist?: number[]
+          tradelist_count?: never
+          updated_at?: string | null
+          user_id?: string
+          wishlist?: number[]
+          wishlist_count?: never
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'matches_user_id_fkey'
+            columns: ['user_id']
+            isOneToOne: true
+            referencedRelation: 'user_statistics'
+            referencedColumns: ['user_id']
+          },
+          {
+            foreignKeyName: 'matches_user_id_fkey'
+            columns: ['user_id']
+            isOneToOne: true
+            referencedRelation: 'users'
+            referencedColumns: ['id']
+          }
+        ]
+      }
       notifications: {
         Row: {
           created_at: string | null
@@ -1221,6 +1264,40 @@ export type Database = {
         Args: { p_do_collections?: boolean, p_do_counts?: boolean }
         Returns: undefined
       }
+      find_matches: {
+        Args: {
+          p_discord_only?: boolean
+          p_have_app_id?: number
+          p_limit?: number
+          p_match_type?: string
+          p_offset?: number
+          p_regions?: Database['public']['Enums']['country_code'][]
+          p_sort_by?: string
+          p_user_id?: string
+          p_want_app_id?: number
+          p_wishlist_collection_id?: string
+        }
+        Returns: {
+          avatar: string
+          bio: string
+          custom_url: string
+          discord_notifiable: boolean
+          display_name: string
+          have_app_ids: number[]
+          have_count: number
+          last_active_at: string
+          match_score: number
+          region: Database['public']['Enums']['country_code']
+          steam_id: string
+          total_count: number
+          trades_completed: number
+          trades_disputed: number
+          trades_with_caller: number
+          user_id: string
+          want_app_ids: number[]
+          want_count: number
+        }[]
+      }
       get_apps_metadata: { Args: Record<PropertyKey, never>, Returns: Json }
       get_collection_filtered_apps: {
         Args: {
@@ -1321,6 +1398,14 @@ export type Database = {
       process_automatic_steam_syncs: { Args: Record<PropertyKey, never>, Returns: undefined }
       process_unread_message_notifications: {
         Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      refresh_user_matches: {
+        Args: { p_type: Database['public']['Enums']['collection_type'], p_user_id: string }
+        Returns: undefined
+      }
+      refresh_user_matches_for_collections: {
+        Args: { p_collection_ids: string[] }
         Returns: undefined
       }
       refresh_user_statistics: { Args: Record<PropertyKey, never>, Returns: undefined }

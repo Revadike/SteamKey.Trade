@@ -1,5 +1,8 @@
 ## December 23, 2026
 
+* Instant trade matching with automatic updates when filters change
+* Filter matches by specific Have and Want apps, partner region, Discord notifications, and custom wishlist collections
+* Sort matches by last online, completed trades, or best match, with partner activity and region badges shown directly on match cards
 * Support keys that activate multiple apps when importing, adding and trading vault entries
 
 ## December 22, 2026

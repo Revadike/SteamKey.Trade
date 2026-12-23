@@ -118,6 +118,29 @@ export class User extends Entity {
     });
   }
 
+  static get matchResultFields() {
+    return Object.freeze({
+      userId: 'user_id',
+      steamId: 'steam_id',
+      customUrl: 'custom_url',
+      displayName: 'display_name',
+      avatar: 'avatar',
+      bio: 'bio',
+      region: 'region',
+      discordNotifiable: 'discord_notifiable',
+      lastActiveAt: 'last_active_at',
+      tradesCompleted: 'trades_completed',
+      tradesDisputed: 'trades_disputed',
+      tradesWithCaller: 'trades_with_caller',
+      haveAppIds: 'have_app_ids',
+      wantAppIds: 'want_app_ids',
+      haveCount: 'have_count',
+      wantCount: 'want_count',
+      matchScore: 'match_score',
+      totalCount: 'total_count'
+    });
+  }
+
   static get enums() {
     return Object.freeze({
       country: countries.reduce((acc, country) => {
@@ -420,5 +443,95 @@ export class User extends Entity {
       delete result.userId;
       return result;
     });
+  }
+
+  /**
+   * Finds trade matches for the authenticated user via the `find_matches` RPC.
+   *
+   * @param {import('@supabase/supabase-js').SupabaseClient} supabase - The Supabase client.
+   * @param {Object} [options] - Match filter, sort, and pagination options.
+   * @param {'mutual'|'partial'|'all'} [options.matchType='mutual'] - Match overlap mode.
+   * @param {number|null} [options.haveAppId=null] - Filter to partners wanting this app.
+   * @param {number|null} [options.wantAppId=null] - Filter to partners offering this app.
+   * @param {string|null} [options.userId=null] - Filter to a single partner user ID.
+   * @param {string|null} [options.wishlistCollectionId=null] - Optional collection ID to use as wishlist.
+   * @param {string[]|null} [options.regions=null] - Optional array of ISO alpha-2 country codes.
+   * @param {boolean} [options.discordOnly=false] - Only include users notifiable via Discord.
+   * @param {'last_active'|'completed_trades'|'match_score'} [options.sortBy='last_active'] - Sort criterion.
+   * @param {number} [options.limit=20] - Page size.
+   * @param {number} [options.offset=0] - Pagination offset.
+   * @returns {Promise<{ items: Array<Object>, totalCount: number }>} Paginated match rows and total count.
+   */
+  static async findMatches(supabase, {
+    matchType = 'mutual',
+    haveAppId = null,
+    wantAppId = null,
+    userId = null,
+    wishlistCollectionId = null,
+    regions = null,
+    discordOnly = false,
+    sortBy = 'last_active',
+    limit = 20,
+    offset = 0
+  } = {}) {
+    const { data, error } = await supabase.rpc('find_matches', {
+      p_match_type: matchType,
+      p_have_app_id: haveAppId !== null && haveAppId !== '' ? Number(haveAppId) : null,
+      p_want_app_id: wantAppId !== null && wantAppId !== '' ? Number(wantAppId) : null,
+      p_user_id: userId || null,
+      p_wishlist_collection_id: wishlistCollectionId || null,
+      p_regions: regions?.length ? regions : null,
+      p_discord_only: Boolean(discordOnly),
+      p_sort_by: sortBy,
+      p_limit: limit,
+      p_offset: offset
+    });
+
+    if (error) {
+      throw error;
+    }
+
+    const items = (data || []).map((record) => {
+      const mapped = this.fromDB(record, this.matchResultFields);
+      const tradesCompleted = Number(mapped.tradesCompleted || 0);
+      const tradesDisputed = Number(mapped.tradesDisputed || 0);
+      const tradesWithCaller = Number(mapped.tradesWithCaller || 0);
+      const totalCount = Number(mapped.totalCount || 0);
+
+      return {
+        ...mapped,
+        haveAppIds: mapped.haveAppIds || [],
+        wantAppIds: mapped.wantAppIds || [],
+        haveCount: Number(mapped.haveCount || 0),
+        wantCount: Number(mapped.wantCount || 0),
+        matchScore: Number(mapped.matchScore || 0),
+        tradesCompleted,
+        tradesDisputed,
+        tradesWithCaller,
+        totalCount,
+        userData: {
+          id: mapped.userId,
+          steamId: mapped.steamId,
+          customUrl: mapped.customUrl,
+          displayName: mapped.displayName,
+          avatar: mapped.avatar,
+          bio: mapped.bio,
+          region: mapped.region
+        },
+        statsData: {
+          lastActiveAt: mapped.lastActiveAt,
+          totalCompletedTrades: tradesCompleted,
+          totalDisputedTrades: tradesDisputed
+        },
+        tradesCommonData: {
+          total: tradesWithCaller
+        }
+      };
+    });
+
+    return {
+      items,
+      totalCount: items[0]?.totalCount ?? 0
+    };
   }
 }

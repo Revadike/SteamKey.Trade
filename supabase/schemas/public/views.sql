@@ -465,6 +465,12 @@ left join collections_agg ca
 create unique index if not exists user_statistics_user_id_idx
 on public.user_statistics (user_id);
 
+create index if not exists user_statistics_last_active_at_idx
+on public.user_statistics using btree (last_active_at desc nulls last);
+
+create index if not exists user_statistics_trades_completed_idx
+on public.user_statistics using btree (trades_completed desc nulls last);
+
 -- Function to refresh the user_statistics materialized view with locking to prevent concurrent refreshes
 create or replace function refresh_user_statistics()
 returns void

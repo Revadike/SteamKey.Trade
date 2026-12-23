@@ -430,10 +430,15 @@ export class App extends Entity {
    *
    * @param {import('@supabase/supabase-js').SupabaseClient} supabase - The Supabase client.
    * @param {number|Array<number>} appIds - The app ID(s) to fetch.
-   * @param {number} [chunkSize=500] - Maximum number of IDs per request.
+   * @param {number|{ chunkSize?: number, fields?: string[] }} [options=500] - Maximum IDs per request, or options with `chunkSize` and optional projected `fields`.
    * @returns {Promise<App[]>} The matching app instances.
    */
-  static async get(supabase, appIds, chunkSize = 500) {
+  static async get(supabase, appIds, options = 500) {
+    const chunkSize = typeof options === 'number' ? options : (options?.chunkSize || 500);
+    const fields = typeof options === 'object' && Array.isArray(options?.fields) && options.fields.length
+      ? [...new Set([this.fields.id, ...options.fields.map(field => this.fields[field] || field)])].join(',')
+      : undefined;
+
     const ids = [...new Set(Array.isArray(appIds) ? appIds : [appIds])]
       .filter(id => id !== null && id !== undefined);
     if (!ids.length) {
@@ -447,7 +452,7 @@ export class App extends Entity {
 
     const results = await Promise.all(chunks.map(chunk => this.query(supabase, [
       { filter: 'in', params: [this.fields.id, chunk] }
-    ])));
+    ], fields)));
 
     return results.flat();
   }

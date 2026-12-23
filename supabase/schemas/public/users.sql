@@ -67,6 +67,11 @@ create table users (
 -- Add table comment
 comment on table users is 'User profiles';
 
+-- Add partial index on region for match filtering
+create index if not exists users_region_idx
+on public.users using btree (region)
+where region is not null;
+
 -- Enable realtime for this table
 alter publication supabase_realtime add table users;
 

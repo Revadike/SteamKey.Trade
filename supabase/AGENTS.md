@@ -28,7 +28,7 @@ There is no test runner. Do not run `npm test`.
 
 ## Schema and migration workflow
 
-1. Edit the declarative schema in `supabase/schemas/**`. Keep the dependency order in `supabase/config.toml` `[db.migrations].schema_paths` intact: `common.sql` first, `views.sql` last, and place new files where their dependencies already exist.
+1. Edit the declarative schema in `supabase/schemas/**`. Keep the dependency order in `supabase/config.toml` `[db.migrations].schema_paths` intact: `common.sql` first, `views.sql` after all base tables, and place files that depend on materialized views (such as `matches.sql`) after `views.sql`.
 2. Generate the migration: `npm run supabase:diff`, explicitly (`npx supabase stop`, `npx supabase db diff -s public -f patch`, `npx supabase start`), or create a blank one with `npx supabase migration new patch` and write the SQL yourself. If you write SQL by hand, mirror the change in `supabase/schemas/**`.
 3. Review the generated SQL for correctness before committing.
 4. Apply it locally with `npm run supabase:push` (or `npm run supabase:reset` for a full replay).
@@ -105,6 +105,10 @@ Do not expose `security definer` helpers in `public`: anything granted execute t
 `public.tags` is an admin-curated, read-only vocabulary: one row per tag title (`title` unique) holding `color`, `icon`, and `types` — the `tag_type` values the tag is offered for (collection types plus `vault`). Rows are added by hand, never by app code; `collection_tags`/`vault_tags` store only `tag_id` + `body`, and the client filters its picker with `types`.
 
 `collection_tags` describes a *collection membership*, so it references `collection_apps (collection_id, app_id)` with `on delete cascade`: tags vanish with the app and a tag can never describe an app that is not in the collection (an insert for a non-member is rejected). Write tags only after the app is added, and never leave them behind — they resurface when the app is added back. Embed them per membership (`collection_apps → tags:collection_tags`) and never per collection: `api.max_rows` (1000) silently truncates a per-collection embed, so apps past the limit render with no tags at all. Imports always derive `Count` from duplicate lines (whether AppIDs or titles) and add it to the existing `Count` body instead of replacing it. Only when `preferences.track_vault_copies` is on does the database correct it: `sync_vault_count` runs on vault entry changes and points `Count` at the number of unspent vault copies in *every* tradelist collection holding the app (master and subcollections, via `get_tradelist_collection_ids`). The setting is ignored for every collection outside the tradelist hierarchy.
+
+**Instant matching (`public.matches` / `public.find_matches`)**
+
+`public.matches` (`supabase/schemas/public/matches.sql`, ordered after `views.sql` in `config.toml`) stores one pre-flattened row per user containing their sorted, deduplicated public `tradelist` and `wishlist` `integer[]` sets with partial `intarray` `gin__int_ops` GIN indexes. Statement-level transition triggers on `collection_apps` apply incremental `intarray` union (`|`) / difference (`-`) for direct master writes (skipping unchanged writes via `IS DISTINCT FROM` and short-circuiting unattached system collections) and fall back to recursive recomputation (`refresh_user_matches`) for subcollection, master-flag, or privacy changes while enforcing `not private` at every node. `public.find_matches` runs as `security invoker` (granted to `authenticated, service_role`) so custom `p_wishlist_collection_id` resolution obeys caller RLS and joins `users`, `preferences`, `user_statistics`, and `trade_partners` in one round trip.
 
 **Add an edge function**
 

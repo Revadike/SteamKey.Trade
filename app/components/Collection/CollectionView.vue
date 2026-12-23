@@ -102,53 +102,66 @@
     :loading="status === 'pending'"
   >
     <template
-      v-if="isLoggedIn && collection && collection.userId === user.id"
+      v-if="isLoggedIn && collection"
       #actions
     >
       <v-btn
-        v-if="collection.master && [Collection.enums.type.wishlist, Collection.enums.type.library].includes(collection.type)"
-        :loading="syncing"
-        variant="flat"
-        @click="syncWithSteam"
-      >
-        <v-icon
-          icon="mdi-sync"
-          start
-        />
-        Sync
-      </v-btn>
-
-      <v-btn
-        :to="`/collection/${id}/edit`"
+        :to="`/matches?wishlist=${id}`"
         variant="flat"
       >
         <v-icon
-          icon="mdi-pencil"
+          icon="mdi-crosshairs"
           start
         />
-        Edit
+        Matches
       </v-btn>
 
-      <dialog-confirm
-        v-if="!collection.master"
-        color="red"
-        confirm-text="Delete"
-        @confirm="deleteCollection"
-      >
-        <template #activator="attrs">
-          <v-btn
-            color="error"
-            variant="flat"
-            v-bind="attrs.props"
-          >
-            <v-icon
-              icon="mdi-delete"
-              start
-            />
-            Delete
-          </v-btn>
-        </template>
-      </dialog-confirm>
+      <template v-if="collection.userId === user.id">
+        <v-btn
+          v-if="collection.master && [Collection.enums.type.wishlist, Collection.enums.type.library].includes(collection.type)"
+          :loading="syncing"
+          variant="flat"
+          @click="syncWithSteam"
+        >
+          <v-icon
+            icon="mdi-sync"
+            start
+          />
+          Sync
+        </v-btn>
+
+        <v-btn
+          :to="`/collection/${id}/edit`"
+          variant="flat"
+        >
+          <v-icon
+            icon="mdi-pencil"
+            start
+          />
+          Edit
+        </v-btn>
+
+        <dialog-confirm
+          v-if="!collection.master"
+          color="red"
+          confirm-text="Delete"
+          @confirm="deleteCollection"
+        >
+          <template #activator="attrs">
+            <v-btn
+              color="error"
+              variant="flat"
+              v-bind="attrs.props"
+            >
+              <v-icon
+                icon="mdi-delete"
+                start
+              />
+              Delete
+            </v-btn>
+          </template>
+        </dialog-confirm>
+      </template>
     </template>
 
     <v-card class="d-flex flex-column fill-height pa-4">

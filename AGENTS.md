@@ -81,6 +81,11 @@ When writing a raw Supabase PostgREST SDK query (`supabase.from(...)`), consider
 
 `library`/`wishlist`/`tradelist`/`blacklist` hold the app IDs of the four master collections, including their subcollections. Do not cache master membership anywhere else: the store subscribes to its own `collections` rows on Realtime, and `touch_master_collections` bumps `updated_at` on every ancestor master whenever `collection_apps` or `collection_relations` change, so changes made elsewhere (trades, vault deletions, automatic Steam syncs, other tabs) reach it too. Master collections are only ever demoted, never deleted, so every change is an insert or update.
 
+**Instant trade matching (`User.findMatches` / `public.matches`)**
+
+- `public.matches` (`supabase/schemas/public/matches.sql`) stores one pre-flattened row per user with sorted, deduplicated public `tradelist` and `wishlist` `integer[]` sets and partial `intarray` `gin__int_ops` GIN indexes. Statement-level triggers on `collection_apps` apply incremental `intarray` union/difference for direct master writes (falling back to recursive `refresh_user_matches` for subcollections, master-flag, or privacy changes), with supporting triggers on `collection_relations`, `collections`, and `users`, excluding `private` subcollections at every node.
+- `public.find_matches` (`security invoker`) computes matches on the fly against `public.matches`, `public.users`, `public.preferences`, `public.user_statistics`, and `public.trade_partners` — supporting `mutual`/`partial`/`all` modes, dual implied `have`/`want` app filters, custom wishlist collection selection (resolved under caller RLS), region and Discord-notifiable filters, and sorting by `last_active`, `completed_trades`, or `match_score`. Do not reintroduce client-side user-batch scanning or `localStorage` match caches.
+
 **App title search (`App.search` / `useSearchApps`)**
 
 - `public.search_apps` is the single ranking entry point. It normalizes titles (lowercase, `unaccent`, punctuation to spaces, letter/digit boundaries split, multi-character roman numerals folded), resolves a bare numeric query as an AppID first, and otherwise retrieves candidates with a GiST trigram KNN scan (`idx_apps_search_trgm`). `confidence` is title similarity in `[0, 1]`; review popularity (`wilson_score`) is only a tie-breaker.
