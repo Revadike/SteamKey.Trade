@@ -704,6 +704,7 @@
           >
             I prefer to exchange off-platform
           </small>
+          <v-spacer />
           <v-btn
             color="primary"
             :disabled="!validPassword || isIncomplete || loading || missingPartnerVault"
