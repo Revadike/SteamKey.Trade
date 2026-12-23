@@ -33,8 +33,60 @@
     { title: VaultEntry.labels.actions, value: 'actions', sortable: false, align: 'end' }
   ]);
 
+  const groupApps = new Map();
+  const pendingGroupIds = new Set();
+  let groupAppsBatch = null;
+
+  const loadGroupApps = async (groupIds) => {
+    const siblings = await VaultEntry.getGroupApps(supabase, user.value.id, groupIds);
+
+    for (const groupId of groupIds) {
+      groupApps.set(groupId, []);
+    }
+
+    for (const { groupId, appId, title } of siblings) {
+      groupApps.get(groupId)?.push({
+        appId,
+        title: title || `App ${appId}`
+      });
+    }
+  };
+
+  // Group memberships never change, so they are fetched once per group, batched per rendered page
+  const getGroupApps = (groupId) => {
+    if (groupApps.has(groupId)) {
+      return Promise.resolve(groupApps.get(groupId));
+    }
+
+    pendingGroupIds.add(groupId);
+    if (!groupAppsBatch) {
+      groupAppsBatch = Promise.resolve()
+        .then(async () => {
+          while (pendingGroupIds.size) {
+            const groupIds = [...pendingGroupIds].filter(id => !groupApps.has(id));
+            pendingGroupIds.clear();
+
+            if (!groupIds.length) {
+              continue;
+            }
+
+            try {
+              await loadGroupApps(groupIds);
+            } catch (error) {
+              console.error(error);
+            }
+          }
+        })
+        .finally(() => {
+          groupAppsBatch = null;
+        });
+    }
+
+    return groupAppsBatch.then(() => groupApps.get(groupId) || []);
+  };
+
   const queryGetter = () => {
-    const query = supabase
+    let query = supabase
       .from(VaultEntry.values.table)
       .select(`*,
         ${VaultEntry.table}!inner(*,
@@ -50,13 +102,13 @@
       .eq(`${VaultEntry.table}.${VaultEntry.fields.appId}`, activeApp.value);
 
     if (activeTab.value === 'unsent') {
-      return query.is(`${VaultEntry.table}.${VaultEntry.fields.tradeId}`, null);
+      query = query.is(`${VaultEntry.table}.${VaultEntry.fields.tradeId}`, null);
     } else if (activeTab.value === 'sent') {
-      return query
+      query = query
         .not(`${VaultEntry.table}.${VaultEntry.fields.tradeId}`, 'is', null)
         .eq(`${VaultEntry.table}.is_sent`, true);
     } else if (activeTab.value === 'received') {
-      return query
+      query = query
         .not(`${VaultEntry.table}.${VaultEntry.fields.tradeId}`, 'is', null)
         .eq(`${VaultEntry.table}.is_sent`, false);
     }
@@ -64,10 +116,16 @@
     return query;
   };
 
-  const mapItem = async item => ({
-    ...item,
-    [VaultEntry.values.fields.value]: password.value ? await decrypt(item[VaultEntry.values.fields.value], password.value) : '********'
-  });
+  const mapItem = async (item) => {
+    const entry = item[VaultEntry.table];
+    const groupMembers = await getGroupApps(entry[VaultEntry.fields.groupId]);
+
+    return {
+      ...item,
+      groupApps: groupMembers.filter(({ appId }) => appId !== entry[VaultEntry.fields.appId]),
+      [VaultEntry.values.fields.value]: password.value ? await decrypt(item[VaultEntry.values.fields.value], password.value) : '********'
+    };
+  };
 
   const vaultQuickFilters = computed(() => {
     if (activeTab.value !== 'received') {
@@ -104,8 +162,10 @@
     }
 
     snackbarStore.set('success', 'Entry deleted successfully');
-    counts.value[activeTab.value]--;
-    await table.value?.refresh?.();
+    await Promise.all([
+      table.value?.refresh?.(),
+      refresh()
+    ]);
   };
 
   // on Escape key press, clear active app
@@ -409,6 +469,13 @@
                   <v-icon
                     v-tooltip:top="VaultEntry.labels[item[VaultEntry.table][VaultEntry.fields.type]] || 'Unknown'"
                     :icon="VaultEntry.icons[item[VaultEntry.table][VaultEntry.fields.type]] || 'mdi-help-circle'"
+                  />
+                  <v-icon
+                    v-if="item.groupApps?.length"
+                    v-tooltip:top="`Also activates: ${item.groupApps.map(({ title }) => title).join(', ')}`"
+                    class="ml-1 text-medium-emphasis"
+                    icon="mdi-key-multiple"
+                    size="small"
                   />
                 </template>
 

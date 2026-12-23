@@ -11,7 +11,12 @@
   const { VaultEntry } = useORM();
 
   const internalValue = defineModel({ type: Boolean, default: false });
-  const item = ref({ appid: props.appid, type: VaultEntry.enums.type.key, values: [''] });
+  const item = ref({
+    appid: Number(props.appid),
+    appids: [Number(props.appid)],
+    type: VaultEntry.enums.type.key,
+    values: ['']
+  });
   const { close, loading, onSubmit } = useDialog('dialog');
 
   const { encrypt } = useVaultSecurity();
@@ -34,6 +39,7 @@
 
     // Reset
     encrypted.value = false;
+    item.value.appids = [Number(props.appid)];
     item.value.type = VaultEntry.enums.type.key;
     item.value.values = [''];
 
@@ -63,20 +69,10 @@
         </v-card-title>
         <v-card-text>
           <v-sheet rounded>
-            <nuxt-link
-              rel="noopener"
-              target="_blank"
-              :to="`/app/${appid}`"
-            >
-              <v-img
-                v-ripple
-                :alt="`App ${appid}`"
-                cover
-                height="150"
-                lazy-src="/applogo.svg"
-                :src="`https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${appid}/header.jpg`"
-              />
-            </nuxt-link>
+            <vault-key-apps
+              v-model="item.appids"
+              :disabled="loading || encrypted"
+            />
 
             <div class="d-flex flex-column ga-2 mt-4 overflow-y-auto">
               <input-vault-entries

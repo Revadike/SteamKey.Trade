@@ -113,6 +113,7 @@ begin
                    or ve.id is null
                    or ve.app_id is null
                    or ve.app_id <> ta.app_id
+                   or ve.user_id <> ta.user_id
                    or (ve.trade_id is not null and ve.trade_id <> new.id)
               )
             )
@@ -138,6 +139,7 @@ begin
                    or ve.id is null
                    or ve.app_id is null
                    or ve.app_id <> ta.app_id
+                   or ve.user_id <> ta.user_id
                    or (ve.trade_id is not null and ve.trade_id <> new.id)
               )
             )
@@ -636,7 +638,11 @@ declare
   v_master_tradelist_id text;
   v_count integer;
   v_selected_apps integer[];
-  v_vault_entry_id uuid;
+  v_group_ids uuid[];
+  v_group_id uuid;
+  v_new_group_id uuid;
+  v_entry_ids uuid[];
+  v_entry_id uuid;
 begin
   -- Skip if the trade is not completed, we are done
   if new.status != 'completed' then
@@ -646,59 +652,85 @@ begin
 
   -- Vault entries are only exchanged when both sides trade on-platform
   if new.sender_vaultless = false then
-    -- Create received vault entries for each selected app and each vault entry in the array
-    for v_vault_entry_id in
-      select unnest(ta.vault_entries) as vault_entry_id
-      from public.trade_apps ta
-      where ta.trade_id = new.id
-        and ta.selected = true
-        and ta.vault_entries is not null
-    loop
-      select * into v_vault_entry from public.vault_entries where id = v_vault_entry_id;
-      -- Create new vault entry
-      insert into public.vault_entries (
-        user_id,
-        type,
-        app_id,
-        trade_id
-      ) values (
-        case
-        when v_vault_entry.user_id = new.sender_id then new.receiver_id
-        else new.sender_id
-        end,
-        v_vault_entry.type,
-        v_vault_entry.app_id,
-        new.id
-      ) returning * into v_new_vault_entry;
+    -- A key is a group of entries, one per app it activates. Every key with an
+    -- entry assigned to a selected app is exchanged as a whole.
+    select coalesce(array_agg(distinct ve.group_id), '{}'::uuid[])
+    into v_group_ids
+    from public.trade_apps ta
+    join public.vault_entries ve on ve.id = any(ta.vault_entries)
+    where ta.trade_id = new.id
+      and ta.selected = true
+      and ta.vault_entries is not null
+      and ve.trade_id is null;
 
-      -- Copy vault value from original entry to the new entry
-      insert into public.vault_values (
-        vault_entry_id,
-        receiver_id,
-        value
-      )
-      select
-        v_new_vault_entry.id as vault_entry_id,
-        receiver_id,
-        value
-      from public.vault_values
-      where vault_entry_id = v_vault_entry.id
-      and receiver_id = v_new_vault_entry.user_id;
+    foreach v_group_id in array v_group_ids loop
+      select coalesce(array_agg(id), '{}'::uuid[])
+      into v_entry_ids
+      from public.vault_entries
+      where group_id = v_group_id
+        and trade_id is null;
 
-      -- Update the original entry with the completed trade ID (marking it as sent)
-      update public.vault_entries
-      set trade_id = new.id
-      where id = v_vault_entry.id;
+      if array_length(v_entry_ids, 1) is null then
+        continue;
+      end if;
+
+      -- The received entries of a key share a new group
+      v_new_group_id := gen_random_uuid();
+
+      foreach v_entry_id in array v_entry_ids loop
+        select * into v_vault_entry from public.vault_entries where id = v_entry_id;
+
+        -- Create new vault entry
+        insert into public.vault_entries (
+          user_id,
+          type,
+          app_id,
+          trade_id,
+          group_id
+        ) values (
+          case
+          when v_vault_entry.user_id = new.sender_id then new.receiver_id
+          else new.sender_id
+          end,
+          v_vault_entry.type,
+          v_vault_entry.app_id,
+          new.id,
+          v_new_group_id
+        ) returning * into v_new_vault_entry;
+
+        -- Copy vault value from the key to the new entry. Every entry of a
+        -- group holds the same key, so any value of the group will do.
+        insert into public.vault_values (
+          vault_entry_id,
+          receiver_id,
+          value
+        )
+        select
+          v_new_vault_entry.id as vault_entry_id,
+          receiver_id,
+          value
+        from public.vault_values
+        where vault_entry_id = any(v_entry_ids)
+          and receiver_id = v_new_vault_entry.user_id
+        limit 1;
+
+        -- Update the original entry with the completed trade ID (marking it as sent)
+        update public.vault_entries
+        set trade_id = new.id
+        where id = v_vault_entry.id;
+      end loop;
     end loop;
 
     -- Sync master tradelists for both users
     for v_user_id in select unnest(array[new.sender_id, new.receiver_id]) loop
-      -- Get all apps this user traded away in this trade
-      select array_agg(ta.app_id) into v_selected_apps
+      -- Get all apps of the keys this user traded away in this trade
+      select array_agg(distinct ve.app_id) into v_selected_apps
       from public.trade_apps ta
-      join public.vault_entries ve on ve.id = any(ta.vault_entries)
+      join public.vault_entries assigned on assigned.id = any(ta.vault_entries)
+      join public.vault_entries ve on ve.group_id = assigned.group_id
       where ta.trade_id = new.id
         and ta.selected = true
+        and ta.user_id = v_user_id
         and ve.user_id = v_user_id;
 
       if v_selected_apps is not null then

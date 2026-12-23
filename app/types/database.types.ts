@@ -963,6 +963,7 @@ export type Database = {
         Row: {
           app_id: number
           created_at: string | null
+          group_id: string
           id: string
           revealed_at: string | null
           trade_id: string | null
@@ -975,6 +976,7 @@ export type Database = {
         Insert: {
           app_id: number
           created_at?: string | null
+          group_id?: string
           id?: string
           revealed_at?: string | null
           trade_id?: string | null
@@ -985,6 +987,7 @@ export type Database = {
         Update: {
           app_id?: number
           created_at?: string | null
+          group_id?: string
           id?: string
           revealed_at?: string | null
           trade_id?: string | null

@@ -12,6 +12,7 @@ create table vault_entries (
   user_id uuid not null references users(id) on delete cascade,
   app_id integer not null references apps(id) on delete cascade,
   trade_id uuid default null references trades(id) on delete cascade,
+  group_id uuid not null default gen_random_uuid(),
   type vault_entry_type not null,
   revealed_at timestamptz default null,
   updated_at timestamptz default null,
@@ -21,16 +22,40 @@ create table vault_entries (
 -- Add table comment
 comment on table vault_entries is 'Received and own vault entries';
 
+-- A key that activates multiple apps is stored as one vault entry per app,
+-- linked by a shared group_id. A lone entry is a group of one.
+comment on column vault_entries.group_id is 'Identifies the key; entries created from the same key share a group';
+
 -- Create trigger function to prevent id, user_id, app_id, trade_id changes
 create or replace function vault_entries_prevent_changes()
 returns trigger
 set search_path = ''
 as $$
 begin
-  if new.id != old.id or new.user_id != old.user_id or new.app_id != old.app_id or new.trade_id != old.trade_id then
-    raise exception 'Cannot change id, user_id, app_id, or trade_id';
+  if new.id != old.id or new.user_id != old.user_id or new.app_id != old.app_id or new.trade_id != old.trade_id or new.group_id != old.group_id then
+    raise exception 'Cannot change id, user_id, app_id, trade_id, or group_id';
   end if;
   return new;
+end;
+$$ language plpgsql security invoker;
+
+-- Create trigger function to delete a key entirely: removing any entry of a
+-- group removes the entries of the other apps it activates.
+create or replace function vault_entries_delete_group()
+returns trigger
+set search_path = ''
+as $$
+begin
+  if pg_trigger_depth() > 1 then
+    return null;
+  end if;
+
+  delete from public.vault_entries
+  where group_id = old.group_id
+    and user_id = old.user_id
+    and id <> old.id;
+
+  return null;
 end;
 $$ language plpgsql security invoker;
 
@@ -172,14 +197,14 @@ as $$
     -- if not traded yet, it's also not sent
     case
       when ve.trade_id is null then false
-      -- exists a trade_app row for this trade+app where this entry is listed
+      -- exists a trade_app row for this trade where an entry of the same key group is assigned
       when exists (
         select 1
           from public.trade_apps ta
+          join public.vault_entries assigned on assigned.id = any(ta.vault_entries)
          where ta.trade_id = ve.trade_id
-           and ta.app_id = ve.app_id
-           and ve.id = any(ta.vault_entries)
            and ta.user_id = (select auth.uid())
+           and assigned.group_id = ve.group_id
       ) then true
       else false
     end
@@ -220,6 +245,11 @@ create trigger vault_entries_handle_vault_count_delete
 after delete on vault_entries
 for each row
 execute function vault_entries_handle_vault_count();
+
+create trigger vault_entries_delete_group_trigger
+after delete on vault_entries
+for each row
+execute function vault_entries_delete_group();
 
 -- Add date management triggers
 create trigger vault_entries_update_dates

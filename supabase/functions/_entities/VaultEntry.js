@@ -1,4 +1,5 @@
 import { FunctionsHttpError } from '@supabase/supabase-js';
+import { App } from './App.js';
 import { Entity } from './BaseEntity.js';
 
 export class VaultEntry extends Entity {
@@ -12,6 +13,7 @@ export class VaultEntry extends Entity {
       userId: 'user_id',
       appId: 'app_id',
       tradeId: 'trade_id',
+      groupId: 'group_id',
       type: 'type',
       revealedAt: 'revealed_at',
       updatedAt: 'updated_at',
@@ -70,6 +72,12 @@ export class VaultEntry extends Entity {
           nullable: true,
           title: 'Trade',
           description: 'The ID of the trade associated with this entry (if applicable).'
+        },
+        groupId: {
+          type: 'string',
+          format: 'uuid',
+          title: 'Key Group',
+          description: 'Entries created from the same key (one per app it activates) share a group.'
         },
         type: {
           type: 'string',
@@ -187,11 +195,49 @@ export class VaultEntry extends Entity {
   }
 
   /**
+   * Get the vault entries that share the given key groups, with their app titles.
+   * @param {import('@supabase/supabase-js').SupabaseClient} supabase - The Supabase client.
+   * @param {string} userId - The ID of the user.
+   * @param {Array<string>} groupIds - The key group IDs to look up.
+   * @param {number} [chunkSize=50] - The number of group IDs per request.
+   * @returns {Promise<Array<{ groupId: string, appId: number, title: string | null }>>} The group entries.
+   */
+  static async getGroupApps(supabase, userId, groupIds, chunkSize = 50) {
+    if (!supabase) {
+      throw new Error('Missing required parameters');
+    }
+
+    const ids = [...new Set(groupIds)].filter(Boolean);
+    const results = [];
+    for (let i = 0; i < ids.length; i += chunkSize) {
+      const { data, error } = await supabase
+        .from(VaultEntry.table)
+        .select(`${VaultEntry.fields.groupId}, ${VaultEntry.fields.appId}, app:${App.table}(${App.fields.title})`)
+        .eq(VaultEntry.fields.userId, userId)
+        .in(VaultEntry.fields.groupId, ids.slice(i, i + chunkSize));
+
+      if (error) {
+        throw error;
+      }
+
+      results.push(...data.map(entry => ({
+        groupId: entry[VaultEntry.fields.groupId],
+        appId: entry[VaultEntry.fields.appId],
+        title: entry.app?.[App.fields.title] ?? null
+      })));
+    }
+
+    return results;
+  }
+
+  /**
    * Add vault entries and values to your vault.
    * @param {import('@supabase/supabase-js').SupabaseClient} supabase - The Supabase client.
    * @param {string} userId - The ID of the user.
-   * @param {Array<Object>} items - An array of vault entries which contain the appid, type, and values.
-   * @returns {Promise<boolean>} Whether the items were added
+   * @param {Array<Object>} items - An array of vault entries which contain the appid, appids, type, and values.
+   *   `appids` lists every app the key activates (defaults to `[appid]`); one entry per app is created per value,
+   *   linked by a shared group.
+   * @returns {Promise<Array<Object>>} The created vault entries (`{ id, appId, groupId }`), one per app and value.
    * @throws Will throw an error if the apps cannot be added.
    */
   static async addValues(supabase, userId, items) {
@@ -200,32 +246,40 @@ export class VaultEntry extends Entity {
     }
 
     if (items.length === 0) {
-      return true;
+      return [];
     }
 
     const entries = [];
     const values = [];
+    const created = [];
     for (const item of items) {
       if (!Object.values(this.enums.type).includes(item.type)) {
         throw new Error(`Invalid type: ${item.type}`);
       }
 
-      // Every vault item (key/gift/link) has a vault entry and every vault entry has 1 or more values
-      // (1 encrypted value per designated user)
+      const appids = [...new Set([item.appid, ...(item.appids || [])].map(appid => parseInt(appid)))];
+      // Every vault item (key/gift/link) has a vault entry per activated app and every vault
+      // entry has 1 or more values (1 encrypted value per designated user)
       for (const value of item.values) {
-        const entryId = this.generateID();
-        entries.push({
-          [VaultEntry.fields.id]: entryId,
-          [VaultEntry.fields.userId]: userId,
-          [VaultEntry.fields.appId]: parseInt(item.appid),
-          [VaultEntry.fields.type]: item.type
-        });
+        const groupId = this.generateID();
+        for (const appid of appids) {
+          const entryId = this.generateID();
+          entries.push({
+            [VaultEntry.fields.id]: entryId,
+            [VaultEntry.fields.userId]: userId,
+            [VaultEntry.fields.appId]: appid,
+            [VaultEntry.fields.groupId]: groupId,
+            [VaultEntry.fields.type]: item.type
+          });
 
-        values.push({
-          [VaultEntry.values.fields.vaultEntryId]: entryId,
-          [VaultEntry.values.fields.receiverId]: userId,
-          [VaultEntry.values.fields.value]: value
-        });
+          values.push({
+            [VaultEntry.values.fields.vaultEntryId]: entryId,
+            [VaultEntry.values.fields.receiverId]: userId,
+            [VaultEntry.values.fields.value]: value
+          });
+
+          created.push({ id: entryId, appId: appid, groupId });
+        }
       }
     }
 
@@ -257,6 +311,6 @@ export class VaultEntry extends Entity {
       throw valuesError;
     }
 
-    return true;
+    return created;
   }
 }

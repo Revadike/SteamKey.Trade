@@ -121,6 +121,57 @@
     })));
   };
 
+  const entriesById = computed(() => new Map(vaultEntries.value.map(entry => [entry.id, entry])));
+  const groupEntries = computed(() => {
+    const groups = new Map();
+    for (const entry of vaultEntries.value) {
+      if (!groups.has(entry.groupId)) {
+        groups.set(entry.groupId, new Map());
+      }
+
+      groups.get(entry.groupId).set(entry.appId, entry.id);
+    }
+    return groups;
+  });
+
+  const rowEntryId = (appId, index) => model.value.find(item => item.appId === appId)?.vaultEntries?.[index - 1] || null;
+
+  const setRowEntryId = (appId, index, entryId) => {
+    const item = model.value.find(row => row.appId === appId);
+    if (!item) {
+      return;
+    }
+
+    if (!Array.isArray(item.vaultEntries)) {
+      item.vaultEntries = [];
+    }
+
+    item.vaultEntries[index - 1] = entryId;
+  };
+
+  // Selecting a key that activates other apps fills their rows with the same key and keeps them in sync
+  const applyVaultEntry = (appId, index, entryId) => {
+    const previous = entriesById.value.get(rowEntryId(appId, index));
+    const selected = entriesById.value.get(entryId);
+    setRowEntryId(appId, index, entryId || null);
+
+    for (const item of model.value) {
+      if (item.appId === appId || !onlyAppIds.value.includes(item.appId) || index > (item.total || 1)) {
+        continue;
+      }
+
+      const siblingId = selected ? groupEntries.value.get(selected.groupId)?.get(item.appId) : null;
+      const current = entriesById.value.get(rowEntryId(item.appId, index));
+      const wasSynced = current && previous && current.groupId === previous.groupId;
+
+      if (siblingId) {
+        setRowEntryId(item.appId, index, siblingId);
+      } else if (wasSynced) {
+        setRowEntryId(item.appId, index, null);
+      }
+    }
+  };
+
   watch([
     isOpen,
     () => model.value,
@@ -142,18 +193,22 @@
 
     await nextTick();
 
+    for (const item of model.value) {
+      item.vaultEntries = item.vaultEntries || new Array(item.total || 1).fill(null);
+    }
+
     for (let i = 0; i < model.value.length; i++) {
-      model.value[i].vaultEntries = model.value[i].vaultEntries || (new Array(model.value[i].total || 1)).fill(null);
       for (let j = 0; j < (model.value[i].total || 1); j++) {
         // remove vault entries that are no longer available
         if (model.value[i].vaultEntries[j] && !vaultEntries.value.some(entry => entry.id === model.value[i].vaultEntries[j])) {
-          model.value[i].vaultEntries[j] = null;
+          applyVaultEntry(model.value[i].appId, j + 1, null);
         }
 
-        // automatically set the first available vault entry if not already set
+        // automatically set the first available vault entry if not already set,
+        // pulling the other apps of a grouped key along
         if (!model.value[i].vaultEntries[j] && vaultEntries.value.length > 0) {
           const appVaultEntries = vaultEntries.value.filter(entry => entry.appId === model.value[i].appId);
-          model.value[i].vaultEntries[j] = appVaultEntries[j] ? appVaultEntries[j].id : null;
+          applyVaultEntry(model.value[i].appId, j + 1, appVaultEntries[j]?.id || null);
         }
       }
     }
@@ -241,7 +296,21 @@
         return entries;
       });
 
-      const existingIds = new Set(vaultEntries.value.map(entry => entry.id));
+      // Drafts using the same key for several apps are one key covering those apps
+      const draftGroups = [];
+      for (const draftEntry of pendingDrafts) {
+        const group = draftGroups.find(({ type, value, entries }) =>
+          type === draftEntry.type
+          && value === draftEntry.value
+          && !entries.some(({ appId }) => appId === draftEntry.appId)
+        );
+
+        if (group) {
+          group.entries.push(draftEntry);
+        } else {
+          draftGroups.push({ type: draftEntry.type, value: draftEntry.value, entries: [draftEntry] });
+        }
+      }
 
       // Show a spinner on every row
       for (const item of model.value) {
@@ -251,19 +320,25 @@
       }
 
       // Encrypt new entries for ourselves and surface the ciphertext
-      const selfEncrypted = [];
-      for (const { appId, index, value, type } of pendingDrafts) {
-        const encryptedValue = await encrypt(value, authUser.value.publicKey);
-        selfEncrypted.push({ appId, type, value: encryptedValue });
-        rowState(appId, index).encryptedValue = encryptedValue;
+      for (const group of draftGroups) {
+        group.encryptedValue = await encrypt(group.value, authUser.value.publicKey);
+        for (const { appId, index } of group.entries) {
+          rowState(appId, index).encryptedValue = group.encryptedValue;
+        }
       }
 
       // Encrypt existing entries for the trade partner
       const partnerEncrypted = [];
+      const partnerEntryIds = new Set();
       for (const item of model.value) {
         for (const vaultEntryId of (item.vaultEntries || [])) {
+          if (!vaultEntryId || partnerEntryIds.has(vaultEntryId)) {
+            continue;
+          }
+
           const entry = vaultEntries.value.find(entry => entry.id === vaultEntryId);
           if (entry) {
+            partnerEntryIds.add(vaultEntryId);
             partnerEncrypted.push({ vaultEntryId, value: await encrypt(entry.value, user.value.publicKey) });
           }
         }
@@ -284,13 +359,21 @@
         await new Promise(resolve => setTimeout(resolve, 1600));
       }
 
-      // Save new entries to our vault
-      for (const { appId, type, value } of selfEncrypted) {
-        await VaultEntry.addValues(supabase, authUser.value.id, [{
-          appid: appId,
-          type,
-          values: [value]
+      // Save new entries to our vault and link them back to the trade apps
+      for (const group of draftGroups) {
+        const created = await VaultEntry.addValues(supabase, authUser.value.id, [{
+          appid: group.entries[0].appId,
+          appids: group.entries.map(({ appId }) => appId),
+          type: group.type,
+          values: [group.encryptedValue]
         }]);
+
+        for (const { appId, index } of group.entries) {
+          const entry = created.find(createdEntry => createdEntry.appId === appId);
+          if (entry) {
+            setRowEntryId(appId, index, entry.id);
+          }
+        }
       }
 
       for (const { appId, index } of pendingDrafts) {
@@ -301,27 +384,6 @@
         await loadVaultEntries();
       }
 
-      // Link the newly created entries back to the trade apps
-      const newEntriesByApp = {};
-      for (const entry of vaultEntries.value) {
-        if (!existingIds.has(entry.id)) {
-          if (!newEntriesByApp[entry.appId]) {
-            newEntriesByApp[entry.appId] = [];
-          }
-
-          newEntriesByApp[entry.appId].push(entry.id);
-        }
-      }
-
-      for (const { appId, index } of pendingDrafts) {
-        const item = model.value.find(i => i.appId === appId);
-        const newIds = newEntriesByApp[appId] || [];
-        const createdId = newIds[newIds.length - index];
-        if (item && createdId) {
-          item.vaultEntries[index - 1] = createdId;
-        }
-      }
-
       // Save partner-encrypted values for existing entries
       await Promise.all(partnerEncrypted.map(({ vaultEntryId, value }) =>
         new VaultEntry(vaultEntryId).addValue(user.value.id, value)
@@ -329,8 +391,7 @@
 
       // Save partner-encrypted values for newly created entries
       await Promise.all(pendingDrafts.map(async ({ appId, index, value }) => {
-        const item = model.value.find(i => i.appId === appId);
-        const vaultEntryId = item?.vaultEntries?.[index - 1];
+        const vaultEntryId = rowEntryId(appId, index);
         if (!vaultEntryId) {
           return;
         }
@@ -420,6 +481,14 @@
       >
         <dialog-vault-unlocker @unlocked="validPassword = true" />
         <v-container v-if="validPassword">
+          <div class="d-flex align-start ga-2 mb-3 text-caption text-medium-emphasis">
+            <v-icon
+              icon="mdi-information-outline"
+              size="small"
+            />
+            <span>Select a vault entry or enter a new key for each app. Change the type via the icon. If a single key activates multiple apps, enter it for each app.</span>
+          </div>
+
           <template
             v-for="item in sortedModel"
             :key="item.appId"
@@ -504,7 +573,6 @@
                     class="d-flex align-center ga-1"
                   >
                     <v-select
-                      v-model="item.vaultEntries[idx-1]"
                       clearable
                       density="compact"
                       :disabled="missingPartnerVault || isRowBusy(item.appId, idx)"
@@ -513,7 +581,9 @@
                       item-value="id"
                       :items="vaultEntries.filter(entry => entry.appId === item.appId)"
                       :label="`${getOnlyAppTitle(item.appId)}${item.total > 1 ? ' #' + idx : ''}`"
+                      :model-value="item.vaultEntries[idx-1]"
                       variant="outlined"
+                      @update:model-value="entryId => applyVaultEntry(item.appId, idx, entryId)"
                     />
                     <v-btn
                       v-tooltip:left="'Add vault entry'"

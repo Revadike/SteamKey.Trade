@@ -3,6 +3,8 @@
 
   const { search } = useSearchApps();
 
+  const emit = defineEmits(['select']);
+
   const selected = defineModel({
     default: null,
     type: [String, Number]
@@ -40,6 +42,15 @@
   const onSearch = (searchTerm) => {
     debouncedFetchSuggestions(searchTerm);
   };
+
+  const onUpdate = (value) => {
+    const suggestion = suggestions.value.find(item => item.value === value);
+    suggestions.value = [];
+
+    if (suggestion) {
+      emit('select', { appid: suggestion.value, title: suggestion.title });
+    }
+  };
 </script>
 
 <template>
@@ -53,7 +64,7 @@
     placeholder="Type to search..."
     v-bind="$attrs"
     @click:clear="suggestions = []"
-    @update:model-value="suggestions = []"
+    @update:model-value="onUpdate"
     @update:search="onSearch"
   >
     <template #item="{ item: { title, value }, props: itemProps }">

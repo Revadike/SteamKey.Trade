@@ -1,3 +1,7 @@
+## December 23, 2026
+
+* Support keys that activate multiple apps when importing, adding and trading vault entries
+
 ## December 22, 2026
 
 * Fixed browser back navigation being blocked while a notification is visible

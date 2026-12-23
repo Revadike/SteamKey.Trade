@@ -227,7 +227,36 @@
   const hasUnresolvedMatches = computed(() => unresolvedMatches.value > 0);
 
   const setImports = (items) => {
-    imports.value = items;
+    imports.value = items.map(item => ({
+      ...item,
+      appids: item.appids?.length ? item.appids : (item.appid ? [Number(item.appid)] : [])
+    }));
+  };
+
+  // Adding an app to a key that already has an empty import card merges that card
+  const setImportApps = (item, appids) => {
+    const added = appids.filter(appId => !item.appids.includes(appId));
+    const skipped = [];
+
+    for (const appId of added) {
+      const other = imports.value.find(entry => entry !== item && Number(entry.appid) === appId);
+      if (!other) {
+        continue;
+      }
+
+      if (other.values.some(Boolean)) {
+        skipped.push(appId);
+        continue;
+      }
+
+      imports.value = imports.value.filter(entry => entry !== other);
+    }
+
+    item.appids = appids.filter(appId => !skipped.includes(appId));
+
+    if (skipped.length) {
+      snackbarStore.set('warning', 'That app already has keys in this import');
+    }
   };
 
   const itemTags = item => getItemTags(item);
@@ -255,11 +284,12 @@
       const linkedImports = imports.value.filter(item => item.appid !== null);
 
       const vaultEntries = linkedImports.filter(item => item.values.filter(Boolean).length > 0);
-      const vaultCount = vaultEntries.reduce((acc, item) => acc + item.values.length, 0);
+      const vaultCount = vaultEntries.reduce((acc, item) => acc + item.values.length * (item.appids?.length || 1), 0);
 
       let tradelistCount = linkedImports.length;
       if (linkedImports.length > 0) {
-        const appids = linkedImports.map(item => parseInt(item.appid));
+        const appids = [...new Set(linkedImports.flatMap(item => item.appids?.length ? item.appids : [parseInt(item.appid)]))];
+        tradelistCount = appids.length;
         const collection = await Collection.getMasterTradelist(supabase, user.id);
         const existingAppids = await Collection.getMasterCollectionsApps(supabase, user.id).then(({ tradelist }) => tradelist || []);
         const newAppids = appids.filter(appid => !existingAppids.includes(appid));
@@ -326,6 +356,7 @@
 
   const changeTo = ({ item, score, quality }, index) => {
     imports.value[index].appid = item.appid;
+    imports.value[index].appids = [item.appid];
     imports.value[index].name = item.names[0];
     imports.value[index].score = score;
     imports.value[index].quality = quality ?? null;
@@ -660,21 +691,13 @@
                 class="position-relative"
                 rounded
               >
-                <nuxt-link
+                <vault-key-apps
                   v-if="item.raw.appid"
-                  rel="noopener"
-                  target="_blank"
-                  :to="`/app/${item.raw.appid}`"
-                >
-                  <v-img
-                    v-ripple
-                    :alt="item.raw.name"
-                    cover
-                    height="150"
-                    lazy-src="/applogo.svg"
-                    :src="`https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${item.raw.appid}/header.jpg`"
-                  />
-                </nuxt-link>
+                  :disabled="step === 4"
+                  :model-value="item.raw.appids"
+                  :titles="{ [item.raw.appid]: item.raw.name }"
+                  @update:model-value="appids => setImportApps(item.raw, appids)"
+                />
                 <v-img
                   v-else
                   :alt="item.raw.name"
@@ -697,50 +720,6 @@
                     >{{ matchMeta(item.raw).suffix }}</span>
                   </template>
                   <template #title>
-                    <v-menu location="bottom">
-                      <template #activator="{ props }">
-                        <v-btn
-                          v-bind="props"
-                          class="position-absolute top-0 right-0"
-                          icon="mdi-dots-vertical"
-                          :ripple="false"
-                          style="z-index: 1;"
-                          variant="plain"
-                        />
-                      </template>
-
-                      <v-list>
-                        <v-list-item
-                          class="bg-error text-center"
-                          @click="() => imports.splice((page - 1) * itemsPerPage + i, 1)"
-                        >
-                          <v-list-item-title>
-                            <v-icon
-                              class="mt-n1"
-                              icon="mdi-delete"
-                              size="small"
-                              start
-                            />
-                            <strong class="text-button">Delete</strong>
-                          </v-list-item-title>
-                        </v-list-item>
-                        <v-list-item
-                          v-for="(suggestion, index) in item.raw.suggestions"
-                          :key="index"
-                          :disabled="suggestion.item.appid === item.raw.appid"
-                          width="240px"
-                          @click="changeTo(suggestion, (page - 1) * itemsPerPage + i)"
-                        >
-                          <v-list-item-title>
-                            {{ suggestion.item.names[0] || `Unknown App ${suggestion.item.appid}` }}
-                          </v-list-item-title>
-                          <v-list-item-subtitle>
-                            <span :class="`text-${suggestion.quality?.color || 'info'}`">{{ suggestion.quality?.label ?? 'Match' }}</span>
-                            | AppID: {{ suggestion.item.appid }}
-                          </v-list-item-subtitle>
-                        </v-list-item>
-                      </v-list>
-                    </v-menu>
                     <div class="d-flex align-center justify-space-between">
                       <strong
                         class="text-h6 text-truncate"
@@ -748,6 +727,49 @@
                       >
                         {{ item.raw.name }}
                       </strong>
+                      <v-menu location="bottom end">
+                        <template #activator="{ props }">
+                          <v-btn
+                            v-bind="props"
+                            icon="mdi-dots-vertical"
+                            :ripple="false"
+                            size="small"
+                            variant="plain"
+                          />
+                        </template>
+
+                        <v-list>
+                          <v-list-item
+                            class="bg-error text-center"
+                            @click="() => imports.splice((page - 1) * itemsPerPage + i, 1)"
+                          >
+                            <v-list-item-title>
+                              <v-icon
+                                class="mt-n1"
+                                icon="mdi-delete"
+                                size="small"
+                                start
+                              />
+                              <strong class="text-button">Delete</strong>
+                            </v-list-item-title>
+                          </v-list-item>
+                          <v-list-item
+                            v-for="(suggestion, index) in item.raw.suggestions"
+                            :key="index"
+                            :disabled="suggestion.item.appid === item.raw.appid"
+                            width="240px"
+                            @click="changeTo(suggestion, (page - 1) * itemsPerPage + i)"
+                          >
+                            <v-list-item-title>
+                              {{ suggestion.item.names[0] || `Unknown App ${suggestion.item.appid}` }}
+                            </v-list-item-title>
+                            <v-list-item-subtitle>
+                              <span :class="`text-${suggestion.quality?.color || 'info'}`">{{ suggestion.quality?.label ?? 'Match' }}</span>
+                              | AppID: {{ suggestion.item.appid }}
+                            </v-list-item-subtitle>
+                          </v-list-item>
+                        </v-list>
+                      </v-menu>
                     </div>
                   </template>
                 </v-list-item>

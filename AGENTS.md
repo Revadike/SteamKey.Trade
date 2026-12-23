@@ -107,6 +107,7 @@ When writing a raw Supabase PostgREST SDK query (`supabase.from(...)`), consider
 - Login is Steam OpenID → `login` edge function → `supabase.auth.verifyOtp({ token_hash, type: 'email' })`. Redirects are handled by Nuxt middleware (`supabase.redirect: false`); the intended path is stored as `auth.fromPath`. Protected pages use `definePageMeta({ middleware: 'authenticated' })`.
 - `useAuthStore` holds the user, preferences, notification count, and the vault password with an expiry timer. `app/plugins/02.auth.js` forwards `onAuthStateChange`; the store clears Nuxt data so per-user caches do not leak.
 - Vault values are encrypted in the browser; the server only stores ciphertext. The RSA private key is encrypted with the vault password (PBKDF2 + AES) in `credentials`, and the public key lives on the user. `reset_vault` is a privileged RPC; after it succeeds the client clears the password and public key and calls `clearNuxtData()`.
+- Vault entries stay per-app. A key that activates several apps is stored as one entry per app sharing a `group_id` (a lone entry is a group of one): deleting any entry deletes its group, and trade completion exchanges every entry of a group as a whole. `VaultKeyApps` (app picker and split header) is shared by the Add Vault Entries dialog and the vault import cards, and `DialogVaultSelector` keeps rows of a grouped key in sync.
 
 ## Definition of done
 
