@@ -44,13 +44,13 @@
 
     <v-divider />
 
-    <v-card-text class="offer-shape__body d-flex flex-column pa-0">
+    <v-card-text class="offer-shape__body pa-0">
       <template
         v-for="(side, index) in sides"
         :key="side.key"
       >
         <div class="offer-side">
-          <div class="d-flex align-center justify-space-between ga-2">
+          <div class="offer-side__header d-flex align-center justify-space-between ga-2">
             <span class="offer-side__label text-overline d-flex align-center ga-1">
               <v-icon
                 :icon="sideMeta[side.key].icon"
@@ -91,84 +91,86 @@
             @update:model-value="value => emit('update:total', side.key, value)"
           />
 
-          <div
-            v-if="!side.apps.length"
-            class="offer-side__empty text-medium-emphasis"
-          >
-            <v-icon
-              icon="mdi-gamepad-variant-outline"
-              size="22"
-            />
-            <span class="text-caption">Select apps to trade</span>
-          </div>
-
-          <div
-            v-else
-            class="app-tiles"
-            :style="getTilesStyle(side.apps.length)"
-          >
+          <div class="offer-side__content">
             <div
-              v-for="app in side.apps"
-              :key="app.id"
-              class="app-tile"
+              v-if="!side.apps.length"
+              class="offer-side__empty text-medium-emphasis"
             >
-              <v-btn
-                v-tooltip:top="`Remove ${app.title || `Unknown app ${app.id}`}`"
-                class="app-tile__remove"
-                icon="mdi-close"
-                size="x-small"
-                @click.stop="emit('remove', side.key, app.id)"
-              />
               <v-icon
-                v-if="side.mandatory.includes(app.id)"
-                v-tooltip:top="'Always included in this trade'"
-                class="app-tile__lock"
-                color="warning"
-                icon="mdi-lock"
-                size="12"
+                icon="mdi-gamepad-variant-outline"
+                size="22"
               />
-              <nuxt-link
-                class="app-tile__media d-block"
-                rel="noopener"
-                target="_blank"
-                :to="`/app/${app.id}`"
+              <span class="text-caption">Select apps to trade</span>
+            </div>
+
+            <div
+              v-else
+              class="app-tiles"
+              :style="getTilesStyle(side.apps.length)"
+            >
+              <div
+                v-for="app in side.apps"
+                :key="app.id"
+                class="app-tile"
               >
-                <v-img
-                  v-ripple
-                  v-tooltip:top="app.title || `Unknown app ${app.id}`"
-                  :alt="app.title"
-                  class="h-100 w-100"
-                  cover
-                  lazy-src="/applogo.svg"
-                  :src="app.header || `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${app.id}/header.jpg`"
+                <v-btn
+                  v-tooltip:top="`Remove ${app.title || `Unknown app ${app.id}`}`"
+                  class="app-tile__remove"
+                  icon="mdi-close"
+                  size="x-small"
+                  @click.stop="emit('remove', side.key, app.id)"
                 />
-              </nuxt-link>
-              <v-number-input
-                control-variant="split"
-                density="compact"
-                hide-details
-                inset
-                :min="1"
-                :model-value="getCopies(side, app.id)"
-                tile
-                variant="solo"
-                @update:model-value="value => updateCopies(side, app.id, value)"
-              >
-                <template #decrement="{ props }">
-                  <v-btn
-                    v-bind="props"
-                    density="comfortable"
-                    size="small"
+                <v-icon
+                  v-if="side.mandatory.includes(app.id)"
+                  v-tooltip:top="'Always included in this trade'"
+                  class="app-tile__lock"
+                  color="warning"
+                  icon="mdi-lock"
+                  size="12"
+                />
+                <nuxt-link
+                  class="app-tile__media d-block"
+                  rel="noopener"
+                  target="_blank"
+                  :to="`/app/${app.id}`"
+                >
+                  <v-img
+                    v-ripple
+                    v-tooltip:top="app.title || `Unknown app ${app.id}`"
+                    :alt="app.title"
+                    class="h-100 w-100"
+                    cover
+                    lazy-src="/applogo.svg"
+                    :src="app.header || `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${app.id}/header.jpg`"
                   />
-                </template>
-                <template #increment="{ props }">
-                  <v-btn
-                    v-bind="props"
-                    density="comfortable"
-                    size="small"
-                  />
-                </template>
-              </v-number-input>
+                </nuxt-link>
+                <v-number-input
+                  control-variant="split"
+                  density="compact"
+                  hide-details
+                  inset
+                  :min="1"
+                  :model-value="getCopies(side, app.id)"
+                  tile
+                  variant="solo"
+                  @update:model-value="value => updateCopies(side, app.id, value)"
+                >
+                  <template #decrement="{ props }">
+                    <v-btn
+                      v-bind="props"
+                      density="comfortable"
+                      size="small"
+                    />
+                  </template>
+                  <template #increment="{ props }">
+                    <v-btn
+                      v-bind="props"
+                      density="comfortable"
+                      size="small"
+                    />
+                  </template>
+                </v-number-input>
+              </div>
             </div>
           </div>
         </div>
@@ -201,14 +203,11 @@
     }
 
     .offer-shape__body {
+      display: grid;
+      grid-template-rows: 1fr auto 1fr;
+      flex: 1 1 auto;
       min-height: 0;
-      justify-content: safe center;
-      overflow-x: hidden;
-
-      @media (min-width: 1280px) {
-        overflow-y: auto;
-        scrollbar-width: thin;
-      }
+      overflow: hidden;
     }
   }
 
@@ -256,13 +255,27 @@
     }
   }
 
+  .offer-side__header {
+    flex-shrink: 0;
+  }
+
   .offer-side__slider {
     margin: 2px 0 10px;
-    flex-grow: 0;
+    flex: 0 0 auto;
 
     ::v-deep(.v-slider-thumb__surface) {
       box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
     }
+  }
+
+  .offer-side__content {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-width: thin;
   }
 
   .offer-side__empty {
@@ -270,26 +283,25 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    flex-grow: 1;
+    flex: 1 1 auto;
     gap: 2px;
+    width: 100%;
+    min-height: 0;
     padding: 18px 0;
     border: 1px dashed rgba(var(--v-border-color), calc(var(--v-border-opacity) * 2));
     border-radius: 8px;
   }
 
   .offer-side {
-    margin: 16px 36px 36px 36px;
     display: flex;
     flex-direction: column;
-    flex: 0 0 auto;
-
-    &:has(.offer-side__empty) {
-      flex-grow: 1;
-    }
+    min-height: 0;
+    padding: 16px 36px;
+    overflow: hidden;
   }
 
   .offer-divider {
-    margin: 16px 0 0 0;
+    margin: 0;
     flex-shrink: 0;
     opacity: 0.8;
 
@@ -301,9 +313,12 @@
   .app-tiles {
     display: flex;
     flex-wrap: wrap;
+    flex-shrink: 0;
     gap: 8px;
     justify-content: center;
     align-content: flex-start;
+    width: 100%;
+    margin: auto 0;
   }
 
   .app-tile {
