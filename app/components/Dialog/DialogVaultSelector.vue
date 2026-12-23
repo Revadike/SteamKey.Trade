@@ -18,10 +18,9 @@
     default: () => []
   });
 
-  const { decrypt, encrypt } = useVaultSecurity();
-  const { user: authUser, password } = toRefs(useAuthStore());
+  const { decrypt, encrypt, isUnlocked, maskedValue } = useVaultSecurity();
+  const { user: authUser } = toRefs(useAuthStore());
   const hasVault = computed(() => !!authUser.value?.publicKey);
-  const validPassword = ref(!!password.value);
   const snackbarStore = useSnackbarStore();
   const supabase = useSupabaseClient();
   const { VaultEntry } = useORM();
@@ -117,7 +116,7 @@
     vaultEntries.value = await VaultEntry.getValues(supabase, authUser.value.id, true, onlyAppIds.value, authUser.value.id);
     vaultEntries.value = await Promise.all(vaultEntries.value.map(async entry => ({
       ...entry,
-      value: password.value ? await decrypt(entry.value, password.value) : '********'
+      value: isUnlocked.value ? await decrypt(entry.value) : maskedValue
     })));
   };
 
@@ -175,13 +174,10 @@
   watch([
     isOpen,
     () => model.value,
-    () => validPassword.value
+    () => isUnlocked.value
   ], async () => {
-    if (!isOpen.value) {
-      return;
-    }
-
-    if (!validPassword.value) {
+    if (!isOpen.value || !isUnlocked.value) {
+      vaultEntries.value = [];
       return;
     }
 
@@ -271,6 +267,11 @@
   };
 
   const submit = async () => {
+    if (!isUnlocked.value) {
+      snackbarStore.set('error', 'Unlock your vault to continue');
+      return;
+    }
+
     if (isIncomplete.value) {
       snackbarStore.set('error', 'Please select a vault entry for each app');
       return;
@@ -479,8 +480,8 @@
         v-else-if="authUser.publicKey"
         class="pa-0"
       >
-        <dialog-vault-unlocker @unlocked="validPassword = true" />
-        <v-container v-if="validPassword">
+        <dialog-vault-unlocker />
+        <v-container v-if="isUnlocked">
           <div class="d-flex align-start ga-2 mb-3 text-caption text-medium-emphasis">
             <v-icon
               icon="mdi-information-outline"
@@ -707,7 +708,7 @@
           <v-spacer />
           <v-btn
             color="primary"
-            :disabled="!validPassword || isIncomplete || loading || missingPartnerVault"
+            :disabled="!isUnlocked || isIncomplete || loading || missingPartnerVault"
             :loading="loading"
             variant="tonal"
             @click="submit"

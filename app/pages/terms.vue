@@ -12,7 +12,7 @@
   <s-page-content :breadcrumbs="breadcrumbs">
     <v-container>
       <h1>{{ title }}</h1>
-      <p>Last updated: April 5, 2025</p>
+      <p>Last updated: December 23, 2026</p>
     </v-container>
 
     <v-container>
@@ -31,7 +31,7 @@
       <h2>3. User Accounts</h2>
       <p>3.1. Authentication is handled through Steam OpenID. By logging in, you grant us access to your public Steam profile information.</p>
       <p>3.2. You are responsible for maintaining the confidentiality of your account and password for any associated services (such as your encrypted vault).</p>
-      <p>3.3. We cannot and will not recover lost vault passwords, as these are used for encryption and are not stored on our servers.</p>
+      <p>3.3. We cannot and will not recover lost vault passwords, as these are used for encryption and are not stored on our servers. An optional vault password hint, if you provide one, is stored unencrypted and is accessible to us.</p>
       <p>3.4. We reserve the right to suspend or terminate your account at our sole discretion if you violate these Terms or engage in behavior that poses a risk to the platform or its users.</p>
     </v-container>
 
@@ -72,7 +72,7 @@
       <p>7.2. User data is stored in a database and may be retained indefinitely.</p>
       <p>7.3. The platform integrates with third-party services and APIs. We are not responsible for the privacy practices or content of these third-party services.</p>
       <p>7.4. For GDPR-related requests, please contact: revadike@outlook.com</p>
-      <p>7.5. Your encrypted vault data remains private and inaccessible to us. We do not store or have access to vault passwords.</p>
+      <p>7.5. Your encrypted vault data remains private and inaccessible to us. We do not store or have access to vault passwords. An optional vault password hint, if you provide one, is stored unencrypted and is accessible to us.</p>
     </v-container>
 
     <v-container>

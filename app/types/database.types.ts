@@ -340,21 +340,33 @@ export type Database = {
         Row: {
           created_at: string | null
           encrypted_data: string
+          hint: string | null
           iv: string
+          salt: string | null
+          updated_at: string | null
           user_id: string
+          version: number
         }
         ComputedFields: never
         Insert: {
           created_at?: string | null
           encrypted_data: string
+          hint?: string | null
           iv: string
+          salt?: string | null
+          updated_at?: string | null
           user_id: string
+          version?: number
         }
         Update: {
           created_at?: string | null
           encrypted_data?: string
+          hint?: string | null
           iv?: string
+          salt?: string | null
+          updated_at?: string | null
           user_id?: string
+          version?: number
         }
         Relationships: [
           {
@@ -1245,6 +1257,15 @@ export type Database = {
         Returns: undefined
       }
       app_title_match_score: { Args: { p_query: string, p_title: string }, Returns: number }
+      apply_matches_delta: {
+        Args: {
+          p_app_ids: number[]
+          p_is_insert: boolean
+          p_type: Database['public']['Enums']['collection_type']
+          p_user_id: string
+        }
+        Returns: undefined
+      }
       bulk_insert: { Args: { p_records: Json, p_table: string }, Returns: undefined }
       bulk_remove_collection_apps: {
         Args: { p_apps: number[], p_collection_id: string }

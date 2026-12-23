@@ -4,6 +4,8 @@
 * Filter matches by specific Have and Want apps, partner region, Discord notifications, and custom wishlist collections
 * Sort matches by last online, completed trades, or best match, with partner activity and region badges shown directly on match cards
 * Support keys that activate multiple apps when importing, adding and trading vault entries
+* Vault passwords are now more secure and support an optional hint
+* Change your vault password without resetting your vault, or lock/reset it from the new vault management dialog
 
 ## December 22, 2026
 

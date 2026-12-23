@@ -3,17 +3,20 @@
   import { formatNumber, formatDate } from '~/assets/js/format';
 
   const snackbarStore = useSnackbarStore();
-  const { user, password } = storeToRefs(useAuthStore());
-  const { decrypt } = useVaultSecurity();
+  const { user } = storeToRefs(useAuthStore());
+  const { isUnlocked, decrypt, maskedValue } = useVaultSecurity();
   const { App, VaultEntry, Trade } = useORM();
 
-  const route = useRoute();
   const supabase = useSupabaseClient();
 
   const table = ref(null);
+  const appsTable = ref(null);
   const activeTab = useSearchParam('tab', 'unsent');
   const activeApp = useSearchParam('appid', null);
+  const activeAction = useSearchParam('action', null);
   const activeDialog = ref(false);
+  const manageDialog = ref(false);
+  const pageMounted = ref(false);
 
   // Reset active app when tab changes
   watch(activeTab, () => {
@@ -119,13 +122,18 @@
   const mapItem = async (item) => {
     const entry = item[VaultEntry.table];
     const groupMembers = await getGroupApps(entry[VaultEntry.fields.groupId]);
+    const value = isUnlocked.value ? await decrypt(item[VaultEntry.values.fields.value]) : maskedValue;
 
     return {
       ...item,
       groupApps: groupMembers.filter(({ appId }) => appId !== entry[VaultEntry.fields.appId]),
-      [VaultEntry.values.fields.value]: password.value ? await decrypt(item[VaultEntry.values.fields.value], password.value) : '********'
+      [VaultEntry.values.fields.value]: isUnlocked.value ? value : maskedValue
     };
   };
+
+  watch(isUnlocked, () => {
+    table.value?.remap?.();
+  });
 
   const vaultQuickFilters = computed(() => {
     if (activeTab.value !== 'received') {
@@ -183,13 +191,68 @@
     activeDialog.value = false;
   };
 
+  const onVaultReset = async () => {
+    manageDialog.value = false;
+    await Promise.all([
+      appsTable.value?.refresh?.(),
+      refresh()
+    ]);
+  };
+
+  // The open dialog is mirrored in the ?action query parameter.
+  const syncDialogsFromRoute = () => {
+    if (!pageMounted.value) {
+      return;
+    }
+
+    if (activeAction.value === 'manage' && user.value?.publicKey) {
+      manageDialog.value = true;
+    } else if (manageDialog.value) {
+      manageDialog.value = false;
+    }
+
+    if (activeAction.value === 'add' && activeApp.value && user.value?.publicKey) {
+      activeDialog.value = true;
+    } else if (activeDialog.value) {
+      activeDialog.value = false;
+    }
+  };
+
+  watch([activeAction, () => user.value?.publicKey, pageMounted], syncDialogsFromRoute);
+
+  // Close the add-entries dialog when the active app is cleared.
+  watch(activeApp, (appid) => {
+    if (!appid && activeDialog.value) {
+      activeDialog.value = false;
+    }
+  });
+
+  watch(manageDialog, (open) => {
+    if (open) {
+      if (activeAction.value !== 'manage') {
+        activeAction.value = 'manage';
+      }
+    } else if (activeAction.value === 'manage') {
+      activeAction.value = null;
+    }
+  });
+
+  watch(activeDialog, (open) => {
+    if (open) {
+      if (activeAction.value !== 'add') {
+        activeAction.value = 'add';
+      }
+    } else if (activeAction.value === 'add') {
+      activeAction.value = null;
+    }
+  });
+
   onMounted(() => {
     window.addEventListener('keydown', clearApp);
+    pageMounted.value = true;
 
     // Open after mount so the dialog's overlay root exists.
-    if (route.query.appid && route.query.action === 'add') {
-      activeDialog.value = true;
-    }
+    syncDialogsFromRoute();
   });
 
   onBeforeUnmount(() => {
@@ -197,11 +260,19 @@
   });
 
   const copy = (value) => {
+    if (!isUnlocked.value) {
+      return;
+    }
+
     navigator.clipboard.writeText(value);
     snackbarStore.set('success', 'Copied to clipboard');
   };
 
   const reveal = async (item) => {
+    if (!isUnlocked.value) {
+      return;
+    }
+
     const instance = new VaultEntry(item[VaultEntry.table][VaultEntry.fields.id]);
     instance.revealedAt = new Date();
     await instance.save();
@@ -210,6 +281,11 @@
 
   const exporting = ref(false);
   const exportVault = async () => {
+    if (!isUnlocked.value) {
+      snackbarStore.set('warning', 'Unlock your vault to export your entries');
+      return;
+    }
+
     exporting.value = true;
 
     const { data: rawData, error } = await supabase.rpc('get_vault_entries', {
@@ -227,7 +303,7 @@
 
     const data = await Promise.all(rawData.map(async item => ({
       ...item,
-      [VaultEntry.values.fields.value]: password.value ? await decrypt(item[VaultEntry.values.fields.value], password.value) : '********',
+      [VaultEntry.values.fields.value]: await decrypt(item[VaultEntry.values.fields.value]),
       [VaultEntry.fields.tradeId]: item[VaultEntry.fields.tradeId]
         ? new URL(`/trade/${item[VaultEntry.fields.tradeId]}`, window.location.origin).href
         : '',
@@ -266,26 +342,6 @@
 
 <template>
   <s-page-content :breadcrumbs="breadcrumbs">
-    <template #breadcrumbs="{ breadcrumbs: items }">
-      <div class="d-flex align-center flex-wrap ga-2">
-        <v-breadcrumbs
-          :items="items"
-          :max-items="items.length"
-        />
-        <span
-          v-tooltip:top="'Even if the whole database leaks, your vault stays secret. The real risk is forgetting, leaking, or using a weak password.'"
-          class="text-warning text-no-wrap d-flex align-center cursor-help"
-        >
-          <v-icon
-            class="mr-1"
-            color="warning"
-            icon="mdi-alert"
-            size="x-small"
-          />
-          Use with caution
-        </span>
-      </div>
-    </template>
     <template #actions>
       <v-btn
         to="/vault/import"
@@ -298,7 +354,7 @@
         Import
       </v-btn>
       <v-btn
-        :disabled="exporting"
+        :disabled="exporting || !isUnlocked"
         :loading="exporting"
         variant="flat"
         @click="() => exportVault()"
@@ -309,6 +365,25 @@
         />
         Export
       </v-btn>
+      <dialog-vault-manage
+        v-if="user?.publicKey"
+        v-model="manageDialog"
+        @reset="onVaultReset"
+      >
+        <template #activator="attrs">
+          <!-- Fixed box centers the gear on the Vault Entries + button column -->
+          <span
+            class="d-flex align-center justify-center"
+            style="width: 40px; height: 36px; margin-left: auto; margin-right: 4px;"
+          >
+            <v-icon
+              v-bind="attrs.props"
+              icon="mdi-cog"
+              variant="text"
+            />
+          </span>
+        </template>
+      </dialog-vault-manage>
     </template>
 
     <div class="d-flex flex-grow-1">
@@ -384,6 +459,7 @@
             <v-window>
               <v-window-item class="h-100">
                 <table-apps
+                  ref="appsTable"
                   class="h-100"
                   :default-sort-by="[{ key: App.fields.title, order: 'asc' }]"
                   filters-in-url
@@ -481,7 +557,7 @@
 
                 <template #[`item.${VaultEntry.values.fields.value}`]="{ item }">
                   <v-btn
-                    v-if="!item[VaultEntry.table][VaultEntry.fields.revealedAt] && activeTab === 'received'"
+                    v-if="isUnlocked && !item[VaultEntry.table][VaultEntry.fields.revealedAt] && activeTab === 'received'"
                     class="font-weight-bold"
                     variant="tonal"
                     @click="() => reveal(item)"
@@ -496,20 +572,21 @@
                     v-else
                     density="compact"
                     hide-details
-                    :model-value="item[VaultEntry.values.fields.value]"
+                    :model-value="isUnlocked ? item[VaultEntry.values.fields.value] : maskedValue"
                     readonly
                     style="min-width: 180px;"
                     variant="filled"
                   >
                     <template #append-inner>
                       <v-icon
+                        v-if="isUnlocked"
                         v-tooltip:top="'Copy'"
                         class="cursor-pointer"
                         icon="mdi-content-copy"
                         @click="() => copy(item[VaultEntry.values.fields.value])"
                       />
                       <v-icon
-                        v-if="item[VaultEntry.table][VaultEntry.fields.type] === VaultEntry.enums.type.key"
+                        v-if="isUnlocked && item[VaultEntry.table][VaultEntry.fields.type] === VaultEntry.enums.type.key"
                         v-tooltip:top="'Register key on Steam'"
                         class="cursor-pointer"
                         icon="mdi-web"
@@ -573,6 +650,6 @@
       </v-row>
     </div>
 
-    <dialog-vault-unlocker />
+    <dialog-vault-unlocker :suppressed="manageDialog" />
   </s-page-content>
 </template>

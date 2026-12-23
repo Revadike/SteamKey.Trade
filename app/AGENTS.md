@@ -65,7 +65,7 @@ const { data: counts, refresh } = useSupabaseData('vault-counts');
 - User feedback: `snackbarStore.set('success' | 'error' | 'warning' | 'info', message)` (the default type is `info`).
 - Dialogs: use `<s-dialog>` (a `v-dialog` wrapper) and control it with `useDialog('<ref>')` (`app/composables/dialog.js`) — `open`/`close`/`toggle`, `loading`, `onSubmit` feedback and `autoOpen`. Never open a dialog during setup: Vuetify's `block` scroll strategy throws when the overlay root does not exist yet.
 - URL-backed UI state: `useSearchParam(key, default, { get, set })`.
-- Vault values are only readable while the password is unlocked; handle the masked/locked state and never persist the password.
+- Vault values are only readable while the vault is unlocked (`useVaultSecurity().isUnlocked`); handle the masked/locked state, never persist the raw password or private key, and let `useVaultSecurity()` own unlock/lock/expiry state.
 
 ## Style: only the non-obvious parts
 
@@ -119,7 +119,7 @@ Non-obvious traps:
 - No TypeScript in app code, and never edit `app/types/database.types.ts` or `.nuxt/**`.
 - Do not read `err.message` directly in new components or pages.
 - Do not add SSR-only fetching — the app is client-rendered (`ssr: false`).
-- Do not re-enable `experimental.entryImportMap` without testing Firefox with extensions, or persist the vault password.
+- Do not re-enable `experimental.entryImportMap` without testing Firefox with extensions, or persist the vault password or private key.
 
 ### Ask first
 

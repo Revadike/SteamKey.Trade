@@ -1,6 +1,33 @@
-let expirer = null;
 let userChannel = null;
 let activeUserId = null;
+
+const LEGACY_PASSWORD_FIELDS = ['password', 'passwordExpiry'];
+
+const clearLegacyPersistedPassword = () => {
+  if (typeof localStorage === 'undefined') {
+    return;
+  }
+
+  try {
+    const stored = localStorage.getItem('auth');
+    if (!stored) {
+      return;
+    }
+
+    const state = JSON.parse(stored);
+    if (!state || typeof state !== 'object' || !LEGACY_PASSWORD_FIELDS.some(field => field in state)) {
+      return;
+    }
+
+    for (const field of LEGACY_PASSWORD_FIELDS) {
+      delete state[field];
+    }
+
+    localStorage.setItem('auth', JSON.stringify(state));
+  } catch (error) {
+    console.warn('Failed to remove legacy vault password from storage:', error);
+  }
+};
 
 /**
  * Store your authentication state data.
@@ -9,17 +36,18 @@ let activeUserId = null;
  *   user: null | Object
  *   preferences: null | Object
  *   fromPath: null | string,
- *   password: null | string,
- *   passwordExpiry: null | Number
+ *   notificationCount: number
  * }>}
  */
 export const useAuthStore = defineStore('auth', () => {
+  clearLegacyPersistedPassword();
+
   const user = ref(null);
   const preferences = ref(null);
   const fromPath = ref(null);
-  const password = ref(null);
-  const passwordExpiry = ref(null);
   const notificationCount = ref(0);
+
+  const { lock, restore } = useVaultSecurity();
 
   const isLoggedIn = computed(() => !!user.value);
 
@@ -31,26 +59,6 @@ export const useAuthStore = defineStore('auth', () => {
     const { User } = useORM();
     return new User(user.value);
   });
-
-  const setPassword = (pwd, expiresIn) => {
-    password.value = pwd || null;
-    if (expirer) {
-      clearTimeout(expirer);
-      expirer = null;
-    }
-
-    // Reset persisted expiry metadata unless a new valid timeout is provided.
-    passwordExpiry.value = null;
-
-    if (typeof expiresIn === 'number' && Number.isFinite(expiresIn) && expiresIn > 0) {
-      passwordExpiry.value = Date.now() + expiresIn;
-      expirer = setTimeout(() => {
-        password.value = null;
-        passwordExpiry.value = null;
-        expirer = null;
-      }, expiresIn);
-    }
-  };
 
   const setUser = (userData) => {
     user.value = userData;
@@ -134,23 +142,26 @@ export const useAuthStore = defineStore('auth', () => {
     activeUserId = newUser?.id ?? null;
     const gotLoggedIn = !oldUser && !!newUser;
     const gotLoggedOut = !!oldUser && !newUser;
+    const gotSwitchedUser = !!oldUser && !!newUser && oldUser.id !== newUser.id;
 
-    if (gotLoggedOut) {
+    if (gotLoggedOut || gotSwitchedUser) {
       userChannel = null;
       supabase.removeAllChannels();
       setUser(null);
       setPreferences(null);
-      setPassword(null);
       setNotificationCount(0);
+      lock();
 
       collectionsStore.reset();
 
       clearNuxtData(); // Remove personalized (or anonymous) cached data
+    }
 
-      navigateTo(fromPath.value || '/');
-    } else if (gotLoggedIn) {
+    if (gotLoggedIn) {
       clearNuxtData(); // Remove personalized (or anonymous) cached data
+    }
 
+    if (gotLoggedIn || gotSwitchedUser) {
       refreshUser(newUser.id).then(() => {
         collectionsStore.refresh();
         collectionsStore.subscribe();
@@ -162,6 +173,10 @@ export const useAuthStore = defineStore('auth', () => {
         setPreferences(prefs);
       });
 
+      restore(newUser.id).catch(error => console.error('Error restoring vault key:', error));
+
+      navigateTo(fromPath.value || '/');
+    } else if (gotLoggedOut) {
       navigateTo(fromPath.value || '/');
     } else if (newUser) {
       // Restored session, e.g. on page load: reload the profile so changes made on other devices are picked up
@@ -170,16 +185,8 @@ export const useAuthStore = defineStore('auth', () => {
 
       collectionsStore.refresh();
       collectionsStore.subscribe();
-    }
 
-    // Restore the password expiry timer
-    if (password.value && passwordExpiry.value) {
-      const expiresIn = passwordExpiry.value - Date.now();
-      if (expiresIn > 0) {
-        setPassword(password.value, expiresIn);
-      } else {
-        setPassword(null);
-      }
+      restore(newUser.id).catch(error => console.error('Error restoring vault key:', error));
     }
   };
 
@@ -187,12 +194,9 @@ export const useAuthStore = defineStore('auth', () => {
     user,
     preferences,
     fromPath,
-    password,
-    passwordExpiry,
     notificationCount,
     isLoggedIn,
     me,
-    setPassword,
     setUser,
     setPreferences,
     setFromPath,
@@ -202,5 +206,7 @@ export const useAuthStore = defineStore('auth', () => {
     onAuthStateChange
   };
 }, {
-  persist: true
+  persist: {
+    pick: ['user', 'preferences', 'fromPath', 'notificationCount']
+  }
 });

@@ -405,24 +405,6 @@
 
 <template>
   <s-page-content :breadcrumbs="breadcrumbs">
-    <template #breadcrumbs="{ breadcrumbs: items }">
-      <div class="d-flex align-center flex-wrap ga-2">
-        <v-breadcrumbs
-          :items="items"
-          :max-items="items.length"
-        />
-        <span class="text-warning text-no-wrap d-flex align-center">
-          <v-icon
-            class="mr-1"
-            color="warning"
-            icon="mdi-alert"
-            size="x-small"
-          />
-          Proceed with caution
-        </span>
-      </div>
-    </template>
-
     <dialog-vault-security v-if="!user.publicKey" />
 
     <div class="h-100">

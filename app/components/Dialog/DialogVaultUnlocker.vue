@@ -1,31 +1,76 @@
 <script setup>
-  const { user, password } = storeToRefs(useAuthStore());
-  const { setPassword } = useAuthStore();
-  const { validate } = useVaultSecurity();
+  defineProps({
+    suppressed: {
+      type: Boolean,
+      default: false
+    }
+  });
+
+  const { user } = storeToRefs(useAuthStore());
+  const { isUnlocked, unlock, getHint } = useVaultSecurity();
+  const router = useRouter();
 
   const passwordInput = ref('');
-  const validPassword = ref(!!password.value);
+  const errorMessage = ref('');
   const forget = ref(true);
-  useDialog('dialog', { autoOpen: () => !validPassword.value });
+  const checking = ref(false);
+  const hint = ref(null);
+  const { isOpen } = useDialog('dialog', { autoOpen: () => !!user.value?.publicKey && !isUnlocked.value });
 
-  const emit = defineEmits(['unlocked']);
-
-  const check = async (pwd, persistPassword = true) => {
-    const valid = await validate(pwd);
-    if (valid) {
-      if (persistPassword) {
-        setPassword(pwd, forget.value ? 60 * 60 * 1000 : false);
-      }
-
-      emit('unlocked');
+  watch(isOpen, async (open) => {
+    if (!open || !user.value?.publicKey) {
+      return;
     }
 
-    validPassword.value = valid;
+    errorMessage.value = '';
+    passwordInput.value = '';
+
+    try {
+      hint.value = await getHint();
+    } catch (error) {
+      console.error(error);
+      hint.value = null;
+    }
+  }, { immediate: true });
+
+  watch(passwordInput, () => {
+    errorMessage.value = '';
+  });
+
+  const cancel = () => {
+    // Return to the previous page when /vault was opened in-app.
+    if (window.history.state?.back) {
+      router.back();
+    } else {
+      navigateTo('/');
+    }
   };
 
-  if (validPassword.value) {
-    check(password.value, false);
-  }
+  const check = async () => {
+    if (!passwordInput.value || checking.value) {
+      return;
+    }
+
+    checking.value = true;
+    errorMessage.value = '';
+
+    try {
+      const unlocked = await unlock(passwordInput.value, {
+        expiresIn: forget.value ? 60 * 60 * 1000 : null
+      });
+
+      if (unlocked) {
+        passwordInput.value = '';
+      } else {
+        errorMessage.value = 'Incorrect password. Please try again.';
+      }
+    } catch (error) {
+      console.error(error);
+      errorMessage.value = 'Something went wrong while unlocking your vault.';
+    } finally {
+      checking.value = false;
+    }
+  };
 </script>
 
 <template>
@@ -33,7 +78,7 @@
     <dialog-vault-security v-if="!user.publicKey" />
 
     <s-dialog
-      v-else-if="!validPassword"
+      v-else-if="!isUnlocked && !suppressed"
       ref="dialog"
       max-width="500"
       persistent
@@ -45,8 +90,11 @@
         <v-card-text>
           <input-password
             v-model="passwordInput"
-            hide-details
-            @keyup.enter="check(passwordInput, true)"
+            :error-messages="errorMessage"
+            :hint="hint || ''"
+            persistent-hint
+            :rules="[]"
+            @keyup.enter="check"
           />
           <v-checkbox
             v-model="forget"
@@ -56,24 +104,25 @@
         </v-card-text>
         <v-card-actions>
           <v-btn
-            to="/"
             variant="text"
+            @click="cancel"
           >
             Cancel
           </v-btn>
           <v-spacer />
           <nuxt-link
             class="text-error text-decoration-underline"
-            to="/settings"
+            :to="{ path: '/vault', query: { action: 'manage' } }"
           >
             <small class="d-none d-sm-block">Forgot password? Reset vault here</small>
             <small class="d-block d-sm-none">Reset vault</small>
           </nuxt-link>
           <v-spacer />
           <v-btn
-            :disabled="!passwordInput"
+            :disabled="!passwordInput || checking"
+            :loading="checking"
             variant="tonal"
-            @click="check(passwordInput, true)"
+            @click="check"
           >
             Submit
           </v-btn>

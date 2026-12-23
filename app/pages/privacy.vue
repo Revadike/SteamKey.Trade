@@ -12,7 +12,7 @@
   <s-page-content :breadcrumbs="breadcrumbs">
     <v-container>
       <h1>{{ title }}</h1>
-      <p>Last updated: April 5, 2025</p>
+      <p>Last updated: December 23, 2026</p>
     </v-container>
 
     <v-container>
@@ -34,9 +34,11 @@
       <ul>
         <li>All encryption happens locally on your device</li>
         <li>Your vault password is never transmitted to or stored on our servers</li>
-        <li>Unencrypted content never leaves your device</li>
+        <li>Unencrypted vault content never leaves your device</li>
         <li>Even in case of a data breach, your encrypted items remain secure</li>
         <li>We cannot access or recover the contents of your vault</li>
+        <li>If you choose to add an optional password hint, it is stored unencrypted and is visible to us</li>
+        <li>If you choose to stay unlocked, a non-extractable key is stored in your browser's IndexedDB until it expires, you lock the vault, or you sign out</li>
       </ul>
     </v-container>
 

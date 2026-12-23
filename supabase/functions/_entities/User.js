@@ -31,6 +31,10 @@ export class User extends Entity {
         userId: 'user_id',
         encryptedData: 'encrypted_data',
         iv: 'iv',
+        version: 'version',
+        salt: 'salt',
+        hint: 'hint',
+        updatedAt: 'updated_at',
         createdAt: 'created_at'
       })
     });
@@ -368,6 +372,69 @@ export class User extends Entity {
     }
 
     return this.constructor.fromDB(data, fields);
+  }
+
+  /**
+   * Gets the user's encrypted vault credential.
+   * @returns {Promise<Object|null>} The credential fields, or null when no vault is set up.
+   * @throws {Error} If the request fails.
+   */
+  async getCredential() {
+    const { table, fields } = this.constructor.credentials;
+    const { data, error } = await this._client
+      .from(table)
+      .select()
+      .eq(fields.userId, this.id)
+      .maybeSingle();
+
+    if (error) {
+      throw error;
+    }
+
+    return data ? this.constructor.fromDB(data, fields) : null;
+  }
+
+  /**
+   * Creates the user's vault credential. Fails when one already exists.
+   * @param {Object} credential - The credential fields to store.
+   * @returns {Promise<void>}
+   * @throws {Error} If the request fails.
+   */
+  async createCredential(credential) {
+    const { table, fields } = this.constructor.credentials;
+    const { error } = await this._client
+      .from(table)
+      .insert({
+        ...this.constructor.toDB(credential, fields),
+        [fields.userId]: this.id
+      });
+
+    if (error) {
+      throw error;
+    }
+  }
+
+  /**
+   * Updates the user's vault credential fields.
+   * @param {Object} credential - The credential fields to update.
+   * @returns {Promise<void>}
+   * @throws {Error} If the request fails or no credential exists.
+   */
+  async updateCredential(credential) {
+    const { table, fields } = this.constructor.credentials;
+    const { data, error } = await this._client
+      .from(table)
+      .update(this.constructor.toDB(credential, fields))
+      .eq(fields.userId, this.id)
+      .select(fields.userId);
+
+    if (error) {
+      throw error;
+    }
+
+    if (!data?.length) {
+      throw new Error('Failed to update vault credentials');
+    }
   }
 
   /**
