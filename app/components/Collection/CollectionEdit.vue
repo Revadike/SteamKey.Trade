@@ -97,6 +97,8 @@
     }
   });
 
+  const countLabel = (count, singular) => `${count} ${singular}${count === 1 ? '' : 's'}`;
+
   const addApp = async (appid) => {
     if (!appid) {
       return;
@@ -104,6 +106,7 @@
 
     if (!appidsToAdd.value.includes(Number(appid))) {
       appidsToAdd.value.push(Number(appid));
+      snackbarStore.set('info', '1 app added');
     }
 
     appidsToRemove.value = appidsToRemove.value.filter(appid => !appidsToAdd.value.includes(appid));
@@ -114,9 +117,13 @@
   };
 
   const removeApps = () => {
-    appidsToRemove.value.push(...selectedApps.value.map(app => app.id));
+    const appIds = selectedApps.value.map(app => app.id);
+    appidsToRemove.value.push(...appIds);
     appidsToAdd.value = appidsToAdd.value.filter(appid => !appidsToRemove.value.includes(appid));
     selectedApps.value = [];
+    if (appIds.length) {
+      snackbarStore.set('info', `${countLabel(appIds.length, 'app')} removed`);
+    }
   };
 
   const emptyCollection = () => {
@@ -126,16 +133,27 @@
     stagedTags.value = [];
     newApp.value = null;
     selectedApps.value = [];
+    snackbarStore.set('info', 'All apps removed');
   };
 
   const addApps = ({ appIds, tags = [] }) => {
     appidsToRemove.value = appidsToRemove.value.filter(appid => !appIds.includes(appid));
-    appidsToAdd.value.push(...appIds.filter(appid => !appidsToAdd.value.includes(appid)));
+    const addedAppIds = appIds.filter(appid => !appidsToAdd.value.includes(appid));
+    appidsToAdd.value.push(...addedAppIds);
     const tagKeys = new Set(tags.map(tag => `${tag.appId}:${tag.tagId}`));
     stagedTags.value = stagedTags.value.filter(tag => !tagKeys.has(`${tag.appId}:${tag.tagId}`));
     stagedTags.value.push(...tags.map(tag => ({ ...tag, overwrite: false })));
     newApp.value = null;
     selectedApps.value = [];
+
+    const added = [
+      addedAppIds.length ? `${countLabel(addedAppIds.length, 'app')} added` : null,
+      tags.length ? `${countLabel(tags.length, 'tag')} added` : null
+    ].filter(Boolean);
+
+    if (added.length) {
+      snackbarStore.set('info', added.join(' and '));
+    }
   };
 
   const addTag = ({ appIds, tagId, body, previousTagId = null, remove = false }) => {
@@ -146,6 +164,10 @@
     if (remove) {
       stagedTags.value.push(...appIds.map(appId => ({ appId, tagId, remove: true })));
       selectedApps.value = [];
+      if (appIds.length) {
+        snackbarStore.set('info', `Tag removed from ${countLabel(appIds.length, 'app')}`);
+      }
+
       return;
     }
 
@@ -162,6 +184,10 @@
       overwrite: true
     })));
     selectedApps.value = [];
+    if (appIds.length) {
+      const verb = previousTagId === null ? 'added to' : 'updated on';
+      snackbarStore.set('info', `Tag ${verb} ${countLabel(appIds.length, 'app')}`);
+    }
   };
 
   const mergedStagedTags = computed(() => {
@@ -231,8 +257,12 @@
   const addCollections = (collections) => {
     const newIds = collections.map(collection => collection.id);
     const existingIds = (fetchedSubcollections.value || []).map(({ id }) => id);
+    const addedIds = newIds.filter(id => !subcollections.value.includes(id));
     subcollectionsToRemove.value = subcollectionsToRemove.value.filter(id => !newIds.includes(id));
     subcollectionsToAdd.value.push(...newIds.filter(id => !existingIds.includes(id) && !subcollectionsToAdd.value.includes(id)));
+    if (addedIds.length) {
+      snackbarStore.set('info', `${countLabel(addedIds.length, 'subcollection')} added`);
+    }
   };
 
   const removeCollections = () => {
@@ -241,6 +271,9 @@
     subcollectionsToRemove.value.push(...ids.filter(id => existingIds.includes(id) && !subcollectionsToRemove.value.includes(id)));
     subcollectionsToAdd.value = subcollectionsToAdd.value.filter(id => !ids.includes(id));
     selectedCollections.value = [];
+    if (ids.length) {
+      snackbarStore.set('info', `${countLabel(ids.length, 'subcollection')} removed`);
+    }
   };
 
   const submit = async () => {
