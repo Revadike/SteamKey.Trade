@@ -1,28 +1,34 @@
 ## December 23, 2026
 
-* Instant trade matching with automatic updates when filters change
-* Filter matches by specific Have and Want apps, partner region, Discord notifications, and custom wishlist collections
-* Sort matches by last online, completed trades, or best match, with partner activity and region badges shown directly on match cards
-* Support keys that activate multiple apps when importing, adding and trading vault entries
-* Vault passwords are now more secure and support an optional hint
-* Change your vault password without resetting your vault, or lock/reset it from the new vault management dialog
+* Instant trade matches that update as you change filters
+* Filter matches by Have and Want apps, region, Discord notifications, and custom wishlist collections
+* Sort matches by last online, completed trades, or best match
+* Match cards show partner activity and region badges
+* Keys that unlock multiple apps are supported when importing, adding, and trading vault entries
+* Vault passwords are now stronger, with an optional hint
+* Change your vault password without resetting your vault
+* Lock or reset your vault from the new management dialog
+* Have and Want quick filters in the trade editor are now kept separate
+* Fixed the items per page selector being cut off
 
 ## December 22, 2026
 
-* Fixed browser back navigation being blocked while a notification is visible
-* Fixed profile pictures swapping after deleting a trade chat message
-* Fixed trade completion window missing apps after acceptance
-* Fixed last seen timestamps being off due to timezone and missing session fallback
-* Fixed not being able to change items per page after selecting all
-* Made filter fields and large option lists searchable
+* Off-platform trades no longer require your vault password
 * Fixed trades getting stuck when one party requested an off-platform exchange
-* Off-platform trades no longer require entering your vault password
-* Fixed sent vault entries showing up as received
-* Fixed new collections showing all apps instead of an empty list
-* Fixed beta and playtest apps being saved as game type
-* Show and edit collection app tags in trade view
-* Fixed large trades failing to load apps due to overly long request URLs
-* Fixed removed apps being re-added when toggling quick filters in a trade started from matches
+* Fixed sent vault entries showing as received
+* Fixed trade completion missing apps after acceptance
+* Fixed large trades failing to load apps
+* Fixed removed apps being re-added by quick filters in match-based trades
+* Fixed profile pictures swapping after deleting a chat message
+* Fixed new collections showing all apps instead of none
+* Fixed removing a game from a collection and adding it back not working
+* Tables now return to the first page when you filter or search
+* Fixed beta and playtest apps saving as game type
+* Fixed last seen timestamps being off
+* Fixed browser back being blocked by notifications
+* Fixed items per page not changing after selecting all
+* Filter fields and large option lists are now searchable
+* Show and edit collection app tags in the trade view
 
 ## December 20, 2026
 

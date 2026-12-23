@@ -185,3 +185,12 @@ Be consistent, DRY, reuse wherever possible, minimize bloat and keep the code as
 - `develop` is the working branch; pull requests target `develop`.
 - `master` is production. Pushes to `master` apply migrations and deploy functions via GitHub Actions; `npm run deploy` merges `develop` into `master` first.
 - Commit messages are short, imperative, sentence-case one-liners with no type prefix (`feat:`/`fix:`) and no trailing period; when the change fixes a GitHub issue, append `(fixes #XXX)` with the issue number, e.g. `Filter vault entries by revealed (fixes #98)`, and use `Minor fix`/`Minor tweak` for trivial changes. Bodies stay empty apart from co-author trailers.
+
+## Changelog
+
+`app/assets/md/CHANGELOG.md` is shown to users on the homepage. Add an entry for notable user-visible changes and fixes; skip internal work, refactors, and docs.
+
+- One short, non-technical bullet per change from the user's point of view: the effect or visible symptom, not the implementation.
+- Sentence case, no trailing period, `*` bullets; no issue numbers, markdown links allowed for pages like `[apps](/apps)`.
+- Newest release on top under a `## Month Day, Year` heading, usually additions before fixes, matching the phrasing of neighbours.
+- Roll several small changes into one bullet, or "Minor optimizations"/"Minor bugfixes"; minor fixes may be omitted.
