@@ -21,7 +21,50 @@
 
   const { encrypt } = useVaultSecurity();
   const encrypted = ref(false);
+
+  const appTitles = ref({});
+  const appSearch = ref(null);
+  const searchExpanded = ref(false);
+  const searchedApp = ref(null);
+
+  const closeSearch = () => {
+    searchExpanded.value = false;
+    searchedApp.value = null;
+    appSearch.value?.blur();
+    appSearch.value?.reset();
+  };
+
+  const toggleSearch = () => {
+    if (loading.value || encrypted.value) {
+      return;
+    }
+
+    if (searchExpanded.value) {
+      closeSearch();
+    } else {
+      searchExpanded.value = true;
+      nextTick(() => appSearch.value?.focus());
+    }
+  };
+
+  const addApp = ({ appid, title }) => {
+    appTitles.value[appid] = title;
+
+    if (!item.value.appids.includes(appid)) {
+      item.value.appids = [...item.value.appids, appid];
+    }
+
+    closeSearch();
+  };
+
+  watch(internalValue, (open) => {
+    if (!open) {
+      closeSearch();
+    }
+  });
+
   const encryptAll = async () => {
+    closeSearch();
     loading.value = true;
 
     const entries = item.value.values.filter(Boolean);
@@ -42,6 +85,8 @@
     item.value.appids = [Number(props.appid)];
     item.value.type = VaultEntry.enums.type.key;
     item.value.values = [''];
+
+    appTitles.value = {};
 
     emit('import');
   }, {
@@ -64,17 +109,47 @@
 
     <template #default>
       <v-card :loading="loading">
-        <v-card-title>
+        <v-card-title class="d-flex align-center pr-6">
           Add Vault Entries
+          <div
+            class="app-search"
+            :class="{ expanded: searchExpanded }"
+          >
+            <input-app-search
+              ref="appSearch"
+              v-model="searchedApp"
+              :class="{ expanded: searchExpanded }"
+              density="compact"
+              :disabled="loading || encrypted"
+              hide-details
+              label=""
+              menu-icon=""
+              placeholder="Search app..."
+              rounded
+              single-line
+              variant="outlined"
+              @keydown.esc.stop="closeSearch"
+              @select="addApp"
+            />
+            <v-btn
+              v-tooltip:left="searchExpanded ? 'Close' : 'Also activates another app'"
+              :disabled="loading || encrypted"
+              :icon="searchExpanded ? 'mdi-close' : 'mdi-plus-box-multiple'"
+              variant="text"
+              @click="toggleSearch"
+            />
+          </div>
         </v-card-title>
         <v-card-text>
           <v-sheet rounded>
             <vault-key-apps
               v-model="item.appids"
               :disabled="loading || encrypted"
+              hide-add
+              :titles="appTitles"
             />
 
-            <div class="d-flex flex-column ga-2 mt-4 overflow-y-auto">
+            <div class="d-flex flex-column ga-2 mt-4">
               <input-vault-entries
                 v-model="item"
                 :disabled="loading || encrypted"
@@ -116,3 +191,54 @@
     </template>
   </s-dialog>
 </template>
+
+<style lang="scss" scoped>
+  .app-search {
+    position: relative;
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    justify-content: flex-end;
+    height: 48px;
+    margin-left: 16px;
+
+    .v-autocomplete {
+      backface-visibility: hidden;
+      min-width: 40px;
+      opacity: 0;
+      position: absolute;
+      right: 0;
+      top: 4px;
+      transition: width .3s, opacity 0s .3s;
+      width: 0;
+
+      ::v-deep(.v-field__overlay) {
+        background-color: rgb(var(--v-theme-surface));
+      }
+
+      &.expanded {
+        min-width: 200px;
+        opacity: 1;
+        transition: width .3s, opacity .3s 0s;
+        width: 100%;
+
+        ::v-deep(.v-field__input) {
+          padding-right: 44px;
+        }
+      }
+    }
+
+    .v-btn {
+      position: relative;
+      z-index: 1;
+      background: none;
+      font-size: 1rem;
+      height: 36px;
+      width: 36px;
+    }
+
+    &.expanded .v-btn {
+      margin-right: 4px;
+    }
+  }
+</style>

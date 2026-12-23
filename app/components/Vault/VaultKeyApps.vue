@@ -11,6 +11,10 @@
     disabled: {
       type: Boolean,
       default: false
+    },
+    hideAdd: {
+      type: Boolean,
+      default: false
     }
   });
 
@@ -69,16 +73,14 @@
           v-if="index"
           v-tooltip:bottom="`Remove ${getTitle(appId)}`"
           class="vault-key-apps__remove"
-          color="error"
           icon="mdi-close"
           size="x-small"
-          variant="flat"
           @click="removeApp(appId)"
         />
       </div>
     </div>
     <v-menu
-      v-if="!disabled"
+      v-if="!disabled && !hideAdd"
       v-model="menuOpen"
       :close-on-content-click="false"
       location="bottom end"
@@ -109,31 +111,46 @@
 
 <style lang="scss" scoped>
   .vault-key-apps {
-    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    &__images {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
 
     &__item {
       position: relative;
       flex: 1 1 0;
       min-width: 0;
 
-      &:hover .vault-key-apps__remove {
-        opacity: 1;
+      &:hover,
+      &:focus-within {
+        .vault-key-apps__remove {
+          opacity: 1;
+        }
       }
     }
 
     &__remove {
       position: absolute;
-      top: 4px;
-      left: 4px;
+      top: 2px;
+      right: 2px;
+      z-index: 2;
+      background: rgba(var(--v-theme-surface), 0.8);
       opacity: 0;
       transition: opacity 0.2s ease;
     }
 
     &__add {
-      position: absolute;
-      top: 8px;
-      right: 8px;
-      z-index: 1;
+      flex: 0 0 auto;
+    }
+  }
+
+  @media (hover: none) {
+    .vault-key-apps__remove {
+      opacity: 1;
     }
   }
 </style>

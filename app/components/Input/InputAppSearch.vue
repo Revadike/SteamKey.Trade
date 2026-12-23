@@ -15,6 +15,7 @@
   const suggestions = ref([]);
   const selectedOption = ref(null);
   const loading = ref(false);
+  const field = ref(null);
 
   const items = computed(() => {
     if (!selectedOption.value || suggestions.value.some(item => Number(item.value) === Number(selectedOption.value.value))) {
@@ -108,19 +109,33 @@
       console.error('Error resolving selected app:', error);
     }
   }, { immediate: true });
+
+  const onClear = () => {
+    suggestions.value = [];
+    selectedOption.value = null;
+  };
+
+  defineExpose({
+    focus: () => field.value?.focus(),
+    blur: () => field.value?.blur(),
+    reset: onClear
+  });
 </script>
 
 <template>
+  <!-- search_app already normalizes, filters and ranks, so client filtering must stay off -->
   <v-autocomplete
+    ref="field"
     v-model="selected"
     auto-select-first
     hide-no-data
     :items="items"
     label="Search"
     :loading="loading"
+    no-filter
     placeholder="Type to search..."
     v-bind="$attrs"
-    @click:clear="suggestions = []; selectedOption = null"
+    @click:clear="onClear"
     @update:model-value="onUpdate"
     @update:search="onSearch"
   >
