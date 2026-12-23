@@ -212,18 +212,25 @@ const ensureTrade = async (supabase, { sender, receiver, senderCollection, recei
   return trade;
 };
 
-const createMagicLink = async (supabase, email, redirectTo) => {
+/**
+ * Generates a single-use email token that a browser can exchange for a session
+ * via `supabase.auth.verifyOtp({ token_hash, type: 'email' })`.
+ *
+ * @param {Object} supabase - Local Supabase admin client.
+ * @param {string} email - Auth user email.
+ * @returns {Promise<string>} The hashed token.
+ */
+const createLoginToken = async (supabase, email) => {
   const { data, error } = await supabase.auth.admin.generateLink({
     type: 'magiclink',
-    email,
-    options: { redirectTo }
+    email
   });
 
   if (error) {
     throw error;
   }
 
-  return data.properties.action_link;
+  return data.properties.hashed_token;
 };
 
 const seed = async () => {
@@ -265,8 +272,8 @@ const seed = async () => {
   });
 
   const tradeUrl = `http://localhost:3000/trade/${trade.id}`;
-  const senderLink = await createMagicLink(supabase, `${LOCAL_USERS[0].steamId}@steam`, tradeUrl);
-  const receiverLink = await createMagicLink(supabase, `${LOCAL_USERS[1].steamId}@steam`, tradeUrl);
+  const senderToken = await createLoginToken(supabase, `${LOCAL_USERS[0].steamId}@steam`);
+  const receiverToken = await createLoginToken(supabase, `${LOCAL_USERS[1].steamId}@steam`);
 
   console.info(JSON.stringify({
     tradeId: trade.id,
@@ -274,12 +281,14 @@ const seed = async () => {
     sender: {
       id: users.sender.id,
       steamId: LOCAL_USERS[0].steamId,
-      magicLink: senderLink
+      email: `${LOCAL_USERS[0].steamId}@steam`,
+      tokenHash: senderToken
     },
     receiver: {
       id: users.receiver.id,
       steamId: LOCAL_USERS[1].steamId,
-      magicLink: receiverLink
+      email: `${LOCAL_USERS[1].steamId}@steam`,
+      tokenHash: receiverToken
     }
   }, null, 2));
 };

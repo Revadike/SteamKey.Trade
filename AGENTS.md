@@ -54,6 +54,34 @@ There is **no test framework and no test script**. Do not run `npm test`.
 
 Migrations are always named `patch`: `npx supabase migration new patch` generates `<UTC timestamp>_patch.sql`, or use `npm run supabase:diff`. The two earliest migrations are historical exceptions. Never invent descriptive suffixes; see `supabase/AGENTS.md`.
 
+## Local testing
+
+`/login` always redirects to Steam OpenID, so it is unusable in a browser test. Authenticate a Playwright context with a seeded user instead:
+
+1. Have the stack running: `npm run supabase:start` and `npm run dev:local`. Use `http://localhost:3000` (not `127.0.0.1:3000`).
+2. `npm run supabase:seed` creates two users, apps, collections, and a pending trade, then prints JSON with `tradeId`, `tradeUrl`, and `sender`/`receiver` `{ id, steamId, email, tokenHash }`. It is safe to re-run on an already seeded stack.
+3. Open any unprotected page in a fresh context, exchange the token hash for a session in the page, and save the resulting storage state:
+
+```js
+const context = await browser.newContext();
+const page = await context.newPage();
+await page.goto('http://localhost:3000/', { waitUntil: 'networkidle' });
+await page.evaluate(async (tokenHash) => {
+  // Available once the SPA has mounted; `#__nuxt.__vue_app__` reaches the same instance.
+  const supabase = window.useNuxtApp().vueApp.config.globalProperties.$supabase.client;
+  const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: 'email' });
+  if (error) throw error;
+}, tokenHash);
+const storageState = await context.storageState();   // holds the `sb-*-auth-token` cookie
+```
+
+4. `browser.newContext({ storageState })` is now authenticated; protected routes and the seeded trade load as that user.
+
+- Token hashes are single-use and short-lived. Re-run `npm run supabase:seed` before each run and use the new `tokenHash`.
+- Don't open `/login` in a test and don't hand-craft auth cookies. Unauthenticated visits to protected routes redirect to Steam; `verifyOtp` writes the cookies for you.
+- `admin.generateLink({ type: 'magiclink' })` `action_link` is not usable here: the client uses PKCE flow and rejects the hash redirect.
+- Known local blocker: replaying migrations from scratch (`npm run supabase:reset`) fails on the `auth.sessions` index in `20260404192423_patch.sql` (`must be owner of table sessions`). Don't rewrite applied migrations to work around it; seed an already-started stack instead.
+
 ## Shared architecture: the ORM
 
 The entity layer lives in `supabase/functions/_entities/*` and is used by **both** the browser and edge functions. `app/composables/orm.js` wraps each class so the Supabase client is pre-bound:
