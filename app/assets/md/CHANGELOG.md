@@ -1,3 +1,7 @@
+## December 24, 2026
+
+* Add collections as subcollections directly from the collection page
+
 ## December 23, 2026
 
 * Instant trade matches that update as you change filters

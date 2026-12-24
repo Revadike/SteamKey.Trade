@@ -24,6 +24,10 @@
       type: Array,
       default: null
     },
+    excludeCollections: {
+      type: Array,
+      default: null
+    },
     onlyCollections: {
       type: Array,
       default: null
@@ -74,6 +78,7 @@
   watch([
     () => props.onlyUsers,
     () => props.excludeUsers,
+    () => props.excludeCollections,
     () => props.onlyCollections,
     () => props.onlyTypes
   ], () => table.value?.refresh?.());
@@ -98,6 +103,10 @@
 
     if (props.onlyCollections?.length) {
       query = query.in(Collection.fields.id, props.onlyCollections);
+    }
+
+    if (props.excludeCollections?.length) {
+      query = query.not(Collection.fields.id, 'in', `(${props.excludeCollections.join(',')})`);
     }
 
     if (props.onlyApps?.length) {

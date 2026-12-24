@@ -67,6 +67,19 @@
     loading.value = false;
   };
 
+  const addToCollections = async (collections) => {
+    try {
+      await Promise.all(collections.map((item) => {
+        const instance = new Collection(item);
+        return instance.addSubcollection(new Collection(props.id));
+      }));
+      snackbarStore.set('success', 'Added to collections');
+    } catch (error) {
+      console.error(error);
+      snackbarStore.set('error', error.message);
+    }
+  };
+
   const syncing = ref(false);
   const syncWithSteam = async () => {
     syncing.value = true;
@@ -105,6 +118,27 @@
       v-if="isLoggedIn && collection"
       #actions
     >
+      <dialog-select-collection
+        v-if="!collection.master && !collection.private"
+        multiple
+        select-text="Add as subcollection"
+        :table-props="{ onlyUsers: [user.id], excludeCollections: [props.id] }"
+        @select="addToCollections"
+      >
+        <template #activator="activator">
+          <v-btn
+            v-bind="activator.props"
+            variant="flat"
+          >
+            <v-icon
+              icon="mdi-plus"
+              start
+            />
+            Collection
+          </v-btn>
+        </template>
+      </dialog-select-collection>
+
       <v-btn
         :to="`/matches?wishlist=${id}`"
         variant="flat"
