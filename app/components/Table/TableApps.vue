@@ -155,6 +155,21 @@
     }));
   };
 
+  const getFaviconUrl = (url) => {
+    try {
+      return `https://www.google.com/s2/favicons?sz=64&domain=${new URL(url, window.location.origin).hostname}`;
+    } catch {
+      return '';
+    }
+  };
+
+  const getAppLinkOptions = item => visibleAppLinks(item).map((link) => {
+    const href = getAppLink(item, link.url);
+    return { ...link, href, favicon: getFaviconUrl(href) };
+  });
+
+  const { public: { siteName } } = useRuntimeConfig();
+
   const getCollectionLink = (prop, value) => {
     switch (prop) {
       case App.fields.type:
@@ -919,7 +934,7 @@
             <td
               v-for="header in headers"
               :key="header.key"
-              :class="['v-data-table__td', header.key === 'links' ? 'v-data-table-column--align-end' : 'v-data-table-column--align-start']"
+              :class="['v-data-table__td', header.key === 'links' ? 'v-data-table-column--align-end app-links-cell' : 'v-data-table-column--align-start']"
             >
               <!-- Title column -->
               <template v-if="[App.fields.title, App.fields.altTitles].includes(header.key)">
@@ -1224,24 +1239,53 @@
                   open-on-hover
                 >
                   <template #activator="attrs">
-                    <v-icon
+                    <v-btn
                       v-bind="attrs.props"
-                      icon="mdi-arrow-right h-100"
-                      style="z-index: 2;"
+                      class="app-links__button"
+                      icon="mdi-chevron-right"
+                      size="small"
+                      variant="flat"
+                      @click.stop
                     />
                   </template>
 
                   <v-list>
                     <v-list-item
-                      title="SteamKey.Trade"
-                      @click="navigateTo(`/app/${item.id}`, { open: { target: '_blank' } })"
-                    />
+                      prepend-gap="12"
+                      :title="siteName"
+                      :to="`/app/${item.id}`"
+                    >
+                      <template #prepend>
+                        <img
+                          alt=""
+                          class="app-links__favicon"
+                          height="20"
+                          src="/favicon.ico"
+                          width="20"
+                        >
+                      </template>
+                    </v-list-item>
+                    <v-divider />
                     <v-list-item
-                      v-for="(link, index) in visibleAppLinks(item)"
+                      v-for="(link, index) in getAppLinkOptions(item)"
                       :key="index"
-                      :title="link.title"
-                      @click="navigateTo(getAppLink(item, link.url), { external: true, open: { target: '_blank' } })"
-                    />
+                      :href="link.href"
+                      prepend-gap="12"
+                      rel="noopener noreferrer"
+                      target="_blank"
+                    >
+                      <template #prepend>
+                        <img
+                          v-if="link.favicon"
+                          alt=""
+                          class="app-links__favicon"
+                          height="20"
+                          :src="link.favicon"
+                          width="20"
+                        >
+                      </template>
+                      {{ link.title }}
+                    </v-list-item>
                   </v-list>
                 </v-menu>
               </template>
@@ -1408,6 +1452,52 @@
       padding: 0 6px 0 0;
     }
 
+    ::v-deep(.v-table__wrapper > table > thead) {
+      z-index: 3;
+    }
+
+    ::v-deep(.v-table__wrapper > table tr > .app-links-cell) {
+      position: sticky;
+      right: 0;
+      z-index: 2;
+      display: table-cell;
+      width: 44px;
+      min-width: 44px;
+      max-width: 44px;
+      padding: 0;
+      vertical-align: middle;
+      text-align: center;
+      background-color: var(--app-links-cell-bg, rgb(var(--v-theme-surface)));
+    }
+
+    .app-links__button {
+      width: 100%;
+      min-width: 0;
+      height: 100%;
+      min-height: 100%;
+      border-radius: 4px;
+      background-color: color-mix(in srgb, rgb(var(--v-theme-surface-light)) 45%, rgb(var(--v-theme-surface)));
+      color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+      transition: background-color 0.15s ease, color 0.15s ease;
+
+      ::v-deep(.v-btn__overlay),
+      ::v-deep(.v-btn__underlay) {
+        display: none;
+      }
+    }
+
+    .app-row:hover .app-links__button,
+    .app-links__button:hover,
+    .app-links__button:focus-visible {
+      background-color: rgb(var(--v-theme-surface-light));
+      color: rgba(var(--v-theme-on-surface), var(--v-high-emphasis-opacity));
+    }
+
+    .app-links__favicon {
+      flex: 0 0 auto;
+      border-radius: 3px;
+    }
+
     ::v-deep(.app-row) {
       &.in-blacklist {
         opacity: 0.25;
@@ -1435,6 +1525,26 @@
 
       &.in-wishlist.in-tradelist {
         background-color: rgba(purple, 0.2);
+      }
+
+      &.in-library > .app-links-cell {
+        --app-links-cell-bg: color-mix(in srgb, rgb(var(--v-theme-success)) 20%, rgb(var(--v-theme-surface)));
+      }
+
+      &.in-wishlist > .app-links-cell {
+        --app-links-cell-bg: color-mix(in srgb, rgb(var(--v-theme-error)) 20%, rgb(var(--v-theme-surface)));
+      }
+
+      &.in-tradelist > .app-links-cell {
+        --app-links-cell-bg: color-mix(in srgb, rgb(var(--v-theme-info)) 20%, rgb(var(--v-theme-surface)));
+      }
+
+      &.in-library.in-wishlist > .app-links-cell {
+        --app-links-cell-bg: color-mix(in srgb, rgb(var(--v-theme-warning)) 20%, rgb(var(--v-theme-surface)));
+      }
+
+      &.in-wishlist.in-tradelist > .app-links-cell {
+        --app-links-cell-bg: color-mix(in srgb, purple 20%, rgb(var(--v-theme-surface)));
       }
 
       .app-avatar {

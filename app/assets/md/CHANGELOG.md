@@ -1,6 +1,7 @@
 ## December 24, 2026
 
 * Add collections as subcollections directly from the collection page
+* Improved app link menus in tables with favicons and clearer links
 
 ## December 23, 2026
 
