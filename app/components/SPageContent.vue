@@ -83,10 +83,7 @@
   }
 
   .s-page-content__actions :deep(.v-btn) {
-    --v-theme-overlay-multiplier: var(--v-theme-surface-overlay-multiplier);
-    background-color: rgb(var(--v-theme-surface)) !important;
     border-radius: 4px !important;
-    color: rgb(var(--v-theme-on-surface));
     flex: 1 1 auto !important;
   }
 

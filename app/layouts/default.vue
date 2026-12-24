@@ -426,6 +426,10 @@
   .v-data-table {
     zoom: 0.9;
   }
+
+  .v-theme--light .v-btn--variant-tonal {
+    --v-activated-opacity: 0.16;
+  }
 </style>
 
 <style lang="scss" scoped>

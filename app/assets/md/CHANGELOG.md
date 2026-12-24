@@ -5,6 +5,7 @@
 
 ## December 23, 2026
 
+* Fixed light mode page action and tonal button visibility
 * Instant trade matches that update as you change filters
 * Filter matches by Have and Want apps, region, Discord notifications, and custom wishlist collections
 * Sort matches by last online, completed trades, or best match
