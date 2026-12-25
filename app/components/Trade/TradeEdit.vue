@@ -332,7 +332,7 @@
         const allApps = Array.from(
           new Map([...value.sender, ...value.receiver]
             .filter(({ app }) => app?.id)
-            .map(({ app }) => [app.id, app]))
+            .map(({ app }) => [app.id, App.toDB(app)]))
             .values()
         );
 
@@ -381,7 +381,7 @@
       const allIds = [...new Set([...senderIds, ...receiverIds])];
       const appInstances = await App.get(supabase, allIds);
 
-      const allApps = appInstances.map(instance => instance.toObject());
+      const allApps = appInstances.map(instance => App.toDB(instance.toObject()));
 
       selectedApps.value.sender = selectedApps.value.sender.concat(
         allApps.filter(app =>
