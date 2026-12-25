@@ -30,8 +30,8 @@ create table users (
     and (discord_id is null or length(discord_id) between 17 and 19)
   ),
   custom_url text default null unique check (
-    -- Custom URL must be alphanumeric
-    (custom_url ~ '^[a-zA-Z0-9]+$')
+    -- Custom URL must be alphanumeric, with underscores and hyphens
+    (custom_url ~ '^[a-zA-Z0-9_-]+$')
     -- Custom URL must be between 1 and 32 characters
     and (custom_url is null or length(custom_url) between 1 and 32)
     -- Custom URL must not be a Steam ID
@@ -42,7 +42,7 @@ create table users (
     avatar is null or is_allowed_host(avatar, array[
       'localhost',
       '127.0.0.1',
-      'avatars.steamstatic.com',
+      '*.steamstatic.com',
       '*.supabase.co',
       'steamkey.trade',
       'supabase.steamkey.trade'
@@ -52,6 +52,7 @@ create table users (
     background is null or is_allowed_host(background, array[
       'localhost',
       '127.0.0.1',
+      '*.steamstatic.com',
       '*.supabase.co',
       'steamkey.trade',
       'supabase.steamkey.trade'

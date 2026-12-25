@@ -1,7 +1,7 @@
 import SteamSignIn from 'npm:steam-signin';
 import { serve } from '../_helpers/edge.js';
 import { supabaseAdmin } from '../_helpers/supabase.js';
-import { steamApiRequest } from '../_helpers/steamAPI.js';
+import { getSteamProfile } from '../_helpers/steamAPI.js';
 import { Collection, User } from '../_entities/index.js';
 
 /**
@@ -21,34 +21,28 @@ const register = async (authUser, steamID64) => {
 
   let isPublicProfile = false;
   try {
-    const { players } = await steamApiRequest('ISteamUser', 'GetPlayerSummaries', 'v2', {
-      params: {
-        steamids: steamID64
+    const profile = await getSteamProfile(steamID64);
+
+    for (const field of ['displayName', 'customUrl', 'region', 'avatar', 'background']) {
+      if (profile[field]) {
+        user[field] = profile[field];
       }
-    });
-
-    const { personaname, avatarfull, loccountrycode, communityvisibilitystate } = players[0];
-    if (personaname) {
-      user.displayName = personaname;
-    }
-    if (avatarfull) {
-      user.avatar = avatarfull;
-    }
-    if (loccountrycode) {
-      user.region = loccountrycode;
     }
 
-    isPublicProfile = communityvisibilitystate === 3;
+    isPublicProfile = profile.isPublic === true;
   } catch (error) {
     console.error('Failed to set user information from Steam', error);
   }
 
-  // Set user display name, region and avatar from Steam
+  // Set user display name, region, custom URL, avatar and background from Steam
   try {
     await user.save();
   } catch (error) {
-    // ignore duplicate key error
-    if (error.code !== '23505') {
+    if (error.code === '23505' && user.customUrl && /custom_url/.test(error.message || '')) {
+      console.warn(`Steam custom URL "${user.customUrl}" is already in use; saving without it`);
+      user.customUrl = null;
+      await user.save();
+    } else if (error.code !== '23505') {
       throw error;
     }
   }

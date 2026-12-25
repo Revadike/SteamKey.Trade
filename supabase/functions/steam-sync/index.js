@@ -1,6 +1,6 @@
 import { serve } from '../_helpers/edge.js';
 import { supabaseAdmin } from '../_helpers/supabase.js';
-import { steamApiRequest } from '../_helpers/steamAPI.js';
+import { steamApiRequest, getSteamProfile } from '../_helpers/steamAPI.js';
 import { User, Collection } from '../_entities/index.js';
 
 /**
@@ -180,8 +180,11 @@ const steamSync = async ({ userId, type }) => {
   } else if (type === Collection.enums.type.library) {
     const collection = await syncMyLibrary(supabaseAdmin, user);
     return { success: true, library: collection.id };
+  } else if (type === 'profile') {
+    const profile = await getSteamProfile(user.steamId);
+    return { success: true, profile };
   } else {
-    throw new Error(`Invalid collection type: ${type}`);
+    throw new Error(`Invalid sync type: ${type}`);
   }
 };
 

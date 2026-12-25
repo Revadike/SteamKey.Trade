@@ -320,6 +320,32 @@ export class User extends Entity {
     return new User(supabase, authUser.id);
   }
 
+  /**
+   * Loads the user's latest public Steam profile details.
+   * @returns {Promise<Object>} The Steam profile data.
+   * @throws {Error} If the request fails.
+   */
+  async getSteamProfile() {
+    const { data, error } = await this._client.functions.invoke('steam-sync', {
+      body: { userId: this.id, type: 'profile' }
+    });
+
+    if (error) {
+      if (error instanceof FunctionsHttpError) {
+        const message = await error.context.json();
+        throw new Error(message.error);
+      }
+
+      throw error;
+    }
+
+    if (!data?.profile) {
+      throw new Error('Steam returned no profile data');
+    }
+
+    return data.profile;
+  }
+
   static getNotificationText(type) {
     const normalizedType = Object.entries(this.enums.notification).find(([key, value]) => value === type || key === type);
 

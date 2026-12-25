@@ -114,6 +114,16 @@
     }
   };
 
+  const onProfileSynced = (updatedUser) => {
+    if (!user.value) {
+      return;
+    }
+
+    Object.assign(user.value, updatedUser);
+    avatar.value = updatedUser.avatar ? { url: updatedUser.avatar } : null;
+    background.value = updatedUser.background ? { url: updatedUser.background } : null;
+  };
+
   const saveProfile = async () => {
     if (!valid.value) {
       snackbarStore.set('warning', 'Please check the form for errors');
@@ -128,8 +138,8 @@
 
       // Upload avatar and background
       const [avatarUrl, backgroundUrl] = await Promise.all([
-        avatar.value ? uploadFile(avatar.value, 'avatars') : Promise.resolve(null),
-        background.value ? uploadFile(background.value, 'backgrounds') : Promise.resolve(null)
+        avatar.value?.file ? uploadFile(avatar.value, 'avatars') : Promise.resolve(null),
+        background.value?.file ? uploadFile(background.value, 'backgrounds') : Promise.resolve(null)
       ]);
 
       if (avatarUrl) {
@@ -291,6 +301,7 @@
               md="8"
             >
               <v-combobox
+                class="steam-connection-field"
                 hint="Your connected Steam account"
                 :items="[authUser.steamId]"
                 label="Steam Connection"
@@ -300,20 +311,46 @@
                 readonly
                 variant="plain"
               >
+                <template #prepend-inner>
+                  <v-icon
+                    class="mr-1"
+                    icon="mdi-steam"
+                  />
+                </template>
                 <template #selection>
-                  <v-chip
-                    size="small"
-                    @click="() => navigateTo(`https://steamcommunity.com/profiles/${authUser.steamId}`, {
-                      external: true,
-                      open: { target: '_blank' },
-                    })"
-                  >
-                    <v-icon
-                      class="mr-1"
-                      icon="mdi-steam"
-                    />
-                    {{ authUser.steamId }}
-                  </v-chip>
+                  <div class="d-flex align-center ga-2">
+                    <v-chip
+                      size="small"
+                      @click="() => navigateTo(`https://steamcommunity.com/profiles/${authUser.steamId}`, {
+                        external: true,
+                        open: { target: '_blank' },
+                      })"
+                    >
+                      {{ authUser.steamId }}
+                      <v-icon
+                        class="ml-1"
+                        icon="mdi-open-in-new"
+                        size="x-small"
+                      />
+                    </v-chip>
+                    <dialog-sync-steam-profile
+                      :user="user"
+                      @synced="onProfileSynced"
+                    >
+                      <template #activator="attrs">
+                        <v-btn
+                          v-tooltip="'Sync profile with Steam'"
+                          v-bind="attrs.props"
+                          color="primary"
+                          density="compact"
+                          icon="mdi-sync"
+                          size="small"
+                          type="button"
+                          variant="text"
+                        />
+                      </template>
+                    </dialog-sync-steam-profile>
+                  </div>
                 </template>
               </v-combobox>
             </v-col>

@@ -1,5 +1,6 @@
 ## December 25, 2026
 
+* Sync your display name, custom URL, region, avatar and background from Steam in Settings
 * Logos now change to celebrate holidays throughout the year
 * Add collections as subcollections directly from the collection page
 * Improved app link menus in tables with favicons and clearer links
