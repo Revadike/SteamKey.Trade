@@ -1,5 +1,6 @@
-## December 24, 2026
+## December 25, 2026
 
+* Logos now change to celebrate holidays throughout the year
 * Add collections as subcollections directly from the collection page
 * Improved app link menus in tables with favicons and clearer links
 * Added a public API with personal API keys, configurable in Settings

@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1150 150">
+  <defs>
+    <style>
+      @media (prefers-reduced-motion: no-preference) {
+        .twinkle {
+          animation: twinkle 2.2s ease-in-out infinite alternate;
+        }
+
+        .bob {
+          animation: bob 2.8s ease-in-out infinite alternate;
+        }
+
+        .pulse {
+          animation: pulse 1.6s ease-in-out infinite alternate;
+          transform-box: fill-box;
+          transform-origin: center;
+        }
+
+        .drift {
+          animation: drift 4.5s ease-in-out infinite alternate;
+        }
+
+        .glow {
+          animation: glow 2.8s ease-in-out infinite alternate;
+        }
+
+        .flicker {
+          animation: flicker 2.4s ease-in-out infinite alternate;
+        }
+
+        @keyframes twinkle {
+          from {
+            opacity: 0.35;
+          }
+
+          to {
+            opacity: 1;
+          }
+        }
+
+        @keyframes bob {
+          from {
+            translate: 0 2.5px;
+          }
+
+          to {
+            translate: 0 -2.5px;
+          }
+        }
+
+        @keyframes pulse {
+          from {
+            scale: 0.9;
+          }
+
+          to {
+            scale: 1.1;
+          }
+        }
+
+        @keyframes drift {
+          from {
+            translate: 0 2px;
+            opacity: 0.45;
+          }
+
+          to {
+            translate: 0 -3px;
+            opacity: 1;
+          }
+        }
+
+        @keyframes glow {
+          from {
+            opacity: 0.55;
+            scale: 0.96;
+          }
+
+          to {
+            opacity: 1;
+            scale: 1.06;
+          }
+        }
+
+        @keyframes flicker {
+          from {
+            opacity: 0.45;
+          }
+
+          to {
+            opacity: 1;
+          }
+        }
+      }
+    </style>
+    <path id="bat" d="M0 0C-4-6-9-8-14-6C-12-3-10-1-7 1C-10 0-13 0-16 2C-12 3-8 4-5 6C-4 4-2 3 0 3C2 3 4 4 5 6C8 4 12 3 16 2C13 0 10 0 7 1C10-1 12-3 14-6C9-8 4-6 0 0Z" />
+    <radialGradient id="pump-glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#ffb300" stop-opacity="0.55" />
+      <stop offset="0.55" stop-color="#ff8f00" stop-opacity="0.35" />
+      <stop offset="1" stop-color="#ff6f00" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="key-glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#fff8e1" stop-opacity="0.9" />
+      <stop offset="0.5" stop-color="#ffe082" stop-opacity="0.45" />
+      <stop offset="1" stop-color="#ffd54f" stop-opacity="0" />
+    </radialGradient>
+    <mask id="key-mask">
+      <rect x="-10" y="-10" width="180" height="180" fill="#000" />
+      <path d="M22.27,49.63c.96-16.82,21.02-27.17,36.06-18.61,5.41,3.08,9.3,7.44,11.13,13.42.54,1.77,1.46,2.05,3.07,2.04,16.24-.05,32.47-.03,48.71-.03.89,0,1.78-.04,2.67.03,3.38.25,5.41,2.29,5.43,5.39.02,3.07-2.01,5.16-5.44,5.37-2.12.13-4.26.03-6.78.03v13.94c-3.26,0-6.34.04-9.41-.02-2.48-.05-5.98.71-7.15-.59-1.33-1.47-.62-4.83-.71-7.36-.07-1.85-.02-3.71-.02-5.78-1.09-.07-1.95-.17-2.81-.17-8.21-.01-16.42.04-24.62-.04-1.74-.02-2.6.37-3.26,2.19-4.07,11.16-16.21,17.56-28.1,14.99-11.59-2.5-19.46-12.9-18.78-24.8Z M106.68,121.74c-9.34.4-21.1-4.32-25.33-18.39h-3.08c-16.24,0-32.48.02-48.72-.04-1.56,0-3.3-.16-4.64-.85-2.31-1.17-3.09-3.45-2.54-5.93.51-2.31,2.09-3.76,4.51-3.9,2.39-.13,4.79-.03,7.49-.03v-13.99c5.63,0,10.79-.06,15.94.1.51.02,1.36,1.42,1.39,2.21.15,3.73.07,7.47.07,11.4.97.07,1.75.18,2.53.18,8.39.01,16.78-.02,25.16.04,1.54.01,2.3-.39,2.87-1.97,3.63-10.11,14.21-16.88,24.45-15.81,12.08,1.27,20.73,9.14,22.46,20.45,2,13.08-9.08,25.95-22.54,26.53Z" fill="#fff" />
+    </mask>
+  </defs>
+  <g fill="#78909c">
+    <g transform="translate(400 20) scale(0.7)"><use class="bob" style="animation-delay:0s" href="#bat" /></g>
+    <g transform="translate(660 14) scale(0.55)"><use class="bob" style="animation-delay:-0.9s" href="#bat" /></g>
+    <g transform="translate(880 22) scale(0.65)"><use class="bob" style="animation-delay:-1.5s" href="#bat" /></g>
+    <g transform="translate(1090 26) scale(0.5)"><use class="bob" style="animation-delay:-0.5s" href="#bat" /></g>
+    <g transform="translate(520 138) scale(0.5)"><use class="bob" style="animation-delay:-1.2s" href="#bat" /></g>
+    <g transform="translate(1040 136) scale(0.55)"><use class="bob" style="animation-delay:-0.2s" href="#bat" /></g>
+  </g>
+<g transform="translate(8 24) scale(0.8)">
+    <g>
+      <circle class="glow" style="animation-delay:0s" cx="77" cy="78" fill="url(#pump-glow)" r="102" />
+      <path d="M80 68C80 68 78 44 84 26C86 18 91 12 96 8" fill="none" stroke="#6d4c41" stroke-linecap="round" stroke-width="6" />
+      <path d="M91 28C97 14 114 6 128 8C120 20 105 30 91 28Z" fill="#43a047" />
+      <path d="M93 27C102 18 113 12 122 10" fill="none" opacity="0.55" stroke="#c8e6c9" stroke-linecap="round" stroke-width="1.4" />
+      <path d="M77 36C64 24 48 22 36 26" fill="none" stroke="#6d4c41" stroke-linecap="round" stroke-width="2.6" />
+      <path d="M36 26C28 26 26 34 31 37C36 40 41 36 39 31" fill="none" stroke="#6d4c41" stroke-linecap="round" stroke-width="2.6" />
+      <ellipse cx="77" cy="79" rx="74" ry="66" fill="#fb8c00" />
+      <ellipse cx="37" cy="80" rx="35" ry="57" fill="#fb8c00" />
+      <ellipse cx="117" cy="80" rx="35" ry="57" fill="#fb8c00" />
+      <ellipse cx="58" cy="31" rx="15" ry="6" fill="#ffffff" opacity="0.22" transform="rotate(-30 58 31)" />
+      <g fill="none" stroke="#ef6c00" stroke-linecap="round" stroke-width="4">
+        <path d="M40 28C24 46 20 78 30 106C34 118 42 128 52 136" />
+        <path d="M114 28C130 46 134 78 124 106C120 118 112 128 102 136" />
+        <path d="M77 14C64 40 64 112 77 142" />
+      </g>
+      <g class="flicker" style="animation-delay:-0.6s" opacity="0.8" mask="url(#key-mask)">
+        <circle cx="77" cy="75" fill="url(#key-glow)" r="78" />
+      </g>
+      <path d="M22.27,49.63c.96-16.82,21.02-27.17,36.06-18.61,5.41,3.08,9.3,7.44,11.13,13.42.54,1.77,1.46,2.05,3.07,2.04,16.24-.05,32.47-.03,48.71-.03.89,0,1.78-.04,2.67.03,3.38.25,5.41,2.29,5.43,5.39.02,3.07-2.01,5.16-5.44,5.37-2.12.13-4.26.03-6.78.03v13.94c-3.26,0-6.34.04-9.41-.02-2.48-.05-5.98.71-7.15-.59-1.33-1.47-.62-4.83-.71-7.36-.07-1.85-.02-3.71-.02-5.78-1.09-.07-1.95-.17-2.81-.17-8.21-.01-16.42.04-24.62-.04-1.74-.02-2.6.37-3.26,2.19-4.07,11.16-16.21,17.56-28.1,14.99-11.59-2.5-19.46-12.9-18.78-24.8Z M106.68,121.74c-9.34.4-21.1-4.32-25.33-18.39h-3.08c-16.24,0-32.48.02-48.72-.04-1.56,0-3.3-.16-4.64-.85-2.31-1.17-3.09-3.45-2.54-5.93.51-2.31,2.09-3.76,4.51-3.9,2.39-.13,4.79-.03,7.49-.03v-13.99c5.63,0,10.79-.06,15.94.1.51.02,1.36,1.42,1.39,2.21.15,3.73.07,7.47.07,11.4.97.07,1.75.18,2.53.18,8.39.01,16.78-.02,25.16.04,1.54.01,2.3-.39,2.87-1.97,3.63-10.11,14.21-16.88,24.45-15.81,12.08,1.27,20.73,9.14,22.46,20.45,2,13.08-9.08,25.95-22.54,26.53Z" fill="#ffe082" />
+      <path d="M116.49,98.26c-.05,6.05-5.24,11.06-11.44,11.06s-11.42-5.07-11.43-11.08c0-6.07,5.1-10.97,11.44-10.95,6.35.01,11.48,4.95,11.43,10.98Z" fill="#fb8c00" />
+      <path d="M57.99,51.4c.04,6-5.2,11.13-11.38,11.11-6.3-.02-11.45-4.94-11.49-10.98-.03-6.1,5.38-11.29,11.63-11.17,6.04.12,11.2,5.19,11.25,11.04Z" fill="#fb8c00" />
+    </g>
+  </g>
+  <text fill="#d1d3d4" font-family="Roboto, sans-serif" font-size="100" font-weight="400" letter-spacing="0.05em" transform="translate(169.44 111.88)">
+    <tspan x="0" y="0">STEAMKEY.TRADE</tspan>
+  </text>
+</svg>

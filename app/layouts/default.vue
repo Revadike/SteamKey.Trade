@@ -7,6 +7,45 @@
   const { public: { siteName } } = useRuntimeConfig();
   const { user, isLoggedIn, notificationCount } = storeToRefs(useAuthStore());
 
+  const getEasterSunday = (year) => {
+    const a = year % 19;
+    const b = Math.floor(year / 100);
+    const c = year % 100;
+    const d = Math.floor(b / 4);
+    const e = b % 4;
+    const f = Math.floor((b + 8) / 25);
+    const g = Math.floor((b - f + 1) / 3);
+    const h = (19 * a + b - d - g + 15) % 30;
+    const i = Math.floor(c / 4);
+    const k = c % 4;
+    const l = (32 + 2 * e + 2 * i - h - k) % 7;
+    const m = Math.floor((a + 11 * h + 22 * l) / 451);
+    const month = Math.floor((h + l - 7 * m + 114) / 31);
+    const day = ((h + l - 7 * m + 114) % 31) + 1;
+    return new Date(year, month - 1, day);
+  };
+
+  const getHoliday = () => {
+    const now = new Date();
+    const month = now.getMonth() + 1;
+    const day = now.getDate();
+
+    if (month === 10) return 'halloween';
+    if ((month === 12 && day >= 28) || (month === 1 && day <= 3)) return 'newyear';
+    if (month === 12) return 'christmas';
+    if (month === 2 && day >= 7 && day <= 15) return 'valentine';
+
+    const easter = getEasterSunday(now.getFullYear());
+    const diff = (new Date(now.getFullYear(), now.getMonth(), now.getDate()) - easter) / 86400000;
+    if (diff >= -2 && diff <= 1) return 'easter';
+
+    return null;
+  };
+
+  const holiday = getHoliday();
+  const logoSrc = holiday ? `/logo-banner-${holiday}.svg` : '/logo-banner.svg';
+  const logoIconSrc = holiday ? `/logo-no-text-${holiday}.svg` : '/logo-no-text.svg';
+
   const searchQuery = ref(currentRoute.value?.query?.query || '');
 
   const $search = ref(null);
@@ -157,14 +196,14 @@
             v-show="showFullLogo"
             alt="SteamKey.Trade"
             class="logo"
-            :src="'/logo-banner.svg'"
+            :src="logoSrc"
             width="370"
           />
           <v-img
             v-show="!showFullLogo"
             alt="SteamKey.Trade"
             class="logo"
-            :src="'/logo-no-text.svg'"
+            :src="logoIconSrc"
             style="margin-top: -1px"
             width="48"
           />
