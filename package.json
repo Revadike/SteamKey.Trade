@@ -49,6 +49,7 @@
   "dependencies": {
     "@mdi/font": "^7.4.47",
     "@nuxtjs/supabase": "^2.1.0",
+    "@scalar/api-reference": "^1.89.0",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
     "cropperjs": "1.6.2",

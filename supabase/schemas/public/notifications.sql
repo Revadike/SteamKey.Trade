@@ -19,6 +19,13 @@ create table notifications (
 -- Add table comment
 comment on table notifications is 'User notifications for various events';
 
+comment on column notifications.id is 'Unique identifier of the notification';
+comment on column notifications.user_id is 'Recipient of the notification';
+comment on column notifications.type is 'Kind of notification';
+comment on column notifications.link is 'Optional in-app path or web URL for the notification';
+comment on column notifications.read is 'Whether the recipient has read the notification';
+comment on column notifications.created_at is 'When the notification was created';
+
 -- Enable realtime for this table
 alter publication supabase_realtime add table notifications;
 
@@ -48,6 +55,8 @@ begin
   return new;
 end;
 $$ language plpgsql security invoker;
+
+comment on function notifications_restrict_column_changes() is 'Allow users to update only the read state of a notification';
 
 -- Create trigger
 create trigger notifications_restrict_changes

@@ -16,6 +16,17 @@ create table reviews (
 -- Add table comment
 comment on table reviews is 'User reviews from trading partners';
 
+comment on column reviews.id is 'Unique identifier of the review';
+comment on column reviews.subject_id is 'User being reviewed';
+comment on column reviews.user_id is 'User who wrote the review';
+comment on column reviews.body is 'Optional written comment about the review';
+comment on column reviews.speed is 'Rating for speed from 1 (slow) to 5 (fast)';
+comment on column reviews.communication is 'Rating for communication from 1 (poor) to 5 (professional)';
+comment on column reviews.helpfulness is 'Rating for helpfulness from 1 (unhelpful) to 5 (facilitative)';
+comment on column reviews.fairness is 'Rating for fairness from 1 (lowballer) to 5 (generous)';
+comment on column reviews.updated_at is 'When the review was last updated';
+comment on column reviews.created_at is 'When the review was created';
+
 -- Create trigger function to prevent changing subject_id
 create or replace function reviews_prevent_subject_id_change()
 returns trigger
@@ -28,6 +39,8 @@ begin
   return new;
 end;
 $$ language plpgsql security invoker;
+
+comment on function reviews_prevent_subject_id_change() is 'Prevent changing the reviewed user of a review';
 
 -- Create trigger
 create trigger reviews_prevent_subject_id_change_trigger

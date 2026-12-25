@@ -17,6 +17,8 @@ export default {
 
   ssr: false,
 
+  devtools: { enabled: false },
+
   app: {
     head: {
       title: siteName,
@@ -108,7 +110,8 @@ export default {
         'json-to-csv-export',
         'jsonata',
         'markdown-it',
-        'cropperjs/dist/cropper.esm'
+        'cropperjs/dist/cropper.esm',
+        '@scalar/api-reference'
       ]
     }
   },

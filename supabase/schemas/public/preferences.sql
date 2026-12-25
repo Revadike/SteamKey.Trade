@@ -33,6 +33,20 @@ create table preferences (
 -- Add table comment
 comment on table preferences is 'User preferences and settings';
 
+comment on column preferences.user_id is 'User owning these preferences';
+comment on column preferences.app_links is 'App link templates shown in app tables';
+comment on column preferences.app_columns is 'App columns shown in app tables';
+comment on column preferences.dark_mode is 'Whether the user prefers dark mode';
+comment on column preferences.dashboard_widgets is 'Dashboard widgets displayed on the homepage';
+comment on column preferences.enabled_notifications is 'Notification types the user wants to receive';
+comment on column preferences.track_vault_copies is 'Whether the database manages Count tags from unspent vault copies';
+comment on column preferences.automatic_library_sync is 'Whether the user''s Steam library syncs automatically';
+comment on column preferences.automatic_wishlist_sync is 'Whether the user''s Steam wishlist syncs automatically';
+comment on column preferences.automatic_trade_sync is 'Whether collections update automatically after trades';
+comment on column preferences.incoming_criteria is 'Saved criteria for filtering incoming trade offers';
+comment on column preferences.updated_at is 'When the preferences were last updated';
+comment on column preferences.created_at is 'When the preferences were created';
+
 -- Create trigger function to validate app_columns columns
 create or replace function preferences_validate_app_columns()
 returns trigger
@@ -57,6 +71,8 @@ begin
   return new;
 end;
 $$ language plpgsql security definer;
+
+comment on function preferences_validate_app_columns() is 'Validate that preferred app columns exist on the apps table';
 
 -- Create trigger
 create trigger preferences_validate_app_columns_trigger
@@ -111,6 +127,8 @@ begin
   return null;
 end;
 $$ language plpgsql security definer;
+
+comment on function sync_vault_counts_on_pref_update() is 'Initialize or clear database-managed Count tags when vault copy tracking changes';
 
 create trigger sync_vault_counts_on_pref_update_trigger
 after update of track_vault_copies on preferences

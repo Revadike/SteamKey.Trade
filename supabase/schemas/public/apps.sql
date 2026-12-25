@@ -77,6 +77,50 @@ create table apps (
 -- Add table comment
 comment on table apps is 'Steam applications with metadata and statistics';
 
+comment on column apps.id is 'Steam AppID';
+comment on column apps.change_number is 'Latest Steam change number for the app';
+comment on column apps.parent_id is 'Parent app AppID, if applicable';
+comment on column apps.title is 'Title of the app';
+comment on column apps.alt_titles is 'Other names the app may be known by';
+comment on column apps.type is 'Type of Steam application';
+comment on column apps.description is 'Description of the app';
+comment on column apps.developers is 'Developers of the app';
+comment on column apps.publishers is 'Publishers of the app';
+comment on column apps.tags is 'Steam tags associated with the app';
+comment on column apps.languages is 'Languages supported by the app';
+comment on column apps.platforms is 'Platforms the app is available on';
+comment on column apps.website is 'Official website of the app';
+comment on column apps.free is 'Whether the app is free to play';
+comment on column apps.plus_one is 'Whether the app has a +1 effect in libraries';
+comment on column apps.exfgls is 'Whether the app is excluded from Steam Family Library Sharing';
+comment on column apps.steamdeck is 'Steam Deck compatibility status';
+comment on column apps.header is 'Header image URL for the app';
+comment on column apps.screenshots is 'Screenshot URLs for the app';
+comment on column apps.videos is 'Video URLs for the app';
+comment on column apps.positive_reviews is 'Number of positive Steam reviews';
+comment on column apps.negative_reviews is 'Number of negative Steam reviews';
+comment on column apps.cards is 'Number of trading cards available';
+comment on column apps.achievements is 'Number of achievements available';
+comment on column apps.bundles is 'Number of bundles containing the app';
+comment on column apps.giveaways is 'Number of giveaways containing the app';
+comment on column apps.libraries is 'Number of master libraries containing the app';
+comment on column apps.wishlists is 'Number of master wishlists containing the app';
+comment on column apps.tradelists is 'Number of master tradelists containing the app';
+comment on column apps.blacklists is 'Number of master blacklists containing the app';
+comment on column apps.steam_packages is 'Number of Steam packages containing the app';
+comment on column apps.steam_bundles is 'Number of Steam bundles containing the app';
+comment on column apps.retail_price is 'Retail price of the app';
+comment on column apps.discounted_price is 'Current discounted price of the app';
+comment on column apps.market_price is 'Market price of the app';
+comment on column apps.historical_low is 'Historical low price of the app';
+comment on column apps.removed_as is 'Reason or category for the app being delisted';
+comment on column apps.removed_at is 'When the app was removed from the Steam store';
+comment on column apps.released_at is 'Official release date of the app';
+comment on column apps.updated_at is 'When the app was last updated';
+comment on column apps.created_at is 'When the app was added to the database';
+comment on column apps.search_text is 'Normalized title and alternative titles used for search';
+comment on column apps.wilson_score is 'Wilson score lower bound derived from review counts';
+
 -- Create trigger function to ensure app exists
 create or replace function ensure_app_exists()
 returns trigger
@@ -104,6 +148,8 @@ begin
 end;
 $$ language plpgsql security definer;
 
+comment on function ensure_app_exists() is 'Insert a stub app row when a referencing row names an app that does not exist yet';
+
 -- Create trigger function to handle title changes
 create or replace function apps_handle_title_change()
 returns trigger
@@ -127,6 +173,8 @@ begin
   return new;
 end;
 $$ language plpgsql security invoker;
+
+comment on function apps_handle_title_change() is 'Append a replaced app title to its alternative titles';
 
 -- Create trigger function to manage collections
 create or replace function apps_manage_collections()
@@ -317,6 +365,8 @@ begin
 end;
 $$ language plpgsql security invoker;
 
+comment on function apps_manage_collections() is 'Keep app-derived system collections in sync when app metadata changes';
+
 -- Create trigger function to sync search columns
 create or replace function public.apps_sync_search_columns()
 returns trigger
@@ -347,6 +397,8 @@ begin
 end;
 $$ language plpgsql security invoker;
 
+comment on function apps_sync_search_columns() is 'Refresh normalized search text and Wilson score when an app title or review counts change';
+
 -- Create function to return app metadata dump
 create or replace function get_apps_metadata()
 returns jsonb
@@ -376,6 +428,8 @@ begin
 end;
 $$ language plpgsql security invoker;
 
+comment on function get_apps_metadata() is 'Return a compact JSON metadata dump of titled apps for service_role callers';
+
 -- Create function to search apps with configurable weights
 create or replace function public.wilson_lower_bound(
   p_positive integer,
@@ -404,6 +458,8 @@ begin
 end;
 $$ language plpgsql security invoker;
 
+comment on function wilson_lower_bound(integer, integer, numeric) is 'Compute the Wilson score lower bound for a positive and negative review count';
+
 -- Normalize a title for similarity scoring: strip accents, lowercase,
 -- replace every non-alphanumeric run with a space, split letter/digit
 -- boundaries ("VA11" -> "va 11") and fold multi-character roman numerals to
@@ -418,6 +474,8 @@ set search_path = ''
 as $$
   select extensions.unaccent('extensions.unaccent'::regdictionary, p_text);
 $$ language sql security invoker;
+
+comment on function immutable_unaccent(text) is 'Remove accents with a fixed dictionary so the result can back an immutable index';
 
 create or replace function public.normalize_app_title(p_title text)
 returns text
@@ -461,6 +519,8 @@ as $$
       ('xviii', '18'), ('xix', '19'), ('xx', '20')
   ) as roman(token, value) on roman.token = tokens.token;
 $$ language sql security invoker;
+
+comment on function normalize_app_title(text) is 'Normalize an app title for search by folding accents, punctuation, digit boundaries, and roman numerals';
 
 -- Score how well a query matches a single title in the range [0, 1].
 -- Exact normalized matches always return 1. Popularity is deliberately not
@@ -547,6 +607,8 @@ begin
   return round(similarity(v_query, v_title)::numeric, 4);
 end;
 $$ language plpgsql security invoker;
+
+comment on function app_title_match_score(text, text) is 'Score how well a normalized query matches a single title between 0 and 1';
 
 -- Search apps by title, falling back to a direct AppID lookup when the
 -- query is a plain number. Returns one result set per input query.
@@ -677,6 +739,8 @@ begin
 end;
 $$ language plpgsql security invoker;
 
+comment on function search_apps(text[], integer) is 'Search apps by title for each query and return ranked matches with confidence scores';
+
 -- Create function as a convenience wrapper for searching a single query
 create or replace function public.search_app(
   p_query  text,
@@ -696,6 +760,8 @@ set search_path = public, extensions
 as $$
   select * from public.search_apps(array[p_query], p_limit);
 $$ language sql security invoker;
+
+comment on function search_app(text, integer) is 'Search apps for a single query and return ranked matches with confidence scores';
 
 -- Create triggers
 create trigger apps_ensure_parent_exists

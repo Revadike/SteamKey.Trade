@@ -11,6 +11,13 @@ create table trade_messages (
 -- Add table comment
 comment on table trade_messages is 'Messages between users in a trade';
 
+comment on column trade_messages.id is 'Unique identifier of the message';
+comment on column trade_messages.trade_id is 'Trade the message belongs to';
+comment on column trade_messages.user_id is 'User who sent the message';
+comment on column trade_messages.body is 'Message text';
+comment on column trade_messages.updated_at is 'When the message was last edited';
+comment on column trade_messages.created_at is 'When the message was created';
+
 -- Enable realtime for this table
 alter publication supabase_realtime add table trade_messages;
 
@@ -30,6 +37,8 @@ begin
   return new;
 end;
 $$ language plpgsql security invoker;
+
+comment on function trade_messages_prevent_changes() is 'Prevent changing the trade or author of a message';
 
 -- Create function to check and send unread message notifications
 create or replace function process_unread_message_notifications()
@@ -89,6 +98,8 @@ begin
     );
 end;
 $$ language plpgsql security definer;
+
+comment on function process_unread_message_notifications() is 'Create unread message notifications for trades not yet viewed by the recipient';
 
 -- Schedule the cron job to run every 5 minutes
 select cron.schedule('process_unread_messages', '* * * * *', $$

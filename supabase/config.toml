@@ -311,6 +311,9 @@ schema_paths = [
   "./schemas/public/users.sql",
 
   # Depends on users and common
+  "./schemas/public/api_keys.sql",
+
+  # Depends on users and common
   "./schemas/public/collections.sql",
   "./schemas/public/credentials.sql",
   "./schemas/public/notifications.sql",
@@ -373,3 +376,15 @@ entrypoint = './functions/steamdeck-compatibility-report/index.js'
 
 [functions.thirdparty-import]
 entrypoint = './functions/thirdparty-import/index.js'
+
+[functions.api]
+verify_jwt = false
+entrypoint = './functions/api/index.js'
+
+[functions.api-docs]
+verify_jwt = false
+entrypoint = './functions/api-docs/index.js'
+
+[functions.mcp]
+verify_jwt = false
+entrypoint = './functions/mcp/index.js'

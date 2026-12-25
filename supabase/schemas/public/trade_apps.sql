@@ -17,6 +17,18 @@ create table trade_apps (
 -- Add table comment
 comment on table trade_apps is 'Apps included in trades';
 
+comment on column trade_apps.trade_id is 'Trade containing the app';
+comment on column trade_apps.app_id is 'App included in the trade';
+comment on column trade_apps.collection_id is 'Collection the app was selected from';
+comment on column trade_apps.vault_entries is 'Vault entries assigned to fulfill the trade app';
+comment on column trade_apps.user_id is 'Participant who owns the trade app';
+comment on column trade_apps.mandatory is 'Whether the app must be included in the trade';
+comment on column trade_apps.selected is 'Whether the app is selected for the trade';
+comment on column trade_apps.total is 'Number of copies of the app included in the trade';
+comment on column trade_apps.snapshot is 'App and collection tag snapshot captured when added';
+comment on column trade_apps.updated_at is 'When the trade app was last updated';
+comment on column trade_apps.created_at is 'When the trade app was created';
+
 -- Create trigger function to handle mandatory selection
 create or replace function trade_apps_handle_mandatory()
 returns trigger
@@ -29,6 +41,8 @@ begin
   return new;
 end;
 $$ language plpgsql security invoker;
+
+comment on function trade_apps_handle_mandatory() is 'Force mandatory trade apps to be selected';
 
 -- Create trigger function to store app snapshot
 create or replace function trade_apps_store_snapshot()
@@ -92,6 +106,8 @@ begin
   return new;
 end;
 $$ language plpgsql security invoker;
+
+comment on function trade_apps_store_snapshot() is 'Store an app and collection tag snapshot when a trade app is added';
 
 -- Create trigger function to validate field updates
 create or replace function trade_apps_validate_updates()
@@ -161,6 +177,8 @@ begin
   return new;
 end;
 $$ language plpgsql;
+
+comment on function trade_apps_validate_updates() is 'Validate immutable trade app fields and participant updates';
 
 -- Create triggers
 create trigger trade_apps_ensure_app_exists

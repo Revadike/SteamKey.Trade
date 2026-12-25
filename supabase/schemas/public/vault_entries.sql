@@ -26,6 +26,15 @@ comment on table vault_entries is 'Received and own vault entries';
 -- linked by a shared group_id. A lone entry is a group of one.
 comment on column vault_entries.group_id is 'Identifies the key; entries created from the same key share a group';
 
+comment on column vault_entries.id is 'Unique identifier of the vault entry';
+comment on column vault_entries.user_id is 'Owner of the vault entry';
+comment on column vault_entries.app_id is 'App activated by the vault entry';
+comment on column vault_entries.trade_id is 'Trade that exchanged or received the entry';
+comment on column vault_entries.type is 'Kind of vault entry';
+comment on column vault_entries.revealed_at is 'When a received entry was first revealed';
+comment on column vault_entries.updated_at is 'When the vault entry was last updated';
+comment on column vault_entries.created_at is 'When the vault entry was created';
+
 -- Create trigger function to prevent id, user_id, app_id, trade_id changes
 create or replace function vault_entries_prevent_changes()
 returns trigger
@@ -38,6 +47,8 @@ begin
   return new;
 end;
 $$ language plpgsql security invoker;
+
+comment on function vault_entries_prevent_changes() is 'Prevent changing protected vault entry fields';
 
 -- Create trigger function to delete a key entirely: removing any entry of a
 -- group removes the entries of the other apps it activates.
@@ -58,6 +69,8 @@ begin
   return null;
 end;
 $$ language plpgsql security invoker;
+
+comment on function vault_entries_delete_group() is 'Delete the other entries of a key group when one entry is removed';
 
 -- Create trigger function to handle notifications when vault entries are created
 create or replace function vault_entries_handle_notifications()
@@ -82,6 +95,8 @@ begin
   return new;
 end;
 $$ language plpgsql security definer;
+
+comment on function vault_entries_handle_notifications() is 'Notify a user when a received vault entry is created';
 
 -- Create trigger function to sync master tradelist on vault entry delete
 create or replace function vault_entries_sync_tradelist_on_delete()
@@ -117,6 +132,8 @@ begin
   return null;
 end;
 $$ language plpgsql security invoker;
+
+comment on function vault_entries_sync_tradelist_on_delete() is 'Remove a synced master tradelist entry when its last vault copy is deleted';
 
 -- Function: sync_vault_count(p_user_id uuid, p_app_id integer)
 -- Point the 'Count' tag of every tradelist collection holding the app at the
@@ -169,6 +186,8 @@ begin
 end;
 $$ language plpgsql security invoker;
 
+comment on function sync_vault_count(uuid, integer) is 'Point Count tags in a user''s tradelist collections at their unspent vault copies';
+
 -- Create trigger function to handle vault count tracking on insert/update/delete
 create or replace function vault_entries_handle_vault_count()
 returns trigger
@@ -187,6 +206,8 @@ begin
   return null;
 end;
 $$ language plpgsql security invoker;
+
+comment on function vault_entries_handle_vault_count() is 'Update tracked vault counts when vault entries change';
 
 -- Create computed column showing if vault entry is sent by me
 create or replace function is_sent(ve vault_entries)
@@ -209,6 +230,8 @@ as $$
       else false
     end
 $$ language sql stable security invoker;
+
+comment on function is_sent(public.vault_entries) is 'Return whether the calling user sent the given vault entry in its trade';
 
 -- Create triggers
 create trigger vault_entries_ensure_app_exists
@@ -323,6 +346,8 @@ begin
   where id = v_user_id;
 end;
 $$ language plpgsql security definer;
+
+comment on function reset_vault() is 'Delete the calling user''s vault entries and credentials and clear their public key';
 
 -- Restrict execution to authenticated users only. Supabase grants EXECUTE to
 -- public, anon, authenticated and service_role by default, so revoke the broad

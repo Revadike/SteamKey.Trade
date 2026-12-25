@@ -25,6 +25,11 @@ create table updater_queue (
 -- Add table comment
 comment on table updater_queue is 'Queue for background update tasks';
 
+comment on column updater_queue.id is 'Unique identifier of the queue entry';
+comment on column updater_queue.type is 'Kind of background update task';
+comment on column updater_queue.value is 'Task-specific value such as an AppID or user ID';
+comment on column updater_queue.created_at is 'When the task was queued';
+
 -- Add date management triggers
 create trigger updater_queue_update_dates
 before update on updater_queue
@@ -48,6 +53,8 @@ begin
 end;
 $$ language plpgsql security invoker
 set statement_timeout to '300s';
+
+comment on function updater_enqueue(integer[]) is 'Queue app IDs for update processing';
 
 -- Function to extract apps from the updater queue
 create or replace function updater_dequeue(p_count int)
@@ -80,6 +87,8 @@ from (
   select value from additional
 ) combined;
 $$ language sql security invoker;
+
+comment on function updater_dequeue(integer) is 'Dequeue app update jobs and top up with the least recently updated apps';
 
 -- Enable RLS
 alter table updater_queue enable row level security;

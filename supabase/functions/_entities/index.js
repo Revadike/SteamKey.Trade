@@ -1,5 +1,6 @@
 export { Entity } from './BaseEntity.js';
 
+export { ApiKey } from './ApiKey.js';
 export { App } from './App.js';
 export { Collection } from './Collection.js';
 export { Review } from './Review.js';

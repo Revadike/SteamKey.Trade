@@ -37,6 +37,21 @@ create table trades (
 -- Add table comment
 comment on table trades is 'Trade offers between users';
 
+comment on column trades.id is 'Unique identifier of the trade';
+comment on column trades.original_id is 'Original trade this counteroffer responds to';
+comment on column trades.status is 'Current status of the trade';
+comment on column trades.sender_id is 'User who sent the trade';
+comment on column trades.sender_disputed is 'Whether the sender has disputed the trade';
+comment on column trades.sender_vaultless is 'Whether the sender wants to exchange keys outside the platform';
+comment on column trades.sender_total is 'Total selected apps offered by the sender';
+comment on column trades.receiver_id is 'User who received the trade';
+comment on column trades.receiver_disputed is 'Whether the receiver has disputed the trade';
+comment on column trades.receiver_vaultless is 'Whether the receiver wants to exchange keys outside the platform';
+comment on column trades.receiver_total is 'Total selected apps offered by the receiver';
+comment on column trades.criteria is 'Criteria used to create the trade';
+comment on column trades.updated_at is 'When the trade was last updated';
+comment on column trades.created_at is 'When the trade was created';
+
 -- Create trigger function to validate trade creation
 create or replace function trades_validate_creation()
 returns trigger
@@ -57,6 +72,8 @@ begin
   return new;
 end;
 $$ language plpgsql security invoker;
+
+comment on function trades_validate_creation() is 'Validate counter-offer links when creating a trade';
 
 -- Create trigger function to validate status changes
 create or replace function trades_validate_status_change()
@@ -221,6 +238,8 @@ begin
 end;
 $$ language plpgsql security definer;
 
+comment on function trades_validate_status_change() is 'Validate allowed trade status transitions and completion requirements';
+
 -- Create trigger function to validate dispute changes
 create or replace function trades_validate_dispute_change()
 returns trigger
@@ -234,6 +253,8 @@ begin
   return new;
 end;
 $$ language plpgsql security invoker;
+
+comment on function trades_validate_dispute_change() is 'Allow disputes only on completed trades';
 
 -- Create trigger function to prevent certain field changes
 create or replace function trades_prevent_changes()
@@ -265,6 +286,8 @@ begin
   return new;
 end;
 $$ language plpgsql security invoker;
+
+comment on function trades_prevent_changes() is 'Prevent participants from changing protected trade fields';
 
 -- Create function to send Discord notifications for trades
 create or replace function send_discord_notification(p_trade public.trades, p_notification_type text)
@@ -346,6 +369,8 @@ exception
     null;
 end;
 $$ language plpgsql security definer;
+
+comment on function send_discord_notification(public.trades, text) is 'Post a Discord notification for a new or accepted trade when configured';
 
 -- Create trigger function to handle notifications for trades
 create or replace function trades_handle_notifications()
@@ -441,6 +466,8 @@ begin
 end;
 $$ language plpgsql security definer;
 
+comment on function trades_handle_notifications() is 'Create in-app notifications for trade lifecycle events';
+
 -- Create trigger function to handle trade activity
 create or replace function trades_handle_activity()
 returns trigger
@@ -489,6 +516,8 @@ begin
   return new;
 end;
 $$ language plpgsql security definer;
+
+comment on function trades_handle_activity() is 'Record trade activity and decline countered original trades';
 
 -- Create trigger function to sync both participants' master collections with a completed trade
 create or replace function trades_sync_collections(p_trade_id uuid)
@@ -619,6 +648,8 @@ begin
   end loop;
 end;
 $$ language plpgsql security definer;
+
+comment on function trades_sync_collections(uuid) is 'Sync participants'' master collections after a completed trade';
 
 -- Only the trade completion trigger should run this, clients must not call it
 revoke execute on function public.trades_sync_collections(uuid) from public;
@@ -766,6 +797,8 @@ begin
   return new;
 end;
 $$ language plpgsql security definer;
+
+comment on function trades_handle_completed() is 'Exchange vault entries and update collections when a trade completes';
 
 -- Create triggers
 create trigger trades_validate_creation_trigger

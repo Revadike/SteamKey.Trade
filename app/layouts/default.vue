@@ -52,7 +52,8 @@
     { title: 'Collections', icon: 'mdi-apps', to: '/collections' },
     { title: 'Apps', icon: 'mdi-controller', to: '/apps' },
     { title: 'Users', icon: 'mdi-account-group', to: '/users' },
-    { title: 'Leaderboard', icon: 'mdi-podium-gold', to: '/leaderboard' }
+    { title: 'Leaderboard', icon: 'mdi-podium-gold', to: '/leaderboard' },
+    { title: 'API', icon: 'mdi-book-open-variant', to: '/docs' }
   ]).filter(Boolean));
 
   const { setOnline } = usePresenceStore();

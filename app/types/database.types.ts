@@ -23,6 +23,52 @@ export type Database = {
   }
   public: {
     Tables: {
+      api_keys: {
+        Row: {
+          created_at: string | null
+          id: string
+          key_hash: string
+          key_prefix: string
+          label: string
+          last_used_at: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string | null
+          id?: string
+          key_hash: string
+          key_prefix: string
+          label?: string
+          last_used_at?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string | null
+          id?: string
+          key_hash?: string
+          key_prefix?: string
+          label?: string
+          last_used_at?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'api_keys_user_id_fkey'
+            columns: ['user_id']
+            isOneToOne: false
+            referencedRelation: 'user_statistics'
+            referencedColumns: ['user_id']
+          },
+          {
+            foreignKeyName: 'api_keys_user_id_fkey'
+            columns: ['user_id']
+            isOneToOne: false
+            referencedRelation: 'users'
+            referencedColumns: ['id']
+          }
+        ]
+      }
       apps: {
         Row: {
           achievements: number | null
@@ -1285,6 +1331,16 @@ export type Database = {
         Args: { p_do_collections?: boolean, p_do_counts?: boolean }
         Returns: undefined
       }
+      create_api_key: {
+        Args: { p_label?: string }
+        Returns: {
+          api_key: string
+          created_at: string
+          id: string
+          key_prefix: string
+          label: string
+        }[]
+      }
       find_matches: {
         Args: {
           p_discord_only?: boolean
@@ -1415,6 +1471,16 @@ export type Database = {
         }
         Returns: boolean
       }
+      list_api_keys: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          created_at: string
+          id: string
+          key_prefix: string
+          label: string
+          last_used_at: string
+        }[]
+      }
       normalize_app_title: { Args: { p_title: string }, Returns: string }
       process_automatic_steam_syncs: { Args: Record<PropertyKey, never>, Returns: undefined }
       process_unread_message_notifications: {
@@ -1435,6 +1501,7 @@ export type Database = {
         Returns: undefined
       }
       reset_vault: { Args: Record<PropertyKey, never>, Returns: undefined }
+      revoke_api_key: { Args: { p_id: string }, Returns: undefined }
       search_app: {
         Args: { p_limit?: number, p_query: string }
         Returns: {

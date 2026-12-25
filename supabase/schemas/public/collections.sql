@@ -39,6 +39,19 @@ comment on table collections is 'User collections for organizing apps and items'
 
 comment on column collections.synced_at is 'When this collection was last synchronized with an external source (e.g. Steam)';
 
+comment on column collections.id is 'Unique identifier of the collection';
+comment on column collections.private is 'Whether the collection is visible only to its owner';
+comment on column collections.user_id is 'Owner of the collection, or null for system collections';
+comment on column collections.type is 'Type of collection';
+comment on column collections.master is 'Whether this is the owner''s master collection of its type';
+comment on column collections.title is 'Title of the collection';
+comment on column collections.description is 'Description of the collection';
+comment on column collections.links is 'Additional related links for the collection';
+comment on column collections.starts_at is 'When the collection begins, such as for giveaways or bundles';
+comment on column collections.ends_at is 'When the collection ends, such as for giveaways or bundles';
+comment on column collections.updated_at is 'When the collection was last updated';
+comment on column collections.created_at is 'When the collection was created';
+
 -- Enable realtime for this table
 alter publication supabase_realtime add table collections;
 
@@ -63,6 +76,8 @@ begin
   return new;
 end;
 $$ language plpgsql security invoker;
+
+comment on function collections_handle_master_insert() is 'Clear the master flag from other collections of the same type before a master insert';
 
 -- Create trigger
 create trigger collections_handle_master_insert_trigger
@@ -93,6 +108,8 @@ begin
   return new;
 end;
 $$ language plpgsql security invoker;
+
+comment on function collections_handle_master_change() is 'Clear competing master flags and parent relations when a collection becomes master';
 
 -- Create trigger
 create trigger collections_master_change_trigger
@@ -135,6 +152,8 @@ begin
 end;
 $$ language plpgsql security definer;
 
+comment on function touch_master_collections(text[]) is 'Bump updated_at on master collections that transitively contain the given collections';
+
 revoke execute on function public.touch_master_collections(text[]) from public;
 revoke execute on function public.touch_master_collections(text[]) from anon;
 revoke execute on function public.touch_master_collections(text[]) from authenticated;
@@ -152,6 +171,8 @@ begin
   return new;
 end;
 $$ language plpgsql security invoker;
+
+comment on function collections_prevent_key_changes() is 'Prevent changes to collection id and owner';
 
 -- Create trigger
 create trigger collections_prevent_key_changes_trigger

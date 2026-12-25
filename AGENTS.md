@@ -143,6 +143,14 @@ When writing a raw Supabase PostgREST SDK query (`supabase.from(...)`), consider
 - The vault page mirrors its management and add-entries dialogs in the `action` query parameter (`manage`/`add`).
 - Vault entries stay per-app. A key that activates several apps is stored as one entry per app sharing a `group_id` (a lone entry is a group of one): deleting any entry deletes its group, and trade completion exchanges every entry of a group as a whole. `VaultKeyApps` (app picker and split header) is shared by the Add Vault Entries dialog and the vault import cards, and `DialogVaultSelector` keeps rows of a grouped key in sync.
 
+## Shared behaviour: the third-party API and MCP
+
+- The `api` edge function (`verify_jwt = false`) proxies PostgREST under the key owner's RLS-scoped session. API keys are personal, hashed (`api_keys.key_hash`), managed through `create_api_key`/`list_api_keys`/`revoke_api_key` (owner-guarded RPCs; direct table access is denied). Raw keys (`skt_...`) are shown once in Settings (`UserApiKeys.vue`).
+- Accept keys via `X-API-Key` (primary), `Authorization: Bearer` (alias), or `?key=` (fallback for all methods; never forwarded to PostgREST; conflicting values reject with 400). Never log or echo keys.
+- Gateway endpoint: `${SUPABASE_URL}/functions/v1/api/<postgrest-path>`; it mints/caches the owner's user session internally, blocks internal/service-role RPCs, and validates PostgREST-safe paths. `reset_vault` is also blocked on the gateway (destructive website-only RPC).
+- `api-docs` serves the rewritten PostgREST OpenAPI spec (public gateway server/basePath, operation summaries/IDs, Scalar tag groups, internal paths filtered) for the Scalar reference at `/docs`. `api-docs` uses `serveHttp(handler, { methods: ['GET'] })` from `_helpers/edge.js`; `api` uses `serveHttp(handler)` (default gateway methods). `mcp` stays on `Deno.serve` for stateless Streamable HTTP with `search` (operation search incl. body args) and `call` tools using `@modelcontextprotocol/server` + `zod`.
+- Keep the shared helpers in `supabase/functions/_helpers/api.js` (gateway auth, path validation/blocklist, session minting, PostgREST proxy), `cors.js` (CORS headers/responses), and `openapi.js` (spec rewrite, hidden paths, MCP operation search); reuse them instead of duplicating logic.
+
 ## Definition of done
 
 - `npx eslint <changed files>` passes (or `npm run lint:fix`).

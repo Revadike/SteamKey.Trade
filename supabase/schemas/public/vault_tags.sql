@@ -10,6 +10,11 @@ create table vault_tags (
 -- Add table comment
 comment on table vault_tags is 'Tags associated with vault entries';
 
+comment on column vault_tags.vault_entry_id is 'Vault entry the tag belongs to';
+comment on column vault_tags.tag_id is 'Tag applied to the vault entry';
+comment on column vault_tags.body is 'Optional tag value for the vault entry';
+comment on column vault_tags.created_at is 'When the vault tag was created';
+
 -- Add date management triggers
 create trigger vault_tags_update_dates
 before update on vault_tags

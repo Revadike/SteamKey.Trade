@@ -2,7 +2,7 @@
  * Unified data fetching composable for Supabase operations.
  * Provides automatic caching and consistent data fetching patterns across the application.
  *
- * @typedef {'user' | 'user-id' | 'user-stats' | 'user-trades-with-partner' | 'user-partners' | 'user-review' | 'trade' | 'trade-apps' | 'trade-views' | 'my-recent-trades' | 'vault-counts' | 'collection' | 'master-collections' | 'collection-subcollections' | 'messages' | 'steamdeck-compatibility' | 'app' | 'total-users' | 'leaderboard-top3' | 'active-bundles'} SupabaseDataSourceName
+ * @typedef {'user' | 'user-id' | 'user-stats' | 'user-trades-with-partner' | 'user-partners' | 'user-review' | 'trade' | 'trade-apps' | 'trade-views' | 'my-recent-trades' | 'vault-counts' | 'collection' | 'master-collections' | 'collection-subcollections' | 'messages' | 'steamdeck-compatibility' | 'app' | 'total-users' | 'leaderboard-top3' | 'active-bundles' | 'api-keys'} SupabaseDataSourceName
  */
 
 /**
@@ -36,6 +36,7 @@ const getCachedData = (key, nuxtApp, ctx) => {
  * @property {import('@supabase/supabase-js').SupabaseClient} supabase
  * @property {Object|null} authUser
  * @property {boolean} isLoggedIn
+ * @property {typeof import('@@/supabase/functions/_entities').ApiKey} ApiKey
  * @property {typeof import('@@/supabase/functions/_entities').App} App
  * @property {typeof import('@@/supabase/functions/_entities').Collection} Collection
  * @property {typeof import('@@/supabase/functions/_entities').Review} Review
@@ -479,6 +480,15 @@ const sources = {
     defaultOptions: {
       default: () => []
     }
+  },
+
+  'api-keys': {
+    key: ({ userId }) => userId ? `api-keys-${userId}` : 'api-keys-unknown',
+    handler: async (_, { supabase, ApiKey }) => (await ApiKey.list(supabase)).map(apiKey => apiKey.toObject()),
+    cache: true,
+    defaultOptions: {
+      default: () => []
+    }
   }
 };
 
@@ -501,10 +511,10 @@ export const useSupabaseData = (name, rawParams = {}, options = {}) => {
     throw new Error(`Unknown data definition: ${name}`);
   }
 
-  const { App, User, Trade, Collection, Review, TradeMessage, VaultEntry } = useORM();
+  const { ApiKey, App, User, Trade, Collection, Review, TradeMessage, VaultEntry } = useORM();
   const supabase = useSupabaseClient();
   const { user: authUser, isLoggedIn } = useAuthStore();
-  const ctx = { supabase, authUser, isLoggedIn, App, User, Trade, Collection, Review, TradeMessage, VaultEntry };
+  const ctx = { supabase, authUser, isLoggedIn, ApiKey, App, User, Trade, Collection, Review, TradeMessage, VaultEntry };
 
   const resolveParams = () => Object.fromEntries(
     Object.entries(rawParams).map(([key, value]) => [key, toValue(value)])

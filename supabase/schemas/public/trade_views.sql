@@ -10,6 +10,11 @@ create table trade_views (
 -- Add table comment
 comment on table trade_views is 'Tracks the first and last trade view for each user';
 
+comment on column trade_views.trade_id is 'Trade that was viewed';
+comment on column trade_views.user_id is 'User who viewed the trade';
+comment on column trade_views.updated_at is 'When the trade was last viewed';
+comment on column trade_views.created_at is 'When the trade was first viewed';
+
 -- Create trigger function to prevent user_id and trade_id changes
 create or replace function trade_views_prevent_changes()
 returns trigger
@@ -22,6 +27,8 @@ begin
   return new;
 end;
 $$ language plpgsql security invoker;
+
+comment on function trade_views_prevent_changes() is 'Prevent changing the trade or user of a trade view';
 
 -- Create trigger
 create trigger trade_views_prevent_changes_trigger

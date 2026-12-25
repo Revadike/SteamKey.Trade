@@ -10,6 +10,13 @@ create table matches (
 
 comment on table matches is 'Flattened, sorted, deduplicated public tradelist and wishlist app IDs per user for instant matching';
 
+comment on column matches.user_id is 'User owning the flattened match sets';
+comment on column matches.tradelist is 'Sorted, deduplicated public tradelist AppIDs';
+comment on column matches.wishlist is 'Sorted, deduplicated public wishlist AppIDs';
+comment on column matches.tradelist_count is 'Number of public tradelist AppIDs';
+comment on column matches.wishlist_count is 'Number of public wishlist AppIDs';
+comment on column matches.updated_at is 'When the matches row was last updated';
+
 create index matches_tradelist_gin_idx
   on public.matches using gin (tradelist extensions.gin__int_ops)
   where tradelist_count > 0;
@@ -93,6 +100,8 @@ begin
 end;
 $$ language plpgsql security definer;
 
+comment on function refresh_user_matches(uuid, public.collection_type) is 'Recompute a user''s flattened public tradelist or wishlist matches';
+
 revoke execute on function public.refresh_user_matches(uuid, public.collection_type) from public, anon, authenticated;
 
 -- Walk ancestor relations from changed collections to find and refresh any impacted
@@ -132,6 +141,8 @@ begin
   end loop;
 end;
 $$ language plpgsql security definer;
+
+comment on function refresh_user_matches_for_collections(text[]) is 'Refresh master tradelist and wishlist matches for owners of the given collections';
 
 revoke execute on function public.refresh_user_matches_for_collections(text[]) from public, anon, authenticated;
 
@@ -178,6 +189,8 @@ begin
   end if;
 end;
 $$ language plpgsql security definer;
+
+comment on function apply_matches_delta(uuid, public.collection_type, integer[], boolean) is 'Incrementally add or remove app IDs from a user''s flattened matches row';
 
 revoke execute on function public.apply_matches_delta(uuid, public.collection_type, integer[], boolean) from public, anon, authenticated;
 
@@ -232,6 +245,8 @@ begin
   return null;
 end;
 $$ language plpgsql security definer;
+
+comment on function collection_apps_insert_refresh_matches() is 'Update matches after collection app inserts using deltas or full refresh';
 
 create or replace function collection_apps_delete_refresh_matches()
 returns trigger
@@ -289,6 +304,8 @@ begin
 end;
 $$ language plpgsql security definer;
 
+comment on function collection_apps_delete_refresh_matches() is 'Update matches after collection app deletes using deltas or full refresh';
+
 create or replace function collection_apps_update_refresh_matches()
 returns trigger
 set search_path = ''
@@ -302,6 +319,8 @@ begin
   return null;
 end;
 $$ language plpgsql security definer;
+
+comment on function collection_apps_update_refresh_matches() is 'Refresh matches for collections touched by updated collection apps';
 
 revoke execute on function public.collection_apps_insert_refresh_matches() from public, anon, authenticated;
 revoke execute on function public.collection_apps_delete_refresh_matches() from public, anon, authenticated;
@@ -338,6 +357,8 @@ begin
 end;
 $$ language plpgsql security definer;
 
+comment on function collection_relations_refresh_matches() is 'Refresh matches for parents affected by inserted or deleted collection relations';
+
 create or replace function collection_relations_update_refresh_matches()
 returns trigger
 set search_path = ''
@@ -351,6 +372,8 @@ begin
   return null;
 end;
 $$ language plpgsql security definer;
+
+comment on function collection_relations_update_refresh_matches() is 'Refresh matches for parents affected by updated collection relations';
 
 revoke execute on function public.collection_relations_refresh_matches() from public, anon, authenticated;
 revoke execute on function public.collection_relations_update_refresh_matches() from public, anon, authenticated;
@@ -412,6 +435,8 @@ begin
 end;
 $$ language plpgsql security definer;
 
+comment on function collections_refresh_matches() is 'Refresh matches when collection master, privacy, type, or lifecycle changes';
+
 create trigger collections_after_insert_matches
 after insert on collections
 for each row
@@ -441,6 +466,8 @@ begin
   return null;
 end;
 $$ language plpgsql security definer;
+
+comment on function users_init_matches() is 'Create an empty matches row when a user profile is created';
 
 create trigger users_after_insert_matches
 after insert on users
@@ -848,6 +875,8 @@ begin
   offset v_offset;
 end;
 $$ language plpgsql stable security invoker;
+
+comment on function find_matches(text, integer, integer, uuid, text, public.country_code[], boolean, text, integer, integer) is 'Find trading partners and their matching apps with filters, sorting, and pagination';
 
 revoke execute on function public.find_matches(text, integer, integer, uuid, text, public.country_code[], boolean, text, integer, integer) from public, anon;
 grant execute on function public.find_matches(text, integer, integer, uuid, text, public.country_code[], boolean, text, integer, integer) to authenticated, service_role;

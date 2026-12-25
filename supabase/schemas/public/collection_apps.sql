@@ -15,6 +15,10 @@ create table collection_apps (
 -- Add table comment
 comment on table collection_apps is 'Apps included in collections';
 
+comment on column collection_apps.collection_id is 'Collection containing the app';
+comment on column collection_apps.app_id is 'App included in the collection';
+comment on column collection_apps.source is 'Whether the app was added by the user or by a sync';
+
 -- Add indexes
 create index collection_apps_collection_id_idx on public.collection_apps using btree (collection_id);
 
@@ -37,6 +41,8 @@ begin
 end;
 $$ language plpgsql security invoker;
 
+comment on function add_collection_app(text, integer, text) is 'Add an app to a collection, creating the system collection when missing';
+
 -- Function to remove collection app
 create or replace function remove_collection_app(p_collection_id text, p_app_id integer)
 returns void
@@ -49,6 +55,8 @@ begin
 end;
 $$ language plpgsql security invoker;
 
+comment on function remove_collection_app(text, integer) is 'Remove an app from a collection';
+
 -- Create function to bulk remove apps from collections
 create or replace function bulk_remove_collection_apps(p_collection_id text, p_apps integer[])
 returns void
@@ -60,6 +68,8 @@ begin
   and app_id = any(p_apps);
 end;
 $$ language plpgsql security invoker;
+
+comment on function bulk_remove_collection_apps(text, integer[]) is 'Remove several apps from a collection';
 
 -- Get all of a user's tradelist collections: the master tradelist plus every
 -- subcollection below it, as those are the collections that show vault counts.
@@ -82,6 +92,8 @@ with recursive hierarchy as (
 )
 select id from hierarchy;
 $$ language sql stable security invoker;
+
+comment on function get_tradelist_collection_ids(uuid) is 'Return a user''s master tradelist and all of its subcollection IDs';
 
 -- Create function to get all apps in a user's master collections
 create or replace function get_master_collections_apps(
@@ -126,6 +138,8 @@ select
    where collection_id in (select id from collection_hierarchy where type = 'blacklist')
      and (p_source is null or source = p_source)) as blacklist;
 $$ language sql stable security invoker;
+
+comment on function get_master_collections_apps(uuid, public.collection_apps_source) is 'Return app IDs grouped by a user''s master tradelist, wishlist, library, and blacklist';
 
 -- Get apps filtered by collection inclusion/exclusion rules.
 -- Runs with caller privileges so RLS controls collection and collection_apps visibility.
@@ -296,6 +310,8 @@ begin
 end;
 $$ language plpgsql stable security invoker;
 
+comment on function get_collection_filtered_apps(text[], text[], boolean, integer[]) is 'Return apps filtered by included and excluded collection hierarchies';
+
 revoke execute on function public.get_collection_filtered_apps(text[], text[], boolean, integer[]) from public, anon, authenticated;
 grant execute on function public.get_collection_filtered_apps(text[], text[], boolean, integer[]) to anon, authenticated, service_role;
 
@@ -464,6 +480,8 @@ end;
 $$ language plpgsql security definer
 set statement_timeout TO '3600s';
 
+comment on function clean_app_collections(boolean, boolean) is 'Recompute app counters and rebuild app-derived system collections';
+
 -- Create trigger
 create trigger collection_apps_ensure_app_exists
 before insert on collection_apps
@@ -526,6 +544,8 @@ begin
 end;
 $$ language plpgsql security definer;
 
+comment on function collection_apps_update_app_stats() is 'Adjust app collection counters when a collection membership changes';
+
 -- Create triggers to update app stats on collection app changes
 create trigger collection_apps_after_insert
 after insert on collection_apps
@@ -573,6 +593,8 @@ begin
 end;
 $$ language plpgsql security definer;
 
+comment on function collection_apps_sync_wishlist() is 'Remove a synced wishlist entry after the app is added to the master library';
+
 create trigger collection_apps_after_insert_sync_wishlist
 after insert on collection_apps
 for each row
@@ -591,6 +613,8 @@ begin
   return null;
 end;
 $$ language plpgsql security definer;
+
+comment on function collection_apps_touch_master_collections() is 'Bump updated_at on master collections containing changed collection apps';
 
 create trigger collection_apps_after_insert_touch_master
 after insert on collection_apps

@@ -98,6 +98,24 @@ select
     else 0
   end as avg_trades;
 
+comment on materialized view site_statistics is 'Site-wide user, trade, and vault statistics refreshed periodically';
+comment on column site_statistics.total_users is 'Total number of registered users';
+comment on column site_statistics.total_trades is 'Total number of trades';
+comment on column site_statistics.total_vault_entries is 'Total number of vault entries';
+comment on column site_statistics.total_traded_volume is 'Sum of offered app totals across completed trades';
+comment on column site_statistics.disputed_trades is 'Number of trades with a dispute';
+comment on column site_statistics.trades_pending is 'Number of pending trades';
+comment on column site_statistics.trades_accepted is 'Number of accepted trades';
+comment on column site_statistics.trades_declined is 'Number of declined trades';
+comment on column site_statistics.trades_aborted is 'Number of aborted trades';
+comment on column site_statistics.trades_completed is 'Number of completed trades';
+comment on column site_statistics.vault_entries_received is 'Estimated number of received vault entries';
+comment on column site_statistics.vault_entries_mine is 'Number of unsent vault entries';
+comment on column site_statistics.top_region1 is 'Most common user region';
+comment on column site_statistics.top_region2 is 'Second most common user region';
+comment on column site_statistics.top_region3 is 'Third most common user region';
+comment on column site_statistics.avg_trades is 'Average number of trades per user';
+
 create unique index if not exists site_statistics_total_users_idx
 on public.site_statistics (total_users);
 
@@ -164,6 +182,15 @@ select
     where publishers is not null
     order by unnest(publishers)
   ) as publishers;
+
+comment on materialized view app_facets is 'Distinct app tags, languages, platforms, compatibility statuses, removal categories, developers, and publishers';
+comment on column app_facets.tags is 'Distinct app tags';
+comment on column app_facets.languages is 'Distinct app languages';
+comment on column app_facets.platforms is 'Distinct app platforms';
+comment on column app_facets.steamdeck is 'Distinct Steam Deck compatibility statuses';
+comment on column app_facets.removed_as is 'Distinct app delisting categories';
+comment on column app_facets.developers is 'Distinct app developers';
+comment on column app_facets.publishers is 'Distinct app publishers';
 
 create unique index if not exists app_facets_platforms_idx
 on public.app_facets (platforms);
@@ -462,6 +489,36 @@ left join latest_trade lt
 left join collections_agg ca
   on ca.user_id = u.id;
 
+comment on materialized view user_statistics is 'Per-user collection, review, vault, and trade statistics refreshed periodically';
+comment on column user_statistics.user_id is 'User the statistics belong to';
+comment on column user_statistics.last_active_at is 'Most recent sign-in or session refresh time';
+comment on column user_statistics.master_wishlist_apps is 'Apps in the master wishlist hierarchy';
+comment on column user_statistics.master_tradelist_apps is 'Apps in the master tradelist hierarchy';
+comment on column user_statistics.master_blacklist_apps is 'Apps in the master blacklist hierarchy';
+comment on column user_statistics.master_library_apps is 'Apps in the master library hierarchy';
+comment on column user_statistics.reviews_received is 'Number of reviews received';
+comment on column user_statistics.reviews_given is 'Number of reviews written';
+comment on column user_statistics.total_reviews is 'Number of reviews given or received';
+comment on column user_statistics.avg_speed is 'Average speed rating received';
+comment on column user_statistics.avg_communication is 'Average communication rating received';
+comment on column user_statistics.avg_helpfulness is 'Average helpfulness rating received';
+comment on column user_statistics.avg_fairness is 'Average fairness rating received';
+comment on column user_statistics.last_given_review_id is 'Most recent review written';
+comment on column user_statistics.last_received_review_id is 'Most recent review received';
+comment on column user_statistics.vault_entries_mine is 'Number of own and sent vault entries';
+comment on column user_statistics.vault_entries_received is 'Number of vault entries received through trades';
+comment on column user_statistics.latest_received_app_id is 'App of the most recently received vault entry';
+comment on column user_statistics.trades_pending is 'Number of pending trades';
+comment on column user_statistics.trades_accepted is 'Number of accepted trades';
+comment on column user_statistics.trades_declined is 'Number of declined trades';
+comment on column user_statistics.trades_aborted is 'Number of aborted trades';
+comment on column user_statistics.trades_completed is 'Number of completed undisputed trades';
+comment on column user_statistics.completed_trades_distinct_users is 'Number of distinct users traded with';
+comment on column user_statistics.trades_countered is 'Number of trades that were countered';
+comment on column user_statistics.trades_disputed is 'Number of trades disputed by the counterparty';
+comment on column user_statistics.latest_trade_id is 'Most recent trade the user participated in';
+comment on column user_statistics.total_collections is 'Number of collections owned by the user';
+
 create unique index if not exists user_statistics_user_id_idx
 on public.user_statistics (user_id);
 
@@ -493,6 +550,8 @@ begin
 end;
 $$ language plpgsql security definer;
 
+comment on function refresh_user_statistics() is 'Refresh the user_statistics materialized view with a concurrency guard';
+
 -- Cron job to refresh the materialized view every 10 minutes
 select cron.schedule('refresh_user_statistics', '*/10 * * * *', $$
   select refresh_user_statistics();
@@ -507,6 +566,11 @@ select
 from trades
 where status = 'completed'
 group by least(sender_id, receiver_id), greatest(sender_id, receiver_id);
+
+comment on materialized view trade_partners is 'Completed trade counts between each unique pair of users';
+comment on column trade_partners.user_id is 'Lower user ID of the trade pair';
+comment on column trade_partners.partner_id is 'Higher user ID of the trade pair';
+comment on column trade_partners.total_completed_trades is 'Number of completed trades between the users';
 
 create unique index if not exists trade_partners_user_partner_idx
 on public.trade_partners (user_id, partner_id);

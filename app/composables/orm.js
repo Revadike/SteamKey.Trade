@@ -34,6 +34,8 @@ const wrapEntity = (Entity, client) => {
 export const useORM = () => {
   const supabase = useSupabaseClient();
 
+  /** @type {typeof entity.ApiKey} */
+  const ApiKey = wrapEntity(entity.ApiKey, supabase);
   /** @type {typeof entity.App} */
   const App = wrapEntity(entity.App, supabase);
   /** @type {typeof entity.Collection} */
@@ -49,5 +51,5 @@ export const useORM = () => {
   /** @type {typeof entity.VaultEntry} */
   const VaultEntry = wrapEntity(entity.VaultEntry, supabase);
 
-  return { App, Collection, Review, Trade, TradeMessage, User, VaultEntry };
+  return { ApiKey, App, Collection, Review, Trade, TradeMessage, User, VaultEntry };
 };

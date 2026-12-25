@@ -160,6 +160,8 @@ end;
 $$ language plpgsql security invoker
 set statement_timeout TO '300s';
 
+comment on function bulk_upsert(text, jsonb, text[], text[]) is 'Upsert JSON records into a table using the given conflict target and update fields';
+
 -- Function to bulk insert records into a table
 create or replace function bulk_insert(p_table text, p_records jsonb)
 returns void
@@ -187,6 +189,8 @@ end;
 $$ language plpgsql security invoker
 set statement_timeout TO '300s';
 
+comment on function bulk_insert(text, jsonb) is 'Insert JSON records into a table';
+
 -- Function to automatically update timestamps on row updates
 create or replace function update_dates()
 returns trigger
@@ -210,6 +214,8 @@ begin
   return new;
 end;
 $$ language plpgsql security invoker;
+
+comment on function update_dates() is 'Set updated_at on row updates and preserve created_at';
 
 -- Function to set initial timestamps on row inserts
 create or replace function insert_dates()
@@ -238,6 +244,8 @@ begin
 end;
 $$ language plpgsql security invoker;
 
+comment on function insert_dates() is 'Initialize created_at on inserts and reset updated_at';
+
 -- Enable unaccent extension
 create extension unaccent with schema extensions;
 
@@ -260,6 +268,8 @@ begin
 end
 $$ language plpgsql strict immutable security invoker;
 
+comment on function slugify(text) is 'Convert text to a lowercase URL-safe slug';
+
 -- Function to call a Supabase Edge Function (JWT verification disabled)
 create or replace function call_edge_function(
   p_name text,
@@ -278,6 +288,8 @@ begin
   return;
 end;
 $$ language plpgsql security definer;
+
+comment on function call_edge_function(text, jsonb) is 'Invoke a Supabase edge function asynchronously over pg_net';
 
 -- Function to check if url host is allowed
 create or replace function is_allowed_host(url text, allowed_hosts text[])
@@ -308,6 +320,8 @@ begin
   return false;
 end;
 $$ language plpgsql strict immutable security invoker;
+
+comment on function is_allowed_host(text, text[]) is 'Check whether a URL host matches one of the allowed host patterns';
 
 -- Function to process automatic Steam syncs
 create or replace function process_automatic_steam_syncs()
@@ -377,6 +391,8 @@ begin
   end if;
 end;
 $$ language plpgsql security definer;
+
+comment on function process_automatic_steam_syncs() is 'Enqueue and invoke automatic Steam library and wishlist syncs for opted-in users';
 
 -- Schedule the automatic Steam sync job to run every 5 minutes
 select cron.schedule(

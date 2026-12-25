@@ -11,6 +11,11 @@ create table collection_tags (
 -- Add table comment
 comment on table collection_tags is 'Tags associated with apps in collections';
 
+comment on column collection_tags.collection_id is 'Collection of the tagged app membership';
+comment on column collection_tags.app_id is 'App whose collection membership is tagged';
+comment on column collection_tags.tag_id is 'Tag applied to the membership';
+comment on column collection_tags.body is 'Optional tag value stored for this membership';
+
 -- Create trigger
 create trigger collection_tags_ensure_app_exists
 before insert on collection_tags

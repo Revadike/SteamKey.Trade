@@ -67,6 +67,19 @@ create table users (
 -- Add table comment
 comment on table users is 'User profiles';
 
+comment on column users.id is 'User identifier linked to the auth account';
+comment on column users.steam_id is 'SteamID64 of the linked Steam account';
+comment on column users.discord_id is 'Discord user ID linked to the account';
+comment on column users.custom_url is 'Custom profile URL slug';
+comment on column users.display_name is 'Name displayed to other users';
+comment on column users.avatar is 'Custom avatar URL or null to use the Steam avatar';
+comment on column users.background is 'Profile background image URL';
+comment on column users.bio is 'Short profile description';
+comment on column users.region is 'Steam account region used for key activation';
+comment on column users.public_key is 'Public key for vault encryption';
+comment on column users.updated_at is 'When the user profile was last updated';
+comment on column users.created_at is 'When the user joined';
+
 -- Add partial index on region for match filtering
 create index if not exists users_region_idx
 on public.users using btree (region)
@@ -100,6 +113,8 @@ begin
   return new;
 end;
 $$ language plpgsql security invoker;
+
+comment on function users_prevent_key_changes() is 'Prevent changing a user''s identity or encryption key once set';
 
 -- Create trigger
 create trigger users_prevent_key_changes_trigger

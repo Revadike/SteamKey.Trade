@@ -9,6 +9,9 @@ create table collection_relations (
 -- Add table comment
 comment on table collection_relations is 'Many-to-many relationships between collections';
 
+comment on column collection_relations.collection_id is 'Child collection in the relation';
+comment on column collection_relations.parent_id is 'Parent collection in the relation';
+
 -- Add indexes
 create index collection_relations_parent_id_idx on public.collection_relations using btree (parent_id);
 
@@ -88,6 +91,8 @@ begin
 end;
 $$ language plpgsql security invoker;
 
+comment on function prevent_master_collection_parent() is 'Prevent attaching a parent relation above a master collection';
+
 -- Create trigger
 create trigger prevent_master_collection_parent_trigger
 before insert or update on collection_relations
@@ -110,6 +115,8 @@ begin
   return null;
 end;
 $$ language plpgsql security definer;
+
+comment on function collection_relations_touch_master_collections() is 'Bump updated_at on master collections affected by changed collection relations';
 
 create trigger collection_relations_after_insert_touch_master
 after insert on collection_relations

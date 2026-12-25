@@ -405,6 +405,9 @@
         </v-card-text>
       </v-card>
 
+      <!-- API Keys -->
+      <user-api-keys />
+
       <!-- Actions -->
       <v-card>
         <v-card-actions>

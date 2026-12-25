@@ -11,6 +11,13 @@ create table trade_activity (
 -- Add table comment
 comment on table trade_activity is 'Activity log for trades';
 
+comment on column trade_activity.id is 'Unique identifier of the activity entry';
+comment on column trade_activity.trade_id is 'Trade the activity belongs to';
+comment on column trade_activity.user_id is 'User who triggered the activity';
+comment on column trade_activity.type is 'Kind of trade activity';
+comment on column trade_activity.updated_at is 'When the activity was last updated';
+comment on column trade_activity.created_at is 'When the activity was created';
+
 -- Enable realtime for this table
 alter publication supabase_realtime add table trade_activity;
 

@@ -2,6 +2,9 @@
 
 * Add collections as subcollections directly from the collection page
 * Improved app link menus in tables with favicons and clearer links
+* Added a public API with personal API keys, configurable in Settings
+* Added API documentation at [docs](/docs)
+* Added a Model Context Protocol server for API access
 
 ## December 23, 2026
 

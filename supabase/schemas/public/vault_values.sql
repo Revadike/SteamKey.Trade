@@ -10,6 +10,11 @@ create table vault_values (
 -- Add table comment
 comment on table vault_values is 'Encrypted values associated with vault entries and designated receivers';
 
+comment on column vault_values.vault_entry_id is 'Vault entry the encrypted value belongs to';
+comment on column vault_values.receiver_id is 'User designated to receive the decrypted value';
+comment on column vault_values.value is 'Encrypted vault value';
+comment on column vault_values.created_at is 'When the vault value was created';
+
 -- Function to get vault entries for a user
 create or replace function get_vault_entries(p_user_id uuid)
 returns table (
@@ -39,6 +44,8 @@ begin
     and vv.receiver_id = p_user_id;
 end;
 $$ language plpgsql security invoker;
+
+comment on function get_vault_entries(uuid) is 'Return vault entries and decrypted values for their designated receiver';
 
 -- Add date management triggers
 create trigger vault_values_update_dates

@@ -24,6 +24,12 @@ comment on column credentials.version is 'Wrapping format version; 1 is the lega
 comment on column credentials.salt is 'Per-user PBKDF2 salt (hex) for version 2 credentials';
 comment on column credentials.hint is 'Optional password hint shown on the unlock screen; stored unencrypted and visible to database administrators';
 
+comment on column credentials.user_id is 'Owner of the credentials';
+comment on column credentials.encrypted_data is 'Encrypted private key and vault credentials';
+comment on column credentials.iv is 'Initialization vector for the encrypted credentials';
+comment on column credentials.updated_at is 'When the credentials were last updated';
+comment on column credentials.created_at is 'When the credentials were created';
+
 -- Add date management triggers
 create trigger credentials_update_dates
 before update on credentials
@@ -53,6 +59,8 @@ begin
   return new;
 end;
 $$ language plpgsql security invoker;
+
+comment on function credentials_restrict_column_changes() is 'Restrict credential updates to encrypted fields, version, salt, and hint';
 
 create trigger credentials_restrict_changes
 before update on credentials

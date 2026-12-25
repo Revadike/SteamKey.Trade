@@ -26,6 +26,14 @@ create table tags (
 -- Add table comment
 comment on table tags is 'Tags for categorizing items in collections and vaults';
 
+comment on column tags.id is 'Unique identifier of the tag';
+comment on column tags.title is 'Display title of the tag';
+comment on column tags.types is 'Collection and vault types that offer the tag';
+comment on column tags.color is 'Display color of the tag';
+comment on column tags.icon is 'Material Design icon name for the tag';
+comment on column tags.updated_at is 'When the tag was last updated';
+comment on column tags.created_at is 'When the tag was created';
+
 -- Add date management triggers
 create trigger tags_update_dates
 before update on tags
