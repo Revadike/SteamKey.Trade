@@ -140,9 +140,11 @@ export const getRequestOrigin = (req) => {
   let host = forwardedHost || req.headers.get('host') || url.host;
   const hostPort = host.match(/:(\d+)$/)?.[1];
   const port = forwardedPort || hostPort;
-  const proto = forwardedProto === 'http' || forwardedProto === 'https'
-    ? forwardedProto
-    : port === '443' || (!isLocalHost(host) && port !== '80') ? 'https' : 'http';
+  const proto = port === '443'
+    ? 'https'
+    : (forwardedProto === 'http' || forwardedProto === 'https'
+      ? forwardedProto
+      : (!isLocalHost(host) && port !== '80' ? 'https' : 'http'));
   const defaultPort = proto === 'https' ? '443' : '80';
 
   if (hostPort === defaultPort) {
