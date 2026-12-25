@@ -1470,7 +1470,7 @@
       background-color: var(--app-links-cell-bg, rgb(var(--v-theme-surface)));
     }
 
-    .app-links__button {
+    .v-btn.app-links__button {
       width: 100%;
       min-width: 0;
       height: 100%;
