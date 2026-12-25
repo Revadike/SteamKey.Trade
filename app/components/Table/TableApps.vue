@@ -1471,10 +1471,12 @@
     }
 
     .v-btn.app-links__button {
+      position: absolute;
+      inset: 0;
       width: 100%;
       min-width: 0;
       height: 100%;
-      min-height: 100%;
+      min-height: 0;
       border-radius: 4px;
       background-color: color-mix(in srgb, rgb(var(--v-theme-surface-light)) 45%, rgb(var(--v-theme-surface)));
       color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
