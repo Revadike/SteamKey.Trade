@@ -172,6 +172,7 @@ These apply everywhere; `app/AGENTS.md` and `supabase/AGENTS.md` add stack-speci
 
 ### Do's
 
+- **Plan big tasks with subagents:** break down large tasks and delegate planning or execution to subagents.
 - **Reuse and DRY:** reuse existing code before adding new code, and extract shared logic instead of duplicating it.
 - **Keep it small:** prefer the simplest implementation that solves the problem.
 - **Document what is not obvious:** JSDoc for functions, composables, and complex components.
