@@ -134,15 +134,24 @@ const isLocalHost = host => /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(ho
 export const getRequestOrigin = (req) => {
   const url = new URL(req.url);
   const forwardedHost = req.headers.get('x-forwarded-host')?.split(',')[0].trim();
-  const forwardedProto = req.headers.get('x-forwarded-proto')?.split(',')[0].trim().replace(/:$/, '');
+  const forwardedProto = req.headers.get('x-forwarded-proto')?.split(',')[0].trim().replace(/:$/, '')
+    .toLowerCase();
   const forwardedPort = req.headers.get('x-forwarded-port')?.split(',')[0].trim();
-  const host = forwardedHost || req.headers.get('host') || url.host;
-  const hostWithPort = forwardedHost && forwardedPort && !forwardedHost.includes(':')
-    ? `${forwardedHost}:${forwardedPort}`
-    : host;
-  const proto = forwardedProto || (isLocalHost(host) || url.protocol === 'http:' ? 'http' : 'https');
+  let host = forwardedHost || req.headers.get('host') || url.host;
+  const hostPort = host.match(/:(\d+)$/)?.[1];
+  const port = forwardedPort || hostPort;
+  const proto = forwardedProto === 'http' || forwardedProto === 'https'
+    ? forwardedProto
+    : port === '443' || (!isLocalHost(host) && port !== '80') ? 'https' : 'http';
+  const defaultPort = proto === 'https' ? '443' : '80';
 
-  return `${proto}://${hostWithPort}`;
+  if (hostPort === defaultPort) {
+    host = host.slice(0, -(hostPort.length + 1));
+  } else if (!hostPort && port && port !== defaultPort) {
+    host = `${host}:${port}`;
+  }
+
+  return `${proto}://${host}`;
 };
 
 /**
