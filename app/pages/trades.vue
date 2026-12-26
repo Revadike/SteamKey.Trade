@@ -119,6 +119,7 @@
     <template #actions>
       <v-btn
         v-if="isLoggedIn"
+        data-tour="trades-new"
         to="/trade/new"
         variant="flat"
       >
@@ -135,7 +136,10 @@
         v-if="isLoggedIn"
         class="d-block w-100"
       >
-        <v-tabs v-model="activeTab">
+        <v-tabs
+          v-model="activeTab"
+          data-tour="trades-tabs"
+        >
           <template
             v-for="(tab, i) in tabs"
             :key="tab"

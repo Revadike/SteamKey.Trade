@@ -14,6 +14,7 @@
   const { Collection } = useORM();
   const snackbarStore = useSnackbarStore();
   const supabase = useSupabaseClient();
+  const { notify } = useTutorial();
   const { barterTagsToTags, getItemTags, getTitleTags } = useImportTags();
 
   const { close } = useDialog('dialog');
@@ -277,6 +278,7 @@
       return counts;
     }, {});
     matchingTitles.value = Object.keys(titleCounts.value);
+    notify('add-apps-matching');
 
     close();
     matchingDialogOpen.value = true;
@@ -524,7 +526,10 @@
     </template>
 
     <template #default>
-      <v-card class="dialog-add-shell">
+      <v-card
+        class="dialog-add-shell"
+        data-tour="add-apps-dialog"
+      >
         <v-card-title class="px-6 pt-6 pb-2">
           <div class="d-flex flex-column">
             <span class="text-overline">{{ stepOverline }}</span>

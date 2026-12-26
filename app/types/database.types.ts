@@ -530,6 +530,7 @@ export type Database = {
           enabled_notifications: Database['public']['Enums']['notification'][] | null
           incoming_criteria: Json | null
           track_vault_copies: boolean | null
+          tutorial_step: number | null
           updated_at: string | null
           user_id: string
         }
@@ -546,6 +547,7 @@ export type Database = {
           enabled_notifications?: Database['public']['Enums']['notification'][] | null
           incoming_criteria?: Json | null
           track_vault_copies?: boolean | null
+          tutorial_step?: number | null
           updated_at?: string | null
           user_id: string
         }
@@ -561,6 +563,7 @@ export type Database = {
           enabled_notifications?: Database['public']['Enums']['notification'][] | null
           incoming_criteria?: Json | null
           track_vault_copies?: boolean | null
+          tutorial_step?: number | null
           updated_at?: string | null
           user_id?: string
         }

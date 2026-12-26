@@ -5,6 +5,7 @@
   const { Collection, VaultEntry } = useORM();
   const { user } = useAuthStore();
   const { encrypt } = useVaultSecurity();
+  const { notify } = useTutorial();
   const { smAndUp, xlAndUp, mobile } = useDisplay();
   const tagsStore = useTagsStore();
   const { barterTagsToTags, decodeHtml, defaultVaultType, getItemTags, getTitleTags, saveImportTags } = useImportTags();
@@ -224,6 +225,29 @@
     return imports.value.filter(item => item.appid == null).length;
   });
 
+  const vaultValueCount = computed(() => imports.value.reduce(
+    (count, item) => count + item.values.filter(Boolean).length,
+    0
+  ));
+
+  watch(() => imports.value.length, (count) => {
+    if (count > 0) {
+      notify('vault-imported');
+    }
+  });
+
+  watch(vaultValueCount, (count) => {
+    if (count > 0) {
+      notify('vault-values');
+    }
+  });
+
+  watch(encrypted, (value) => {
+    if (value) {
+      notify('vault-encrypted');
+    }
+  });
+
   const hasUnresolvedMatches = computed(() => unresolvedMatches.value > 0);
 
   const setImports = (items) => {
@@ -417,6 +441,7 @@
         <template #header="{ page, pageCount, prevPage, nextPage }">
           <v-stepper
             class="mb-5 overflow-visible"
+            data-tour="vault-import-steps"
             :mobile="mobile"
             :model-value="step"
           >
@@ -440,6 +465,7 @@
 
           <div
             class="d-flex justify-space-between mb-5 align-center"
+            data-tour="vault-import-methods"
             style="height: 40px;"
           >
             <v-slide-group
@@ -551,6 +577,7 @@
             />
             <v-btn
               v-if="!showSearch && step === 3"
+              data-tour="vault-import-encrypt"
               :disabled="encrypted || hasUnresolvedMatches || imports.every(item => !item.values.filter(Boolean).length)"
               variant="tonal"
               @click="encryptAll"
@@ -562,6 +589,7 @@
             </v-btn>
             <v-btn
               v-if="!showSearch && step === 4"
+              data-tour="vault-import-submit"
               :disabled="hasUnresolvedMatches"
               :loading="isLoading"
               variant="tonal"
@@ -671,6 +699,7 @@
             >
               <v-sheet
                 class="position-relative"
+                data-tour="vault-import-card"
                 rounded
               >
                 <vault-key-apps

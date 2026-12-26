@@ -519,7 +519,10 @@
   <s-page-content :breadcrumbs="breadcrumbs">
     <v-card class="d-flex flex-column flex-grow-1 pa-4">
       <!-- Filters -->
-      <v-card class="mb-4 border rounded-lg flex-grow-0 pt-4">
+      <v-card
+        class="mb-4 border rounded-lg flex-grow-0 pt-4"
+        data-tour="matches-filters"
+      >
         <v-card variant="flat">
           <v-card-subtitle>App Filter</v-card-subtitle>
           <v-card-text>
@@ -820,7 +823,10 @@
       </v-card>
 
       <!-- Results toolbar -->
-      <div class="d-flex flex-wrap align-center ga-2 mb-3 px-1">
+      <div
+        class="d-flex flex-wrap align-center ga-2 mb-3 px-1"
+        data-tour="matches-results"
+      >
         <v-progress-circular
           v-if="initialLoading && matches.length > 0"
           indeterminate
@@ -942,7 +948,10 @@
           v-for="match in matches"
           :key="`match-${match.userId}`"
         >
-          <v-card class="border rounded-lg mb-4">
+          <v-card
+            class="border rounded-lg mb-4"
+            data-tour="matches-card"
+          >
             <v-card-title class="d-flex flex-wrap align-center ga-2 py-3">
               <span class="text-no-wrap">Match with</span>
 

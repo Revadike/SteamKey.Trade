@@ -38,7 +38,7 @@
       ref="form"
       v-model="valid"
     >
-      <v-card>
+      <v-card data-tour="vault-setup-dialog">
         <v-card-title>
           Vault Security Setup
         </v-card-title>

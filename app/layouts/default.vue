@@ -6,6 +6,7 @@
   const { currentRoute } = useRouter();
   const { public: { siteName } } = useRuntimeConfig();
   const { user, isLoggedIn, notificationCount } = storeToRefs(useAuthStore());
+  useTutorial();
 
   const getEasterSunday = (year) => {
     const a = year % 19;

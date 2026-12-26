@@ -1,0 +1,187 @@
+.driver-popover.skt-driver {
+  --driver-popover-font-family: Roboto, "Helvetica Neue", Inter, ui-sans-serif, sans-serif;
+  --driver-instruction-background: rgba(var(--v-theme-on-surface), 0.08);
+  --driver-instruction-color: rgb(var(--v-theme-on-surface));
+  --driver-instruction-indicator-color: rgb(var(--v-theme-primary));
+  --driver-instruction-done-background: rgba(76, 175, 80, 0.18);
+  --driver-instruction-done-color: #81c784;
+
+  min-width: 280px;
+  max-width: 360px;
+  padding: 18px;
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
+  border-radius: 12px;
+  background-color: rgb(var(--v-theme-surface));
+  color: rgb(var(--v-theme-on-surface));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+}
+
+.driver-popover.skt-driver .driver-popover-title {
+  margin-bottom: 4px;
+  padding-right: 28px;
+  color: rgb(var(--v-theme-on-surface));
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.driver-popover.skt-driver .driver-popover-description {
+  color: rgb(var(--v-theme-on-surface));
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.driver-popover.skt-driver .driver-popover-description ul {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.driver-popover.skt-driver .driver-popover-description li {
+  position: relative;
+  padding-left: 16px;
+}
+
+.driver-popover.skt-driver .driver-popover-description li::before {
+  position: absolute;
+  top: 0.6em;
+  left: 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: rgba(var(--v-theme-on-surface), 0.55);
+  content: '';
+}
+
+.driver-popover.skt-driver > .driver-popover-close-btn {
+  top: 10px;
+  right: 10px;
+  color: rgb(var(--v-theme-on-surface));
+  font-size: 22px;
+  opacity: 0.6;
+}
+
+.driver-popover.skt-driver > .driver-popover-close-btn:hover,
+.driver-popover.skt-driver > .driver-popover-close-btn:focus-visible {
+  color: rgb(var(--v-theme-on-surface));
+  opacity: 1;
+}
+
+.driver-popover.skt-driver .driver-popover-footer {
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.driver-popover.skt-driver .driver-popover-navigation-btns {
+  flex-grow: 0;
+  gap: 8px;
+}
+
+.driver-popover.skt-driver .driver-popover-progress-text {
+  color: rgb(var(--v-theme-on-surface));
+  font-size: 0.75rem;
+  font-weight: 500;
+  opacity: 0.6;
+  white-space: nowrap;
+}
+
+.driver-popover.skt-driver .driver-popover-footer-btn {
+  position: static;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  height: 36px;
+  margin: 0;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background-color: transparent;
+  color: rgb(var(--v-theme-on-surface));
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  letter-spacing: 0.0892857143em;
+  line-height: 1.2;
+  text-align: center;
+  text-transform: uppercase;
+  transition: background-color 0.2s ease;
+}
+
+.driver-popover.skt-driver .driver-popover-footer-btn:hover {
+  background-color: rgba(var(--v-theme-on-surface), 0.08);
+}
+
+.driver-popover.skt-driver .driver-popover-next-btn:not(.driver-popover-btn-disabled) {
+  background-color: rgba(var(--v-theme-primary), 0.16);
+  color: rgb(var(--v-theme-primary));
+}
+
+.driver-popover.skt-driver .driver-popover-next-btn:not(.driver-popover-btn-disabled):hover {
+  background-color: rgba(var(--v-theme-primary), 0.24);
+}
+
+.driver-popover.skt-driver .driver-popover-next-btn.driver-popover-btn-disabled {
+  background-color: transparent;
+  color: rgb(var(--v-theme-on-surface));
+  opacity: 0.26;
+}
+
+body:has(.v-theme--dark) .driver-popover.skt-driver .driver-popover-next-btn:not(.driver-popover-btn-disabled) {
+  background-color: rgba(var(--v-theme-primary), 0.12);
+}
+
+body:has(.v-theme--dark) .driver-popover.skt-driver .driver-popover-next-btn:not(.driver-popover-btn-disabled):hover {
+  background-color: rgba(var(--v-theme-primary), 0.2);
+}
+
+body.driver-page-interactive .driver-overlay {
+  display: none !important;
+}
+
+body:has(.v-overlay--active) .driver-popover.skt-driver-vault-import {
+  display: none !important;
+}
+
+.driver-popover.skt-driver .driver-popover-arrow {
+  border-color: rgb(var(--v-theme-surface));
+}
+
+.driver-popover.skt-driver .driver-popover-arrow-side-left {
+  border-top-color: transparent;
+  border-bottom-color: transparent;
+  border-right-color: transparent;
+}
+
+.driver-popover.skt-driver .driver-popover-arrow-side-right {
+  border-top-color: transparent;
+  border-bottom-color: transparent;
+  border-left-color: transparent;
+}
+
+.driver-popover.skt-driver .driver-popover-arrow-side-top {
+  border-left-color: transparent;
+  border-right-color: transparent;
+  border-bottom-color: transparent;
+}
+
+.driver-popover.skt-driver .driver-popover-arrow-side-bottom {
+  border-left-color: transparent;
+  border-right-color: transparent;
+  border-top-color: transparent;
+}
+
+.driver-popover.skt-driver .driver-popover-arrow-side-center,
+.driver-popover.skt-driver .driver-popover-arrow-side-over,
+.driver-popover.skt-driver .driver-popover-arrow-side-none {
+  display: none;
+}
+
+@media (max-width: 599px) {
+  .driver-popover.skt-driver {
+    max-width: calc(100vw - 24px);
+  }
+}

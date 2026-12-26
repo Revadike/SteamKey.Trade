@@ -6,11 +6,28 @@
   const { User } = useORM();
   const supabase = useSupabaseClient();
   const snackbarStore = useSnackbarStore();
+  const { resetTutorial } = useTutorial();
 
   const saving = ref(false);
   const valid = ref(false);
   const avatar = ref(null);
   const background = ref(null);
+  const resettingTutorial = ref(false);
+
+  const resetGuidedTutorial = async () => {
+    resettingTutorial.value = true;
+
+    try {
+      await resetTutorial();
+      snackbarStore.set('success', 'Tutorial reset. The tutorial will be offered again.');
+      await navigateTo('/');
+    } catch (error) {
+      console.error(error);
+      snackbarStore.set('error', 'Failed to reset tutorial');
+    } finally {
+      resettingTutorial.value = false;
+    }
+  };
 
   // Custom URL validation
   const urlRules = [
@@ -444,6 +461,23 @@
 
       <!-- API Keys -->
       <user-api-keys />
+
+      <v-card class="mb-4">
+        <v-card-title>Tutorial</v-card-title>
+        <v-card-text>
+          <p class="mb-4 text-body-2 text-medium-emphasis">
+            Restart the guided tutorial to set up your tradelist, vault, and first trade.
+          </p>
+          <v-btn
+            :loading="resettingTutorial"
+            prepend-icon="mdi-restart"
+            variant="tonal"
+            @click="resetGuidedTutorial"
+          >
+            Reset
+          </v-btn>
+        </v-card-text>
+      </v-card>
 
       <!-- Actions -->
       <v-card>

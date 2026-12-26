@@ -83,7 +83,7 @@
       max-width="500"
       persistent
     >
-      <v-card>
+      <v-card data-tour="vault-unlock-dialog">
         <v-card-title>
           Enter your vault password
         </v-card-title>

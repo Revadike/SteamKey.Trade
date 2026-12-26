@@ -9,6 +9,10 @@
     selectText: {
       type: String,
       default: 'Select'
+    },
+    tourId: {
+      type: String,
+      default: null
     }
   });
 
@@ -18,10 +22,17 @@
   const supabase = useSupabaseClient();
   const { User } = useORM();
   const { user: authUser } = useAuthStore();
+  const { notify } = useTutorial();
   const selectedUser = ref(null);
-  const { close } = useDialog('dialog');
+  const { close, isOpen } = useDialog('dialog');
   const suggestions = ref([]);
   const loading = ref(false);
+
+  watch(isOpen, (open) => {
+    if (open) {
+      notify('partner-dialog-open');
+    }
+  });
 
   const { data: partners } = await useSupabaseData('user-partners', { id: authUser.id });
 
@@ -72,7 +83,10 @@
         v-bind="attrs"
       />
     </template>
-    <v-card :loading="loading">
+    <v-card
+      :data-tour="tourId"
+      :loading="loading"
+    >
       <v-card-title>
         {{ title }}
       </v-card-title>

@@ -55,6 +55,7 @@ export class User extends Entity {
         automaticWishlistSync: 'automatic_wishlist_sync',
         automaticTradeSync: 'automatic_trade_sync',
         incomingCriteria: 'incoming_criteria',
+        tutorialStep: 'tutorial_step',
         updatedAt: 'updated_at',
         createdAt: 'created_at'
       })
@@ -246,7 +247,8 @@ export class User extends Entity {
       trackVaultCopies: 'Track Vault Counts',
       automaticLibrarySync: 'Automatic Library Sync',
       automaticWishlistSync: 'Automatic Wishlist Sync',
-      automaticTradeSync: 'Automatic Trade Sync'
+      automaticTradeSync: 'Automatic Trade Sync',
+      tutorialStep: 'Tutorial Step'
     });
   }
 

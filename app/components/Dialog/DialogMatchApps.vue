@@ -533,7 +533,7 @@
     :persistent="isBusy"
     scrollable
   >
-    <v-card>
+    <v-card data-tour="match-apps-dialog">
       <v-card-title class="px-6 pt-5 pb-2">
         <div class="d-flex flex-column flex-md-row align-md-end align-start justify-space-between ga-2 w-100">
           <div>

@@ -473,6 +473,7 @@
         >
           <v-card
             class="fill-height d-flex flex-column"
+            data-tour="trade-sent"
             :loading="submitting"
           >
             <v-card-title class="d-flex align-center text-button">

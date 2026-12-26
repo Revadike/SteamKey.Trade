@@ -26,6 +26,7 @@ create table preferences (
     "tags": {"only":[],"except":[]},
     "apps": {"only":[],"except":[]}
   }'::jsonb,
+  tutorial_step integer default null,
   updated_at timestamptz default null,
   created_at timestamptz default now()
 );
@@ -44,6 +45,7 @@ comment on column preferences.automatic_library_sync is 'Whether the user''s Ste
 comment on column preferences.automatic_wishlist_sync is 'Whether the user''s Steam wishlist syncs automatically';
 comment on column preferences.automatic_trade_sync is 'Whether collections update automatically after trades';
 comment on column preferences.incoming_criteria is 'Saved criteria for filtering incoming trade offers';
+comment on column preferences.tutorial_step is 'Guided first-time tour progress: null/0 not started, positive step index, -1 completed, -2 skipped';
 comment on column preferences.updated_at is 'When the preferences were last updated';
 comment on column preferences.created_at is 'When the preferences were created';
 

@@ -33,6 +33,7 @@
   const { user } = useAuthStore();
   const { App, Trade, Collection } = useORM();
   const snackbarStore = useSnackbarStore();
+  const { notify } = useTutorial();
   const router = useRouter();
   const supabase = useSupabaseClient();
 
@@ -470,6 +471,18 @@
     );
   });
 
+  watch(() => users.value.receiver, (receiver) => {
+    if (receiver) {
+      notify('partner-selected');
+    }
+  });
+
+  watch(isValid, (valid) => {
+    if (valid) {
+      notify('apps-ready');
+    }
+  });
+
   const isLoading = computed(() => {
     return tradeStatus.value === 'pending' || appsStatus.value === 'pending';
   });
@@ -562,11 +575,15 @@
           order="2"
           order-lg="1"
         >
-          <v-card class="d-flex flex-column fill-height">
+          <v-card
+            class="d-flex flex-column fill-height"
+            data-tour="trade-builder"
+          >
             <div class="d-block">
               <v-tabs
                 v-model="currentSide"
                 class="tabs"
+                data-tour="trade-partner"
               >
                 <template
                   v-for="tab in sides"
@@ -598,11 +615,13 @@
                           <dialog-select-user
                             v-if="tab !== 'sender'"
                             :title="`${users[tab] ? 'Change' : 'Select'} trade ${Trade.labels[tab].toLowerCase()}`"
+                            tour-id="trade-partner-dialog"
                             @select:user="userId => users[tab] = userId"
                           >
                             <template #activator="{ props: dialogProps }">
                               <v-btn
                                 v-bind="{ ...hoverProps, ...dialogProps }"
+                                data-tour="trade-partner-select"
                                 icon
                                 size="x-small"
                                 :style="users[tab] ? 'left: 1px; top: -1px; position: absolute;' : 'margin-right: 8px;'"
@@ -642,7 +661,10 @@
                 eager
                 :value="tab"
               >
-                <v-container class="d-flex flex-column fill-height">
+                <v-container
+                  class="d-flex flex-column fill-height"
+                  data-tour="trade-apps"
+                >
                   <dialog-select-collection
                     v-if="users[tab]"
                     multiple
@@ -696,6 +718,7 @@
           />
 
           <trade-offer-shape
+            data-tour="trade-offer"
             :sides="offerSides"
             @remove="removeApp"
             @update:copies="setAppTotal"
@@ -706,6 +729,7 @@
 
       <v-footer
         class="mt-6 flex-grow-0"
+        data-tour="trade-send"
         rounded
       >
         <v-btn
@@ -737,6 +761,7 @@
             v-if="!headless || !tradeForm.receiverId"
             class="ml-4"
             color="success"
+            data-tour="trade-send-button"
             :disabled="!isValid"
             type="submit"
             variant="tonal"

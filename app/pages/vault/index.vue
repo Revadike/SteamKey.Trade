@@ -396,6 +396,7 @@
             <v-tabs
               v-model="activeTab"
               class="flex-grow-0"
+              data-tour="vault-tabs"
             >
               <v-tab
                 :style="{ width: '33%' }"

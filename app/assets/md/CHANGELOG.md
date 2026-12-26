@@ -2,6 +2,10 @@
 
 * Sync your display name, custom URL, region, avatar and background from Steam in Settings
 * Logos now change to celebrate holidays throughout the year
+* Added a guided tutorial for setting up your tradelist, vault, and first trade
+
+## December 24, 2026
+
 * Add collections as subcollections directly from the collection page
 * Improved app link menus in tables with favicons and clearer links
 * Added a public API with personal API keys, configurable in Settings

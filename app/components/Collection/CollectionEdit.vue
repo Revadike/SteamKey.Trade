@@ -4,6 +4,7 @@
   const snackbarStore = useSnackbarStore();
   const { Collection } = useORM();
   const { user } = useAuthStore();
+  const { notify } = useTutorial();
   const { countTagId, saveImportTags } = useImportTags();
   const supabase = useSupabaseClient();
   const router = useRouter();
@@ -153,6 +154,10 @@
 
     if (added.length) {
       snackbarStore.set('info', added.join(' and '));
+    }
+
+    if (appIds.length) {
+      notify('apps-added');
     }
   };
 
@@ -368,7 +373,10 @@
       class="d-flex flex-column flex-grow-1"
       @submit.prevent="submit"
     >
-      <v-card class="mb-4 flex-grow-0">
+      <v-card
+        class="mb-4 flex-grow-0"
+        data-tour="collection-header"
+      >
         <v-card-text>
           <v-row>
             <v-col
@@ -461,7 +469,10 @@
         <v-window v-model="activeTab">
           <v-window-item value="apps">
             <v-card-text class="d-flex flex-column overflow-auto">
-              <div class="d-flex flex-md-row flex-column align-center ga-4 mb-2 flex-wrap">
+              <div
+                class="d-flex flex-md-row flex-column align-center ga-4 mb-2 flex-wrap"
+                data-tour="collection-add"
+              >
                 <input-app-search
                   v-model="newApp"
                   class="flex-grow-1 w-100 w-md-auto"
@@ -481,6 +492,7 @@
                     <v-btn
                       v-bind="attrs.props"
                       :block="!$vuetify.display.mdAndUp"
+                      data-tour="collection-add-bulk"
                       :disabled="isNew && !collection.title"
                       variant="tonal"
                     >
@@ -571,6 +583,7 @@
               <table-apps
                 v-model="selectedApps"
                 class="flex-grow-1"
+                data-tour="collection-apps"
                 :exclude-apps="appidsToRemove"
                 :include-apps="appidsToAdd"
                 :no-data-text="isNew || empty ? 'No apps added yet' : 'No apps found'"
@@ -698,6 +711,7 @@
 
       <v-footer
         class="flex-grow-0"
+        data-tour="collection-save"
         rounded
       >
         <v-btn
