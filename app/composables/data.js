@@ -2,7 +2,7 @@
  * Unified data fetching composable for Supabase operations.
  * Provides automatic caching and consistent data fetching patterns across the application.
  *
- * @typedef {'user' | 'user-id' | 'user-stats' | 'user-trades-with-partner' | 'user-partners' | 'user-review' | 'trade' | 'trade-apps' | 'trade-views' | 'my-recent-trades' | 'vault-counts' | 'collection' | 'master-collections' | 'collection-subcollections' | 'messages' | 'steamdeck-compatibility' | 'app' | 'total-users' | 'leaderboard-top3' | 'active-bundles' | 'api-keys'} SupabaseDataSourceName
+ * @typedef {'user' | 'user-id' | 'user-stats' | 'user-trades-with-partner' | 'user-partners' | 'user-review' | 'trade' | 'trade-apps' | 'trade-views' | 'my-recent-trades' | 'vault-counts' | 'collection' | 'master-collections' | 'collection-subcollections' | 'messages' | 'steamdeck-compatibility' | 'app' | 'total-users' | 'leaderboard-top3' | 'active-bundles' | 'api-keys' | 'github-issues' | 'github-issue'} SupabaseDataSourceName
  */
 
 /**
@@ -39,6 +39,7 @@ const getCachedData = (key, nuxtApp, ctx) => {
  * @property {typeof import('@@/supabase/functions/_entities').ApiKey} ApiKey
  * @property {typeof import('@@/supabase/functions/_entities').App} App
  * @property {typeof import('@@/supabase/functions/_entities').Collection} Collection
+ * @property {typeof import('@@/supabase/functions/_entities').IssueVote} IssueVote
  * @property {typeof import('@@/supabase/functions/_entities').Review} Review
  * @property {typeof import('@@/supabase/functions/_entities').Trade} Trade
  * @property {typeof import('@@/supabase/functions/_entities').TradeMessage} TradeMessage
@@ -489,6 +490,53 @@ const sources = {
     defaultOptions: {
       default: () => []
     }
+  },
+
+  'github-issues': {
+    key: (_, { authUser } = {}) => `github-issues-open-${authUser?.id || 'anon'}`,
+    handler: async (_, { supabase }) => {
+      const { data, error } = await supabase.functions.invoke('github', {
+        body: {
+          action: 'list'
+        }
+      });
+      if (error) {
+        throw error;
+      }
+
+      return data || { items: [] };
+    },
+    cache: true,
+    deep: true,
+    defaultOptions: {
+      default: () => ({ items: [] })
+    }
+  },
+
+  'github-issue': {
+    key: ({ number }, { authUser } = {}) => number ? `github-issue-${number}-${authUser?.id || 'anon'}` : 'github-issue-unknown',
+    handler: async ({ number }, { supabase }) => {
+      if (!number) {
+        return null;
+      }
+
+      const { data, error } = await supabase.functions.invoke('github', {
+        body: {
+          action: 'issue',
+          number: Number(number)
+        }
+      });
+      if (error) {
+        throw error;
+      }
+
+      return data;
+    },
+    cache: true,
+    deep: true,
+    defaultOptions: {
+      default: () => null
+    }
   }
 };
 
@@ -511,17 +559,17 @@ export const useSupabaseData = (name, rawParams = {}, options = {}) => {
     throw new Error(`Unknown data definition: ${name}`);
   }
 
-  const { ApiKey, App, User, Trade, Collection, Review, TradeMessage, VaultEntry } = useORM();
+  const { ApiKey, App, User, Trade, Collection, IssueVote, Review, TradeMessage, VaultEntry } = useORM();
   const supabase = useSupabaseClient();
   const { user: authUser, isLoggedIn } = useAuthStore();
-  const ctx = { supabase, authUser, isLoggedIn, ApiKey, App, User, Trade, Collection, Review, TradeMessage, VaultEntry };
+  const ctx = { supabase, authUser, isLoggedIn, ApiKey, App, User, Trade, Collection, IssueVote, Review, TradeMessage, VaultEntry };
 
   const resolveParams = () => Object.fromEntries(
     Object.entries(rawParams).map(([key, value]) => [key, toValue(value)])
   );
 
   return useSupabaseAsyncData(
-    () => source.key(resolveParams()),
+    () => source.key(resolveParams(), ctx),
     () => source.handler(resolveParams(), ctx),
     {
       deep: source.deep ?? false,

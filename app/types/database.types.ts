@@ -431,6 +431,40 @@ export type Database = {
           }
         ]
       }
+      issue_votes: {
+        Row: {
+          created_at: string
+          issue_number: number
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          issue_number: number
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          issue_number?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'issue_votes_user_id_fkey'
+            columns: ['user_id']
+            isOneToOne: false
+            referencedRelation: 'user_statistics'
+            referencedColumns: ['user_id']
+          },
+          {
+            foreignKeyName: 'issue_votes_user_id_fkey'
+            columns: ['user_id']
+            isOneToOne: false
+            referencedRelation: 'users'
+            referencedColumns: ['id']
+          }
+        ]
+      }
       matches: {
         Row: {
           tradelist: number[]

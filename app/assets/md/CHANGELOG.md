@@ -1,3 +1,7 @@
+## December 26, 2026
+
+* Browse, vote on, submit, and discuss GitHub issues without a GitHub account
+
 ## December 25, 2026
 
 * Sync your display name, custom URL, region, avatar and background from Steam in Settings

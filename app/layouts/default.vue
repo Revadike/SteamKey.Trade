@@ -93,6 +93,7 @@
     { title: 'Apps', icon: 'mdi-controller', to: '/apps' },
     { title: 'Users', icon: 'mdi-account-group', to: '/users' },
     { title: 'Leaderboard', icon: 'mdi-podium-gold', to: '/leaderboard' },
+    { title: 'Feedback', icon: 'mdi-forum', to: '/feedback' },
     { title: 'API', icon: 'mdi-book-open-variant', to: '/docs' }
   ]).filter(Boolean));
 
@@ -434,18 +435,16 @@
         variant="flat"
       >
         Bug or missing feature?
-        <a
+        <nuxt-link
           class="text-surface"
-          href="https://github.com/Revadike/SteamKey.Trade/issues/new/choose"
-          rel="noopener"
-          target="_blank"
+          to="/feedback"
         >
           Report here<v-icon
             class="ml-1"
-            icon="mdi-open-in-new"
+            icon="mdi-arrow-right"
             size="x-small"
           />
-        </a>
+        </nuxt-link>
       </v-card>
     </div>
   </v-app>

@@ -79,7 +79,7 @@ Do not expose `security definer` helpers in `public`: anything granted execute t
 
 - One folder per function: `supabase/functions/<name>/index.js`. Register it in `supabase/config.toml` (`entrypoint`, plus `verify_jwt = false` only for functions that authenticate themselves, e.g. `login`). Functions that run only on the VPS (`database-update`, `app-update`, `steam-notify`) are not registered in `config.toml`.
 - Prefer Web APIs (`fetch`) over adding a dependency.
-- Shared code: `_entities` (ORM classes also used by the client via `@@/supabase/functions/_entities`), `_helpers` (`edge.js`, `cors.js`, `api.js`, `openapi.js`, `supabase.js`, `steamAPI.js`, `updater.js`), `_processors` (ingestion steps), `_assets` (static JSON).
+- Shared code: `_entities` (ORM classes also used by the client via `@@/supabase/functions/_entities`), `_helpers` (`edge.js`, `cors.js`, `api.js`, `openapi.js`, `supabase.js`, `steamAPI.js`, `updater.js`, `github.js`, `crypto.js`), `_processors` (ingestion steps), `_assets` (static JSON).
 - Use `serve(handler, { method, headers })` from `_helpers/edge.js` for JSON edge functions (parses body/query, applies CORS, logs the result, serializes errors) and `serveHttp(handler, { methods, cors })` for the raw Request/Response gateway functions (`api`, `api-docs`). Do not call `Deno.serve` directly except for protocol-specific streaming servers (`mcp`).
 - CORS headers live in `_helpers/cors.js` (`CORS_HEADERS` for JSON functions, `API_CORS_HEADERS` for the gateway and MCP), with `jsonResponse`/`withCors` helpers.
 - Clients: `supabaseAdmin` (service role, bypasses RLS), `supabaseClient` (anon), `createAuthenticatedClient(req)` (forwards the caller's JWT so RLS applies). Choose deliberately.

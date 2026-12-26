@@ -312,6 +312,7 @@ schema_paths = [
 
   # Depends on users and common
   "./schemas/public/api_keys.sql",
+  "./schemas/public/issue_votes.sql",
 
   # Depends on users and common
   "./schemas/public/collections.sql",
@@ -388,3 +389,7 @@ entrypoint = './functions/api-docs/index.js'
 [functions.mcp]
 verify_jwt = false
 entrypoint = './functions/mcp/index.js'
+
+[functions.github]
+verify_jwt = false
+entrypoint = './functions/github/index.js'

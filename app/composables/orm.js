@@ -40,6 +40,8 @@ export const useORM = () => {
   const App = wrapEntity(entity.App, supabase);
   /** @type {typeof entity.Collection} */
   const Collection = wrapEntity(entity.Collection, supabase);
+  /** @type {typeof entity.IssueVote} */
+  const IssueVote = wrapEntity(entity.IssueVote, supabase);
   /** @type {typeof entity.Review} */
   const Review = wrapEntity(entity.Review, supabase);
   /** @type {typeof entity.Trade} */
@@ -51,5 +53,5 @@ export const useORM = () => {
   /** @type {typeof entity.VaultEntry} */
   const VaultEntry = wrapEntity(entity.VaultEntry, supabase);
 
-  return { ApiKey, App, Collection, Review, Trade, TradeMessage, User, VaultEntry };
+  return { ApiKey, App, Collection, IssueVote, Review, Trade, TradeMessage, User, VaultEntry };
 };
