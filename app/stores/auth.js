@@ -44,6 +44,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   const user = ref(null);
   const preferences = ref(null);
+  const preferencesLoaded = ref(false);
   const fromPath = ref(null);
   const notificationCount = ref(0);
 
@@ -109,6 +110,23 @@ export const useAuthStore = defineStore('auth', () => {
     }
   };
 
+  const refreshPreferences = async (userId) => {
+    const { User } = useORM();
+
+    try {
+      const prefs = await new User(userId).getPreferences();
+      if (activeUserId === userId) {
+        setPreferences(prefs);
+      }
+    } catch (error) {
+      console.error('Error loading preferences:', error);
+    } finally {
+      if (activeUserId === userId) {
+        preferencesLoaded.value = true;
+      }
+    }
+  };
+
   const subscribeUser = (userId) => {
     if (userChannel) {
       return;
@@ -134,7 +152,6 @@ export const useAuthStore = defineStore('auth', () => {
 
   const onAuthStateChange = (authEvent, session) => {
     const supabase = useSupabaseClient();
-    const { User } = useORM();
     const collectionsStore = useCollectionsStore();
 
     const oldUser = user.value;
@@ -149,6 +166,7 @@ export const useAuthStore = defineStore('auth', () => {
       supabase.removeAllChannels();
       setUser(null);
       setPreferences(null);
+      preferencesLoaded.value = false;
       setNotificationCount(0);
       lock();
 
@@ -168,10 +186,7 @@ export const useAuthStore = defineStore('auth', () => {
       });
       subscribeUser(newUser.id);
 
-      const userInstance = new User(newUser.id);
-      userInstance.getPreferences().then((prefs) => {
-        setPreferences(prefs);
-      });
+      refreshPreferences(newUser.id);
 
       restore(newUser.id).catch(error => console.error('Error restoring vault key:', error));
 
@@ -183,6 +198,10 @@ export const useAuthStore = defineStore('auth', () => {
       refreshUser(newUser.id);
       subscribeUser(newUser.id);
 
+      if (!preferencesLoaded.value) {
+        refreshPreferences(newUser.id);
+      }
+
       collectionsStore.refresh();
       collectionsStore.subscribe();
 
@@ -193,6 +212,7 @@ export const useAuthStore = defineStore('auth', () => {
   return {
     user,
     preferences,
+    preferencesLoaded,
     fromPath,
     notificationCount,
     isLoggedIn,

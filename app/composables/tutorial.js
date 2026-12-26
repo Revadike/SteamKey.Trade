@@ -42,7 +42,7 @@ const getStore = () => {
 const createTutorialController = () => {
   const state = getStore();
   const authStore = useAuthStore();
-  const { user, preferences, isLoggedIn } = storeToRefs(authStore);
+  const { user, preferences, preferencesLoaded, isLoggedIn } = storeToRefs(authStore);
   const { setPreferences } = authStore;
   const route = useRoute();
   const snackbarStore = useSnackbarStore();
@@ -496,7 +496,7 @@ const createTutorialController = () => {
     scope.run(() => {
       let syncScheduled = false;
       const scheduleSync = () => {
-        if (!isLoggedIn.value || !preferences.value) {
+        if (!isLoggedIn.value || !preferencesLoaded.value || !preferences.value) {
           return;
         }
 
@@ -513,7 +513,7 @@ const createTutorialController = () => {
 
       let lastPath = route.path;
       watch(
-        [user, preferences, tutorialStep, () => route.path, state.isActive, isUnlocked],
+        [user, preferences, preferencesLoaded, tutorialStep, () => route.path, state.isActive, isUnlocked],
         ([newUser], [oldUser]) => {
           if (route.path !== lastPath) {
             lastPath = route.path;
