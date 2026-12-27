@@ -193,8 +193,9 @@ export const useAuthStore = defineStore('auth', () => {
       navigateTo(fromPath.value || '/');
     } else if (gotLoggedOut) {
       navigateTo(fromPath.value || '/');
-    } else if (newUser) {
-      // Restored session, e.g. on page load: reload the profile so changes made on other devices are picked up
+    } else if (newUser && authEvent === 'INITIAL_SESSION') {
+      // Restored session on page load: reload the profile so changes made on other devices are picked up.
+      // Supabase re-emits SIGNED_IN when a tab becomes visible again; ignore repeats so they don't churn auth state.
       refreshUser(newUser.id);
       subscribeUser(newUser.id);
 
