@@ -82,6 +82,7 @@
 
   const navRailMode = ref(true);
   const menuIsActive = ref(false);
+  const isRail = computed(() => display.sm.value && navRailMode.value);
   const drawerIsOpen = computed(() => display.smAndUp.value || menuIsActive.value);
 
   const menu = computed(() => ([
@@ -302,7 +303,7 @@
       mobile-breakpoint="sm"
       :model-value="drawerIsOpen"
       :permanent="!!$vuetify.display.smAndUp"
-      :rail="$vuetify.display.sm && navRailMode"
+      :rail="isRail"
       @update:model-value="value => menuIsActive = value"
     >
       <v-divider />
@@ -320,6 +321,7 @@
           <template #prepend>
             <v-icon
               v-if="item.icon"
+              v-tooltip:end="isRail && item.title"
               :icon="item.icon"
               :size="$vuetify.display.mdAndUp ? 'x-large' : 'default'"
               start
@@ -345,6 +347,7 @@
           >
             <template #prepend>
               <v-icon
+                v-tooltip:end="isRail && 'GitHub'"
                 icon="mdi-github"
                 :size="$vuetify.display.mdAndUp ? 'x-large' : 'default'"
                 start
@@ -363,6 +366,7 @@
           >
             <template #prepend>
               <v-icon
+                v-tooltip:end="isRail && 'Steam Group'"
                 icon="mdi-steam"
                 :size="$vuetify.display.mdAndUp ? 'x-large' : 'default'"
                 start
@@ -381,6 +385,7 @@
           >
             <template #prepend>
               <v-icon
+                v-tooltip:end="isRail && 'Discord'"
                 icon="icon-discord"
                 :size="$vuetify.display.mdAndUp ? 'x-large' : 'default'"
                 start
