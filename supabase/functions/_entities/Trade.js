@@ -217,7 +217,7 @@ export class Trade extends Entity {
       countered: 'warning',
       created: 'warning',
       declined: 'error',
-      disputed: 'error',
+      disputed: 'purple',
       edited: 'grey',
       error: 'error',
       pending: 'warning',
