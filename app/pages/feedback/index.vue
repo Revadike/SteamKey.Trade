@@ -100,8 +100,6 @@
   const showComposer = ref(false);
   const composerType = ref('idea');
 
-  const openIssue = issue => navigateTo(`/feedback/${issue.number}`);
-
   const openExternal = url => navigateTo(url, { external: true, open: { target: '_blank' } });
 
   const openComposer = (type) => {
@@ -271,8 +269,7 @@
               <v-list-item
                 v-for="issue in issues"
                 :key="issue.number"
-                class="cursor-pointer"
-                @click="openIssue(issue)"
+                :to="`/feedback/${issue.number}`"
               >
                 <template #prepend>
                   <v-btn
@@ -283,7 +280,7 @@
                     size="small"
                     stacked
                     variant="tonal"
-                    @click.stop="toggleVote(issue)"
+                    @click.stop.prevent="toggleVote(issue)"
                   >
                     <v-icon
                       :icon="issue.voted ? 'mdi-thumb-up' : 'mdi-thumb-up-outline'"
@@ -341,7 +338,7 @@
                     icon="mdi-open-in-new"
                     size="small"
                     variant="text"
-                    @click.stop="openExternal(issue.url)"
+                    @click.stop.prevent="openExternal(issue.url)"
                   />
                 </template>
               </v-list-item>
@@ -401,10 +398,6 @@
 </template>
 
 <style scoped lang="scss">
-  .cursor-pointer {
-    cursor: pointer;
-  }
-
   .feedback-layout {
     flex-grow: 1;
     width: 100%;
