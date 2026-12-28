@@ -80,6 +80,7 @@
     <s-dialog
       v-else-if="!isUnlocked && !suppressed"
       ref="dialog"
+      :close-on-back="false"
       max-width="500"
       persistent
     >

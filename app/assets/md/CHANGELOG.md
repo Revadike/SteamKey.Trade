@@ -1,3 +1,7 @@
+## December 28, 2026
+
+* Fixed vault cancel not going back
+
 ## December 26, 2026
 
 * Browse, vote on, submit, and discuss GitHub issues without a GitHub account
