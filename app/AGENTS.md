@@ -23,6 +23,7 @@ There is no test runner. Do not run `npm test`.
 - `~`/`@` resolve to `app/`; `~~`/`@@` resolve to the repository root.
 - Components, app composables, stores, and Vuetify components are auto-imported. Vuetify composables are not (`vuetify.moduleOptions.importComposables` is `false`), so import them from `vuetify` (`import { useDisplay } from 'vuetify'`); Nuxt's own `useLayout` would otherwise shadow Vuetify's.
 - `app/assets/js/*` is **not** auto-imported: `import { formatDate } from '~/assets/js/format'`.
+- Prefer `app/composables/*` (auto-imported) for feature-scoped logic, stateful/reactive orchestration, and app-domain APIs; give each file a `use*` entry point (plain helper exports are fine alongside it, e.g. `getMatchQuality` in `search-apps.js`). Keep `app/assets/js/*` for stateless helpers and static config, including domain-specific code such as `tutorial.js` or `validate.js`: it is explicitly imported and must not rely on Vue/Nuxt state.
 - ESLint reads the generated `.nuxt/eslint.config.mjs`; if lint fails with a missing config, run `npx nuxt prepare`.
 
 ## Data access: pick the right layer
@@ -70,7 +71,7 @@ const { data: counts, refresh } = useSupabaseData('vault-counts');
 
 ## Style: only the non-obvious parts
 
-ESLint enforces formatting: 2-space indent, single quotes, semicolons, no trailing commas, arrow functions (`const fn = () => {}`), alphabetical attributes, one attribute per line, `script` → `template` → `style`.
+Follow `DESIGN.md` for visual tokens, shared primitives, and component/dialog patterns. ESLint enforces formatting: 2-space indent, single quotes, semicolons, no trailing commas, arrow functions (`const fn = () => {}`), alphabetical attributes, one attribute per line, `script` → `template` → `style`.
 
 Non-obvious traps:
 

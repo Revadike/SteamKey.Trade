@@ -55,6 +55,7 @@ export class User extends Entity {
         automaticWishlistSync: 'automatic_wishlist_sync',
         automaticTradeSync: 'automatic_trade_sync',
         incomingCriteria: 'incoming_criteria',
+        exportFormats: 'export_formats',
         tutorialStep: 'tutorial_step',
         updatedAt: 'updated_at',
         createdAt: 'created_at'

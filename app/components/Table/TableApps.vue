@@ -5,6 +5,14 @@
 
   defineOptions({ inheritAttrs: false });
 
+  const {
+    DEFAULT_APP_COLUMNS,
+    DEFAULT_APP_LINKS,
+    getAppFieldProperty,
+    getVisibleAppLinks,
+    resolveAppLink
+  } = useAppTable();
+  const { createEmptyFilters } = useFilters();
   const { App, Collection, VaultEntry } = useORM();
   const supabase = useSupabaseClient();
   const { preferences, isLoggedIn, user } = storeToRefs(useAuthStore());
@@ -127,34 +135,6 @@
   });
 
   // Helper functions for app links
-  const getLinkVars = link => (link.match(/\{(.+?)\}/g) ?? []).map(varName => varName.slice(1, -1));
-
-  const getAppLink = (app, link) => {
-    const vars = getLinkVars(link);
-    if (!vars.length) {
-      return link;
-    }
-
-    return vars.reduce((acc, varName) => {
-      const value = app[varName === 'appid' ? 'id' : varName];
-      return acc.replace(`{${varName}}`, value);
-    }, link);
-  };
-
-  const visibleAppLinks = (app) => {
-    const links = preferences.value?.appLinks || [
-      { title: 'Homepage', url: '{website}' },
-      { title: 'Steam Store', url: 'https://store.steampowered.com/app/{appid}' },
-      { title: 'Steam Community', url: 'https://steamcommunity.com/app/{appid}' },
-      { title: 'SteamDB', url: 'https://steamdb.info/app/{appid}/' },
-      { title: 'GG.deals', url: 'https://gg.deals/steam/app/{appid}/' }
-    ];
-    return links.filter(({ url }) => getLinkVars(url).every((varName) => {
-      const value = app[varName === 'appid' ? 'id' : varName];
-      return value !== undefined && value !== null;
-    }));
-  };
-
   const getFaviconUrl = (url) => {
     try {
       return `https://www.google.com/s2/favicons?sz=64&domain=${new URL(url, window.location.origin).hostname}`;
@@ -163,8 +143,8 @@
     }
   };
 
-  const getAppLinkOptions = item => visibleAppLinks(item).map((link) => {
-    const href = getAppLink(item, link.url);
+  const getAppLinkOptions = item => getVisibleAppLinks(item, preferences.value?.appLinks || DEFAULT_APP_LINKS).map((link) => {
+    const href = resolveAppLink(item, link.url);
     return { ...link, href, favicon: getFaviconUrl(href) };
   });
 
@@ -616,27 +596,14 @@
   });
 
   // Determine visible app properties from user preferences
-  const visibleAppFields = computed(() => {
-    const dbKeys = props.simple
-      ? [
-        App.fields.title,
-        App.fields.type,
-        App.fields.marketPrice
-      ]
-      : preferences.value?.appColumns || [
-        App.fields.title,
-        App.fields.type,
-        App.fields.retailPrice,
-        App.fields.marketPrice,
-        App.fields.plusOne,
-        App.fields.cards,
-        App.fields.achievements,
-        App.fields.tradelists,
-        App.fields.wishlists
-      ];
-    const inverted = Object.fromEntries(Object.entries(App.fields).map(([key, value]) => [value, key]));
-    return dbKeys.map(key => inverted[key]);
-  });
+  const visibleAppColumnKeys = computed(() => props.simple
+    ? [
+      App.fields.title,
+      App.fields.type,
+      App.fields.marketPrice
+    ]
+    : preferences.value?.appColumns || DEFAULT_APP_COLUMNS);
+  const visibleAppFields = computed(() => visibleAppColumnKeys.value.map(getAppFieldProperty));
 
   // Create headers based on visible app properties
   const headers = computed(() => ([
@@ -644,7 +611,13 @@
       title: App.labels[field] || field,
       key: App.fields[field]
     })),
-    { title: 'Links', align: 'end', key: 'links', sortable: false }
+    {
+      title: 'Links',
+      align: 'end',
+      key: 'links',
+      sortable: false,
+      headerProps: { class: 'app-links-cell app-links-header' }
+    }
   ]));
 
   const appTypes = Object.entries(App.enums.type).map(([key, value]) => ({ title: App.labels[key], value }));
@@ -755,10 +728,47 @@
   });
 
   const totalItems = computed(() => Array.isArray(props.items) ? props.items.length : table.value?.totalItems || 0);
+
+  const getExportData = async ({ signal, onProgress, filters: exportFilters } = {}) => {
+    let rows;
+    let state;
+
+    if (Array.isArray(props.items)) {
+      rows = props.items.map(item => ({
+        ...App.toDB(item),
+        snapshot: item.snapshot
+          ? { ...item.snapshot, app: App.toDB(item.snapshot.app) }
+          : undefined,
+        collection: item.collection,
+        total: item.total
+      }));
+      state = {
+        search: '',
+        filters: createEmptyFilters(),
+        selectedOnly: false,
+        selectedCount: selected.value.length,
+        sortBy: [],
+        totalItems: rows.length
+      };
+    } else {
+      state = await table.value.getExportState();
+      rows = await table.value.fetchAllItems({ signal, onProgress, filters: exportFilters });
+    }
+
+    return {
+      rows,
+      columns: [...visibleAppColumnKeys.value],
+      state,
+      fieldFilters: filters.value,
+      collectionFilters: masterCollectionOptions.value
+    };
+  };
+
   defineExpose({
     totalItems,
     loading: computed(() => table.value?.loading || false),
-    refresh
+    refresh,
+    getExportData
   });
 </script>
 
@@ -822,9 +832,12 @@
     <template #[`header.links`]>
       <dialog-app-table-settings v-if="isLoggedIn">
         <template #activator="attrs">
-          <v-icon
+          <v-btn
             v-bind="attrs.props"
+            aria-label="Table configuration"
+            density="comfortable"
             icon="mdi-cog"
+            variant="text"
           />
         </template>
       </dialog-app-table-settings>
@@ -1367,6 +1380,8 @@
 </template>
 
 <style lang="scss" scoped>
+  $app-links-rail-inset: 8px;
+  $app-links-rail-width: 44px;
   $app-tags-overhang: 3px;
 
   .app-table {
@@ -1461,13 +1476,19 @@
       right: 0;
       z-index: 2;
       display: table-cell;
-      width: 44px;
-      min-width: 44px;
-      max-width: 44px;
+      box-sizing: border-box;
+      width: $app-links-rail-width;
+      min-width: $app-links-rail-width;
+      max-width: $app-links-rail-width;
       padding: 0;
       vertical-align: middle;
       text-align: center;
       background-color: var(--app-links-cell-bg, rgb(var(--v-theme-surface)));
+    }
+
+    /* Match the table toolbar's px-2 inset so the filter and cog share a center axis */
+    ::v-deep(.v-table__wrapper > table > thead > tr > .app-links-header) {
+      padding: 0 $app-links-rail-inset 0 0;
     }
 
     .v-btn.app-links__button {

@@ -2,6 +2,7 @@
   import { parseDate } from '~/assets/js/date';
   import { decodeFromQuery } from '~/assets/js/url';
 
+  const { createEmptyFilters, getActiveFilterCount, normalizeFilters } = useFilters();
   const snackbarStore = useSnackbarStore();
   const tablesStore = useTablesStore();
   const slots = useSlots();
@@ -104,19 +105,8 @@
     default: () => []
   });
 
-  const activeFilters = ref({
-    fields: [],
-    collections: {
-      any: false,
-      only: [],
-      exclude: []
-    }
-  });
-  const activeFilterCount = computed(() => {
-    return activeFilters.value.fields.length
-      + activeFilters.value.collections.only.length
-      + activeFilters.value.collections.exclude.length;
-  });
+  const activeFilters = ref(createEmptyFilters());
+  const activeFilterCount = computed(() => getActiveFilterCount(activeFilters.value));
   const activeHeaders = computed(() => {
     if (props.filtersInHeader) {
       return [
@@ -212,38 +202,17 @@
     }
 
     if (!route.query.filters) {
-      activeFilters.value = {
-        fields: [],
-        collections: {
-          any: false,
-          only: [],
-          exclude: []
-        }
-      };
+      activeFilters.value = createEmptyFilters();
       waitingForUrlFilters.value = false;
       return;
     }
 
     try {
       const filters = await decodeFromQuery(route.query.filters);
-      activeFilters.value = {
-        fields: filters.fields || [],
-        collections: {
-          any: filters.collections?.any || false,
-          only: filters.collections?.only || [],
-          exclude: filters.collections?.exclude || []
-        }
-      };
+      activeFilters.value = normalizeFilters(filters, { fieldFilters: props.filters });
     } catch (error) {
       console.error(error);
-      activeFilters.value = {
-        fields: [],
-        collections: {
-          any: false,
-          only: [],
-          exclude: []
-        }
-      };
+      activeFilters.value = createEmptyFilters();
     } finally {
       waitingForUrlFilters.value = false;
     }
@@ -308,14 +277,7 @@
   const activeQuickFilter = ref(null);
 
   const setActiveFilters = (filters = {}) => {
-    activeFilters.value = {
-      fields: filters.fields || [],
-      collections: {
-        any: filters.collections?.any || false,
-        only: filters.collections?.only || [],
-        exclude: filters.collections?.exclude || []
-      }
-    };
+    activeFilters.value = normalizeFilters(filters, { fieldFilters: props.filters });
     waitingForUrlFilters.value = false;
   };
 
@@ -408,6 +370,189 @@
     serverItems.value = await Promise.all(queryResults.map(mapper));
   };
 
+  const applyQueryFilters = (query, { search: searchValue, filters }) => {
+    let nextQuery = query;
+
+    if (searchValue && props.searchField) {
+      nextQuery = applyQueryMethod(nextQuery, 'ilike', props.searchField, `%${searchValue}%`);
+    }
+
+    if (filters?.fields?.length) {
+      filters.fields.forEach((filter) => {
+        const { field, operation, value } = filter;
+        if (!field || !operation) {
+          return;
+        }
+
+        // Format date values for database queries
+        let formattedValue = value;
+        if (value instanceof Date) {
+          formattedValue = parseDate(value)?.toISOString();
+        }
+
+        if (operation === 'is') {
+          if (value === 'null') {
+            nextQuery = applyQueryMethod(nextQuery, 'is', field, null);
+          } else if (value === 'not.null') {
+            nextQuery = applyQueryMethod(nextQuery, 'not', field, 'is', null);
+          }
+        } else if (operation === 'eq') {
+          nextQuery = applyQueryMethod(nextQuery, 'eq', field, formattedValue);
+        } else if (operation === 'neq') {
+          nextQuery = applyQueryMethod(nextQuery, 'neq', field, formattedValue);
+        } else if (operation === 'gt') {
+          nextQuery = applyQueryMethod(nextQuery, 'gt', field, formattedValue);
+        } else if (operation === 'gte') {
+          nextQuery = applyQueryMethod(nextQuery, 'gte', field, formattedValue);
+        } else if (operation === 'lt') {
+          nextQuery = applyQueryMethod(nextQuery, 'lt', field, formattedValue);
+        } else if (operation === 'lte') {
+          nextQuery = applyQueryMethod(nextQuery, 'lte', field, formattedValue);
+        } else if (operation === 'like') {
+          nextQuery = applyQueryMethod(nextQuery, 'like', field, formattedValue);
+        } else if (operation === 'ilike') {
+          nextQuery = applyQueryMethod(nextQuery, 'ilike', field, `%${formattedValue}%`);
+        } else if (operation === 'cs') {
+          nextQuery = applyQueryMethod(nextQuery, 'contains', field, formattedValue);
+        } else if (operation === 'cd') {
+          nextQuery = applyQueryMethod(nextQuery, 'containedBy', field, formattedValue);
+        } else if (operation === 'ov') {
+          nextQuery = applyQueryMethod(nextQuery, 'overlaps', field, formattedValue);
+        } else if (operation === 'in') {
+          nextQuery = applyQueryMethod(nextQuery, 'in', field, formattedValue);
+        } else if (operation === 'or') {
+          nextQuery = applyQueryMethod(nextQuery, 'or', value);
+        }
+      });
+    }
+
+    return nextQuery;
+  };
+
+  const applyQuerySort = (query, sortValues) => {
+    let nextQuery = query;
+
+    if (sortValues?.length) {
+      sortValues.forEach(({ key, order }) => {
+        nextQuery = applyQueryMethod(nextQuery, 'order', props.mapKey(key), {
+          ascending: order === 'asc',
+          nullsFirst: false
+        });
+      });
+    }
+
+    return nextQuery;
+  };
+
+  const buildQuery = async ({
+    selectedOnly: onlySelected,
+    filters,
+    search: searchValue,
+    sortBy: sortValues
+  }) => {
+    const { query } = await resolveQueryBuilder(props.queryGetter(onlySelected, filters));
+    return {
+      query: applyQuerySort(applyQueryFilters(query, {
+        search: searchValue,
+        filters
+      }), sortValues)
+    };
+  };
+
+  const getTableState = () => ({
+    search: search.value,
+    filters: normalizeFilters(activeFilters.value, { fieldFilters: props.filters }),
+    selectedOnly: selectedOnly.value && selected.value.length > 0,
+    selectedCount: selected.value.length,
+    sortBy: sortBy.value.map(({ key, order }) => ({ key, order })),
+    totalItems: totalItems.value
+  });
+
+  const getExportState = async () => {
+    if (waitingForUrlFilters.value) {
+      await loadFiltersFromUrl();
+    }
+
+    if (waitingForUrlSort.value) {
+      loadSortFromUrl();
+    }
+
+    return getTableState();
+  };
+
+  const fetchAllItems = async ({ signal, onProgress, filters: filterOverride } = {}) => {
+    const exportState = await getExportState();
+    const activeFilters = normalizeFilters(filterOverride ?? exportState.filters, { fieldFilters: props.filters });
+    const searchValue = exportState.search;
+    const sortValues = exportState.sortBy;
+    const onlySelected = exportState.selectedOnly;
+    const batchSize = 1000;
+    const allRows = [];
+    let from = 0;
+    let total = null;
+
+    while (true) {
+      if (signal?.aborted) {
+        throw new DOMException('The export was cancelled.', 'AbortError');
+      }
+
+      let { query } = await buildQuery({
+        selectedOnly: onlySelected,
+        filters: activeFilters,
+        search: searchValue,
+        sortBy: sortValues
+      });
+
+      if (query?.headers && typeof query.headers.append === 'function') {
+        query.headers.append('Prefer', 'count=exact');
+      }
+
+      if (signal && typeof query.abortSignal === 'function') {
+        query = applyQueryMethod(query, 'abortSignal', signal);
+      }
+
+      if (typeof query.range !== 'function') {
+        throw new Error('Query builder does not support range pagination.');
+      }
+
+      const { data, error, count } = await query.range(from, from + batchSize - 1);
+
+      if (signal?.aborted) {
+        throw new DOMException('The export was cancelled.', 'AbortError');
+      }
+
+      if (error) {
+        throw error;
+      }
+
+      const rows = Array.isArray(data) ? data : [];
+      allRows.push(...rows);
+
+      if (typeof count === 'number') {
+        total = count;
+      }
+
+      const loaded = allRows.length;
+      onProgress?.({ loaded, total: total ?? loaded });
+
+      if (!rows.length) {
+        break;
+      }
+
+      from += rows.length;
+
+      if (total !== null && from >= total) {
+        break;
+      }
+
+      if (total === null && rows.length < batchSize) {
+        break;
+      }
+    }
+
+    return Promise.all(allRows.map(mapper));
+  };
+
   const loadItems = async ({ itemsPerPage, page, search, sortBy }) => {
     // Skip initial data loading if we're waiting for URL filters or sort
     if (waitingForUrlFilters.value || waitingForUrlSort.value) {
@@ -428,75 +573,12 @@
     currentPage.value = page;
 
     try {
-      let { query } = await resolveQueryBuilder(props.queryGetter(selectedOnly.value && selected.value.length, activeFilters.value));
-
-      if (search && props.searchField) {
-        query = applyQueryMethod(query, 'ilike', props.searchField, `%${search}%`);
-
-        // // This only matches whole words, not partials
-        // query = query.textSearch(props.searchField, search, {
-        //   type: 'websearch',
-        //   config: 'english'
-        // });
-      }
-
-      if (activeFilters.value.fields.length) {
-        activeFilters.value.fields.forEach((filter) => {
-          const { field, operation, value } = filter;
-          if (!field || !operation) {
-            return;
-          }
-
-          // Format date values for database queries
-          let formattedValue = value;
-          if (value instanceof Date) {
-            formattedValue = parseDate(value)?.toISOString();
-          }
-
-          if (operation === 'is') {
-            if (value === 'null') {
-              query = applyQueryMethod(query, 'is', field, null);
-            } else if (value === 'not.null') {
-              query = applyQueryMethod(query, 'not', field, 'is', null);
-            }
-          } else if (operation === 'eq') {
-            query = applyQueryMethod(query, 'eq', field, formattedValue);
-          } else if (operation === 'neq') {
-            query = applyQueryMethod(query, 'neq', field, formattedValue);
-          } else if (operation === 'gt') {
-            query = applyQueryMethod(query, 'gt', field, formattedValue);
-          } else if (operation === 'gte') {
-            query = applyQueryMethod(query, 'gte', field, formattedValue);
-          } else if (operation === 'lt') {
-            query = applyQueryMethod(query, 'lt', field, formattedValue);
-          } else if (operation === 'lte') {
-            query = applyQueryMethod(query, 'lte', field, formattedValue);
-          } else if (operation === 'like') {
-            query = applyQueryMethod(query, 'like', field, formattedValue);
-          } else if (operation === 'ilike') {
-            query = applyQueryMethod(query, 'ilike', field, `%${formattedValue}%`);
-          } else if (operation === 'cs') {
-            query = applyQueryMethod(query, 'contains', field, formattedValue);
-          } else if (operation === 'cd') {
-            query = applyQueryMethod(query, 'containedBy', field, formattedValue);
-          } else if (operation === 'ov') {
-            query = applyQueryMethod(query, 'overlaps', field, formattedValue);
-          } else if (operation === 'in') {
-            query = applyQueryMethod(query, 'in', field, formattedValue);
-          } else if (operation === 'or') {
-            query = applyQueryMethod(query, 'or', value);
-          }
-        });
-      }
-
-      if (sortBy?.length) {
-        sortBy.forEach(({ key, order }) => {
-          query = applyQueryMethod(query, 'order', props.mapKey(key), {
-            ascending: order === 'asc',
-            nullsFirst: false
-          });
-        });
-      }
+      const { query } = await buildQuery({
+        selectedOnly: selectedOnly.value && selected.value.length,
+        filters: activeFilters.value,
+        search,
+        sortBy
+      });
 
       // Force returning count when the query builder exposes mutable headers.
       const isLastPage = page * itemsPerPage >= totalItems.value;
@@ -588,7 +670,10 @@
     refresh,
     currentPage,
     itemsPerPage,
-    totalItems
+    totalItems,
+    fetchAllItems,
+    getExportState,
+    getTableState
   });
 </script>
 
@@ -685,6 +770,7 @@
               <v-btn
                 v-tooltip:top="activeFilterCount > 0 ? `${activeFilterCount} filter${activeFilterCount > 1 ? 's' : ''} applied` : 'Apply filters'"
                 v-bind="dialogProps"
+                density="comfortable"
                 icon="mdi-filter"
                 variant="text"
               />
@@ -722,6 +808,7 @@
             <v-btn
               v-tooltip:top="activeFilterCount > 0 ? `${activeFilterCount} filter${activeFilterCount > 1 ? 's' : ''} applied` : 'Apply filters'"
               v-bind="dialogProps"
+              density="comfortable"
               icon="mdi-filter"
               variant="text"
             />

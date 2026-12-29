@@ -17,6 +17,14 @@
   const appTable = ref(null);
   const appsLoading = computed(() => appTable.value?.loading || false);
 
+  const getExportData = (options) => {
+    if (!appTable.value?.getExportData) {
+      throw new Error('The apps table is not ready for export.');
+    }
+
+    return appTable.value.getExportData(options);
+  };
+
   const { data: collection, status, error } = useSupabaseData('collection', { id: props.id });
   const { data: fetchedSubcollections, status: subcollectionsStatus, error: subcollectionsError } = useSupabaseData('collection-subcollections', { id: props.id });
 
@@ -115,42 +123,66 @@
     :loading="status === 'pending'"
   >
     <template
-      v-if="isLoggedIn && collection"
+      v-if="collection"
       #actions
     >
-      <dialog-select-collection
-        v-if="!collection.master && !collection.private"
-        multiple
-        select-text="Add as subcollection"
-        :table-props="{ onlyUsers: [user.id], excludeCollections: [props.id] }"
-        @select="addToCollections"
+      <template v-if="isLoggedIn">
+        <dialog-select-collection
+          v-if="!collection.master && !collection.private"
+          multiple
+          select-text="Add as subcollection"
+          :table-props="{ onlyUsers: [user.id], excludeCollections: [props.id] }"
+          @select="addToCollections"
+        >
+          <template #activator="activator">
+            <v-btn
+              v-bind="activator.props"
+              variant="flat"
+            >
+              <v-icon
+                icon="mdi-plus"
+                start
+              />
+              Collection
+            </v-btn>
+          </template>
+        </dialog-select-collection>
+
+        <v-btn
+          :to="`/matches?wishlist=${id}`"
+          variant="flat"
+        >
+          <v-icon
+            icon="mdi-crosshairs"
+            start
+          />
+          Matches
+        </v-btn>
+      </template>
+
+      <dialog-collection-export
+        v-if="activeTab === 'apps'"
+        :collection="collection"
+        :get-export-data="getExportData"
       >
-        <template #activator="activator">
+        <template #activator="attrs">
           <v-btn
-            v-bind="activator.props"
+            v-show="appTable && !appsLoading"
+            v-bind="attrs.props"
+            :disabled="!appTable?.totalItems"
+            :title="!appTable?.totalItems ? 'No apps to export' : undefined"
             variant="flat"
           >
             <v-icon
-              icon="mdi-plus"
+              icon="mdi-export"
               start
             />
-            Collection
+            Export
           </v-btn>
         </template>
-      </dialog-select-collection>
+      </dialog-collection-export>
 
-      <v-btn
-        :to="`/matches?wishlist=${id}`"
-        variant="flat"
-      >
-        <v-icon
-          icon="mdi-crosshairs"
-          start
-        />
-        Matches
-      </v-btn>
-
-      <template v-if="collection.userId === user.id">
+      <template v-if="isLoggedIn && collection.userId === user.id">
         <v-btn
           v-if="collection.master && [Collection.enums.type.wishlist, Collection.enums.type.library].includes(collection.type)"
           :loading="syncing"

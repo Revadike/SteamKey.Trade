@@ -107,7 +107,6 @@ export default {
         // others
         'lodash/debounce',
         'uuid',
-        'json-to-csv-export',
         'jsonata',
         'markdown-it',
         'cropperjs/dist/cropper.esm',

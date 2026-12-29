@@ -562,6 +562,7 @@ export type Database = {
           dark_mode: boolean | null
           dashboard_widgets: Database['public']['Enums']['widget'][] | null
           enabled_notifications: Database['public']['Enums']['notification'][] | null
+          export_formats: Json | null
           incoming_criteria: Json | null
           track_vault_copies: boolean | null
           tutorial_step: number | null
@@ -579,6 +580,7 @@ export type Database = {
           dark_mode?: boolean | null
           dashboard_widgets?: Database['public']['Enums']['widget'][] | null
           enabled_notifications?: Database['public']['Enums']['notification'][] | null
+          export_formats?: Json | null
           incoming_criteria?: Json | null
           track_vault_copies?: boolean | null
           tutorial_step?: number | null
@@ -595,6 +597,7 @@ export type Database = {
           dark_mode?: boolean | null
           dashboard_widgets?: Database['public']['Enums']['widget'][] | null
           enabled_notifications?: Database['public']['Enums']['notification'][] | null
+          export_formats?: Json | null
           incoming_criteria?: Json | null
           track_vault_copies?: boolean | null
           tutorial_step?: number | null

@@ -58,17 +58,16 @@
       <v-card-title>Dashboard Configuration</v-card-title>
 
       <v-card-text>
-        <p class="text-subtitle-1 mb-2">
-          Visible Widgets
-        </p>
-        <input-draggable-combobox
-          v-model="selectedWidgets"
-          closable-chips
-          :items="widgets"
-          label="Select widgets to display (drag to reorder)"
-          multiple
-          :return-object="false"
-        />
+        <s-panel
+          icon="mdi-view-dashboard-outline"
+          title="Visible Widgets"
+        >
+          <input-ordered-list
+            v-model="selectedWidgets"
+            :items="widgets"
+            label="Add widget"
+          />
+        </s-panel>
       </v-card-text>
 
       <v-divider />

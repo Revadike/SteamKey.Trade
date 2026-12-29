@@ -1,3 +1,7 @@
+## December 29, 2026
+
+* Export collections as plain lists, Markdown, BBCode, CSV, TSV, or JSON with custom saved formats
+
 ## December 28, 2026
 
 * Fixed vault cancel not going back

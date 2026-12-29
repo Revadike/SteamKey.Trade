@@ -1,7 +1,7 @@
 <script setup>
-  import jsonToCsvExport from 'json-to-csv-export';
   import { formatNumber, formatDate } from '~/assets/js/format';
 
+  const { downloadTextFile, renderCsv } = useDownload();
   const snackbarStore = useSnackbarStore();
   const { user } = storeToRefs(useAuthStore());
   const { isUnlocked, decrypt, maskedValue } = useVaultSecurity();
@@ -299,7 +299,6 @@
     }
 
     const delimiter = ';';
-    const filename = `skt-vault-${new Date().toISOString()}.csv`;
 
     const data = await Promise.all(rawData.map(async item => ({
       ...item,
@@ -322,7 +321,18 @@
       { key: VaultEntry.fields.createdAt, label: VaultEntry.labels.createdAt }
     ];
 
-    jsonToCsvExport({ delimiter, data, filename, headers });
+    const csv = renderCsv(data, headers, { delimiter });
+
+    const date = new Date().toISOString()
+      .slice(0, 10);
+
+    downloadTextFile({
+      filename: `skt-vault-${date}`,
+      extension: 'csv',
+      text: csv,
+      mime: 'text/csv',
+      includeBom: true
+    });
     snackbarStore.set('success', 'Vault exported successfully');
 
     exporting.value = false;
