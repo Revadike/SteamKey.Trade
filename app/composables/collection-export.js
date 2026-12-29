@@ -16,7 +16,7 @@ const filtersSignature = filters => JSON.stringify(filters);
  * @returns {Object}
  */
 export const useCollectionExport = ({ getExportData, getCollectionTitle }) => {
-  const { getAppColumn, getAppFieldLabel } = useAppTable();
+  const { getAppColumn } = useAppTable();
   const {
     EXPORT_FORMATS,
     EXPORT_OPTION_CHOICES,
@@ -108,12 +108,6 @@ export const useCollectionExport = ({ getExportData, getCollectionTitle }) => {
     renderConfig.value
   ));
   const previewRowCount = computed(() => Math.min(rows.value.length, PREVIEW_ROW_LIMIT));
-
-  const sortLabels = computed(() => (state.value?.sortBy || []).map(({ key, order }) => ({
-    key,
-    label: getAppFieldLabel(key),
-    direction: order === 'desc' ? 'descending' : 'ascending'
-  })));
 
   const customColumnItems = computed({
     get: () => config.value.options.customColumns || [],
@@ -427,7 +421,6 @@ export const useCollectionExport = ({ getExportData, getCollectionTitle }) => {
     output,
     previewOutput,
     previewRowCount,
-    sortLabels,
     optionChoices: EXPORT_OPTION_CHOICES,
     initialize,
     retry,

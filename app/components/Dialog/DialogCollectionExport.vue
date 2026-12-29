@@ -33,7 +33,6 @@
     output,
     previewOutput,
     previewRowCount,
-    sortLabels,
     optionChoices,
     initialize,
     retry,
@@ -459,27 +458,10 @@
 
           <div class="export-content">
             <div
-              v-if="sortLabels.length || fieldFilters.length || Array.isArray(collectionFilters)"
+              v-if="fieldFilters.length || Array.isArray(collectionFilters)"
               class="export-filters"
             >
-              <div
-                v-if="sortLabels.length"
-                class="d-flex flex-wrap align-center ga-2"
-              >
-                <v-chip
-                  v-for="sort in sortLabels"
-                  :key="sort.key"
-                  density="compact"
-                  prepend-icon="mdi-sort"
-                  size="small"
-                  variant="tonal"
-                >
-                  {{ sort.label }} ({{ sort.direction }})
-                </v-chip>
-              </div>
-
               <table-filter-editor
-                v-if="fieldFilters.length || Array.isArray(collectionFilters)"
                 v-model="filters"
                 :collection-filters="collectionFilters"
                 :field-filters="fieldFilters"
