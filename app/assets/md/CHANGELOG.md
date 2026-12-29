@@ -1,5 +1,6 @@
 ## December 29, 2026
 
+* Allow reviewing users that have sent you a trade offer
 * Export collections as plain lists, Markdown, BBCode, CSV, TSV, or JSON with custom saved formats
 
 ## December 28, 2026

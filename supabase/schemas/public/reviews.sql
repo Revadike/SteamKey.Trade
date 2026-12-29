@@ -71,7 +71,7 @@ using (true);
 -- Allow creation with multiple conditions:
 -- 1. Reviewer must be the authenticated user
 -- 2. Cannot review self
--- 3. Must have completed a trade with the user
+-- 3. Subject sent the reviewer an offer, or they completed a trade together
 create policy reviews_insert on reviews
 for insert
 to authenticated
@@ -81,12 +81,9 @@ with check (
   and exists (
     select 1 from trades
     where
-      status = 'completed'
-      and (
-        (sender_id = user_id and receiver_id = subject_id)
-        or
-        (sender_id = subject_id and receiver_id = user_id)
-      )
+      (sender_id = subject_id and receiver_id = user_id)
+      or
+      (status = 'completed' and sender_id = user_id and receiver_id = subject_id)
   )
 );
 

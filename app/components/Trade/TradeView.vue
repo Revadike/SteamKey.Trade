@@ -375,36 +375,43 @@
   const reviewChecked = ref(false);
 
   watch(() => trade.value?.status, async (status) => {
-    if (status !== Trade.enums.status.completed) {
+    const currentTrade = trade.value;
+    const isCompleted = status === Trade.enums.status.completed;
+    const isReceivedFinal = [
+      Trade.enums.status.declined,
+      Trade.enums.status.aborted
+    ].includes(status) && user?.id === currentTrade?.receiverId;
+    const isParticipant = isLoggedIn && currentTrade && (
+      user?.id === currentTrade.senderId || user?.id === currentTrade.receiverId
+    );
+
+    if (!isParticipant || !(isCompleted || isReceivedFinal)) {
       showReviewDialog.value = false;
       reviewChecked.value = false;
       return;
     }
 
-    if (
-      status === Trade.enums.status.completed
-      && isLoggedIn
-      && (user.id === trade.value.senderId || user.id === trade.value.receiverId)
-      && !reviewChecked.value
-    ) {
-      // Determine partner userId
-      const partnerId = user.id === trade.value.senderId ? trade.value.receiverId : trade.value.senderId;
-      if (!partnerId) {
-        return;
-      }
-
-      // Check if review exists
-      const reviews = await Review.query(supabase, [
-        { filter: 'eq', params: [Review.fields.subjectId, partnerId] },
-        { filter: 'eq', params: [Review.fields.userId, user.id] }
-      ]);
-
-      if (!reviews.length) {
-        showReviewDialog.value = true;
-      }
-
-      reviewChecked.value = true;
+    if (reviewChecked.value) {
+      return;
     }
+
+    // Determine partner userId
+    const partnerId = user.id === currentTrade.senderId ? currentTrade.receiverId : currentTrade.senderId;
+    if (!partnerId) {
+      return;
+    }
+
+    // Check if review exists
+    const reviews = await Review.query(supabase, [
+      { filter: 'eq', params: [Review.fields.subjectId, partnerId] },
+      { filter: 'eq', params: [Review.fields.userId, user.id] }
+    ]);
+
+    if (!reviews.length) {
+      showReviewDialog.value = true;
+    }
+
+    reviewChecked.value = true;
   }, { immediate: true });
 
   const footerVisible = computed(() => {
