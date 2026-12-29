@@ -282,18 +282,17 @@
                   placeholder="{title}"
                   rows="1"
                   variant="filled"
-                />
-                <div class="d-flex flex-wrap align-center ga-2">
-                  <input-token-menu
-                    icon="mdi-code-braces"
-                    label="Insert token"
-                    :tokens="tokens"
-                    @insert="appendToken"
-                  />
-                  <span class="text-caption text-medium-emphasis">
-                    Click a token to append it to the row template.
-                  </span>
-                </div>
+                >
+                  <template #append-inner>
+                    <input-token-menu
+                      icon-only
+                      label="Insert token into row template"
+                      :tokens="tokens"
+                      variant="text"
+                      @insert="appendToken"
+                    />
+                  </template>
+                </v-textarea>
                 <v-alert
                   v-if="output.unknownTokens.length"
                   density="compact"
