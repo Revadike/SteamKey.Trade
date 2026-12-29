@@ -231,6 +231,39 @@ export class VaultEntry extends Entity {
   }
 
   /**
+   * Count the user's unspent vault copies per app.
+   * @param {import('@supabase/supabase-js').SupabaseClient} supabase - The Supabase client.
+   * @param {string} userId - The ID of the user.
+   * @param {Array<number|string>} appIds - The apps to count copies for.
+   * @param {number} [chunkSize=200] - The number of app IDs per request.
+   * @returns {Promise<Object<number, number>>} Copy counts keyed by AppID.
+   */
+  static async getUnspentCounts(supabase, userId, appIds, chunkSize = 200) {
+    const ids = [...new Set(appIds.map(Number).filter(Number.isInteger))];
+    const counts = {};
+
+    for (let i = 0; i < ids.length; i += chunkSize) {
+      const { data, error } = await supabase
+        .from(VaultEntry.table)
+        .select(VaultEntry.fields.appId)
+        .eq(VaultEntry.fields.userId, userId)
+        .is(VaultEntry.fields.tradeId, null)
+        .in(VaultEntry.fields.appId, ids.slice(i, i + chunkSize));
+
+      if (error) {
+        throw error;
+      }
+
+      for (const entry of data) {
+        const appId = entry[VaultEntry.fields.appId];
+        counts[appId] = (counts[appId] ?? 0) + 1;
+      }
+    }
+
+    return counts;
+  }
+
+  /**
    * Add vault entries and values to your vault.
    * @param {import('@supabase/supabase-js').SupabaseClient} supabase - The Supabase client.
    * @param {string} userId - The ID of the user.

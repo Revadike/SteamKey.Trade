@@ -7,14 +7,6 @@
     height: {
       type: Number,
       default: 150
-    },
-    disabled: {
-      type: Boolean,
-      default: false
-    },
-    hideAdd: {
-      type: Boolean,
-      default: false
     }
   });
 
@@ -23,24 +15,9 @@
     default: () => []
   });
 
-  const addedTitles = reactive({});
-  const menuOpen = ref(false);
-  const selectedApp = ref(null);
-
-  const getTitle = appId => props.titles[appId] || addedTitles[appId] || `App ${appId}`;
+  const getTitle = appId => props.titles[appId] || `App ${appId}`;
 
   const getHeader = appId => `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${appId}/header.jpg`;
-
-  const addApp = ({ appid, title }) => {
-    addedTitles[appid] = title;
-
-    if (!appIds.value.includes(appid)) {
-      appIds.value = [...appIds.value, appid];
-    }
-
-    selectedApp.value = null;
-    menuOpen.value = false;
-  };
 
   const removeApp = (appId) => {
     appIds.value = appIds.value.filter(id => id !== appId);
@@ -79,33 +56,6 @@
         />
       </div>
     </div>
-    <v-menu
-      v-if="!disabled && !hideAdd"
-      v-model="menuOpen"
-      :close-on-content-click="false"
-      location="bottom end"
-    >
-      <template #activator="{ props: activatorProps }">
-        <v-btn
-          v-tooltip:left="'Also activates another app'"
-          v-bind="activatorProps"
-          class="vault-key-apps__add"
-          icon="mdi-plus-box-multiple"
-          size="small"
-          variant="tonal"
-        />
-      </template>
-      <v-card>
-        <v-card-text>
-          <input-app-search
-            v-model="selectedApp"
-            autofocus
-            label="Search app"
-            @select="addApp"
-          />
-        </v-card-text>
-      </v-card>
-    </v-menu>
   </div>
 </template>
 
@@ -141,10 +91,6 @@
       background: rgba(var(--v-theme-surface), 0.8);
       opacity: 0;
       transition: opacity 0.2s ease;
-    }
-
-    &__add {
-      flex: 0 0 auto;
     }
   }
 

@@ -34,18 +34,12 @@
     appSearch.value?.reset();
   };
 
-  const toggleSearch = () => {
-    if (loading.value || encrypted.value) {
-      return;
+  watch(searchExpanded, (expanded) => {
+    if (!expanded) {
+      searchedApp.value = null;
+      appSearch.value?.reset();
     }
-
-    if (searchExpanded.value) {
-      closeSearch();
-    } else {
-      searchExpanded.value = true;
-      nextTick(() => appSearch.value?.focus());
-    }
-  };
+  });
 
   const addApp = ({ appid, title }) => {
     appTitles.value[appid] = title;
@@ -109,16 +103,18 @@
 
     <template #default>
       <v-card :loading="loading">
-        <v-card-title class="d-flex align-center pr-6">
+        <v-card-title class="d-flex align-center pb-2 pr-6">
           Add Vault Entries
-          <div
-            class="app-search"
-            :class="{ expanded: searchExpanded }"
+          <s-expandable-search
+            v-model:expanded="searchExpanded"
+            class="app-search flex-grow-1 ml-4"
+            :disabled="loading || encrypted"
+            icon="mdi-plus-box-multiple"
+            tooltip="Also activates another app"
           >
             <input-app-search
               ref="appSearch"
               v-model="searchedApp"
-              :class="{ expanded: searchExpanded }"
               density="compact"
               :disabled="loading || encrypted"
               hide-details
@@ -128,24 +124,14 @@
               rounded
               single-line
               variant="outlined"
-              @keydown.esc.stop="closeSearch"
               @select="addApp"
             />
-            <v-btn
-              v-tooltip:left="searchExpanded ? 'Close' : 'Also activates another app'"
-              :disabled="loading || encrypted"
-              :icon="searchExpanded ? 'mdi-close' : 'mdi-plus-box-multiple'"
-              variant="text"
-              @click="toggleSearch"
-            />
-          </div>
+          </s-expandable-search>
         </v-card-title>
-        <v-card-text>
+        <v-card-text class="pt-2">
           <v-sheet rounded>
             <vault-key-apps
               v-model="item.appids"
-              :disabled="loading || encrypted"
-              hide-add
               :titles="appTitles"
             />
 
@@ -191,54 +177,3 @@
     </template>
   </s-dialog>
 </template>
-
-<style lang="scss" scoped>
-  .app-search {
-    position: relative;
-    display: flex;
-    flex: 1 1 auto;
-    align-items: center;
-    justify-content: flex-end;
-    height: 48px;
-    margin-left: 16px;
-
-    .v-autocomplete {
-      backface-visibility: hidden;
-      min-width: 40px;
-      opacity: 0;
-      position: absolute;
-      right: 0;
-      top: 4px;
-      transition: width .3s, opacity 0s .3s;
-      width: 0;
-
-      ::v-deep(.v-field__overlay) {
-        background-color: rgb(var(--v-theme-surface));
-      }
-
-      &.expanded {
-        min-width: 200px;
-        opacity: 1;
-        transition: width .3s, opacity .3s 0s;
-        width: 100%;
-
-        ::v-deep(.v-field__input) {
-          padding-right: 44px;
-        }
-      }
-    }
-
-    .v-btn {
-      position: relative;
-      z-index: 1;
-      background: none;
-      font-size: 1rem;
-      height: 36px;
-      width: 36px;
-    }
-
-    &.expanded .v-btn {
-      margin-right: 4px;
-    }
-  }
-</style>

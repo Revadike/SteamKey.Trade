@@ -4,6 +4,7 @@
 
 ## December 28, 2026
 
+* Improved vault import and search fields
 * Fixed vault cancel not going back
 
 ## December 26, 2026

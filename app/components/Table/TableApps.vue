@@ -169,7 +169,6 @@
     }
   };
 
-  const tagsStore = useTagsStore();
   const getTags = (item) => {
     const { fields } = Collection.tags;
     // Snapshots freeze the tags of a traded app; live rows embed the tags of
@@ -207,9 +206,6 @@
 
     return merged;
   };
-
-  const getTagStyle = tagId => tagsStore.getStyle(tagId);
-  const tagLabel = tagsStore.getLabel;
 
   const isOwner = item => Boolean(props.tagEditing) || item.collection?.[0]?.[Collection.fields.userId] === user.value?.id;
 
@@ -1321,43 +1317,15 @@
               </template>
             </td>
 
-            <div
+            <app-tag-chips
               v-if="isOwner(item) || getTags(item).length"
               class="app-tags"
-            >
-              <v-chip
-                v-for="tag in getTags(item)"
-                :key="tag.tagId"
-                v-tooltip:top="tagLabel(tag)"
-                :aria-label="tagLabel(tag)"
-                :class="['app-tags__chip', `bg-${getTagStyle(tag.tagId).color}-darken-3`, { 'app-tags__chip--staged': tag.staged }]"
-                density="compact"
-                :link="isOwner(item)"
-                size="small"
-                @click.stop="isOwner(item) && openTagDialog(item, tag)"
-              >
-                <v-icon
-                  :icon="getTagStyle(tag.tagId).icon"
-                  size="14"
-                  :start="Boolean(tag.body)"
-                />
-                <span v-if="tag.body">{{ tag.body }}</span>
-              </v-chip>
-              <v-chip
-                v-if="isOwner(item)"
-                v-tooltip:top="'Add tag'"
-                aria-label="Add tag"
-                class="app-tags__chip app-tags__add bg-blue-darken-3"
-                density="compact"
-                size="small"
-                @click.stop="openTagDialog(item)"
-              >
-                <v-icon
-                  icon="mdi-plus"
-                  size="14"
-                />
-              </v-chip>
-            </div>
+              :link="isOwner(item)"
+              :show-add="isOwner(item)"
+              :tags="getTags(item)"
+              @add="openTagDialog(item)"
+              @tag-click="tag => openTagDialog(item, tag)"
+            />
 
             <nuxt-link
               v-if="!showSelect"
@@ -1419,46 +1387,12 @@
       bottom: -$app-tags-overhang;
       left: -4px;
       z-index: 3;
-      display: flex;
-      gap: 5px;
-      align-items: center;
       padding: 0;
       pointer-events: none;
     }
 
-    .app-tags__chip {
-      flex: 0 0 auto;
-      padding: 0 8px;
-      border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
-      border-radius: 6px;
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
-      font-weight: 600;
-      letter-spacing: 0.01em;
-      pointer-events: auto;
-      transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
-
-      ::v-deep(.v-chip__underlay) {
-        display: none;
-      }
-
-      &.v-chip--link:hover {
-        box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35);
-        filter: brightness(1.12);
-        transform: translateY(-1px);
-      }
-    }
-
-    .app-tags__chip--staged {
-      border-style: dashed;
-    }
-
-    .app-tags__add {
-      opacity: 0;
-      transition: opacity 0.15s ease;
-    }
-
-    .app-row:hover .app-tags__add,
-    .app-row:focus-within .app-tags__add {
+    .app-row:hover :deep(.app-tag-chips__add),
+    .app-row:focus-within :deep(.app-tag-chips__add) {
       opacity: 1;
     }
 

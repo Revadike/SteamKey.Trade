@@ -214,21 +214,24 @@ export const useImportTags = () => {
     return tags;
   };
 
-  const getItemTags = (item) => {
-    const tags = [...(item?.tags ?? [])];
-    const count = Number(item?.count ?? 1);
+  const countTagId = computed(() => resolveTagId('Count'));
 
-    // Imports always record their duplicate count; vault changes can correct it later.
-    const countTagId = count > 1 ? resolveTagId('Count') : null;
+  const getItemTags = (item, { trackVaultCopies = false, existingVaultCounts = {} } = {}) => {
+    const tags = [...(item?.tags ?? [])].filter(tag => tag.tagId !== countTagId.value);
+    const valuesCount = item?.values?.filter(Boolean).length ?? 0;
+    const appId = Number(item?.appid ?? item?.appids?.[0] ?? null);
+    const count = trackVaultCopies
+      ? (Number(existingVaultCounts?.[appId]) || 0) + valuesCount
+      : Number(item?.count ?? 1);
+    const includeCount = trackVaultCopies ? count > 0 : count > 1;
 
-    if (countTagId && !tags.some(existing => existing.tagId === countTagId)) {
-      tags.push({ tagId: countTagId, body: `${count}`, derived: true });
+    // Tracked counts reflect unspent vault copies; otherwise imports record their duplicate count.
+    if (countTagId.value && includeCount && !tags.some(existing => existing.tagId === countTagId.value)) {
+      tags.push({ tagId: countTagId.value, body: `${count}`, derived: true });
     }
 
     return tags;
   };
-
-  const countTagId = computed(() => resolveTagId('Count'));
 
   const saveImportTags = async (collectionId, rows) => {
     if (!rows.length) {

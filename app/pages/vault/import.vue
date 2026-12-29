@@ -3,19 +3,19 @@
   import { useDisplay } from 'vuetify';
 
   const { Collection, VaultEntry } = useORM();
-  const { user } = useAuthStore();
+  const authStore = useAuthStore();
+  const { user } = authStore;
+  const { preferences } = storeToRefs(authStore);
   const { encrypt } = useVaultSecurity();
   const { notify } = useTutorial();
   const { smAndUp, xlAndUp, mobile } = useDisplay();
-  const tagsStore = useTagsStore();
-  const { barterTagsToTags, decodeHtml, defaultVaultType, getItemTags, getTitleTags, saveImportTags } = useImportTags();
+  const { barterTagsToTags, countTagId, decodeHtml, defaultVaultType, getItemTags, getTitleTags, saveImportTags } = useImportTags();
 
   const supabase = useSupabaseClient();
   const snackbarStore = useSnackbarStore();
 
   const query = ref('');
-  const showSearch = ref(false);
-  const searchInput = ref(null);
+  const searchExpanded = ref(false);
 
   const step = ref(1);
   const imports = ref([]);
@@ -250,11 +250,41 @@
 
   const hasUnresolvedMatches = computed(() => unresolvedMatches.value > 0);
 
+  const addedAppTitles = reactive({});
+  const existingVaultCounts = ref({});
+
+  const loadExistingVaultCounts = async (items) => {
+    if (!preferences.value?.trackVaultCopies) {
+      existingVaultCounts.value = {};
+      return;
+    }
+
+    const appIds = items.flatMap(item => item.appids ?? []);
+    if (!appIds.length) {
+      existingVaultCounts.value = {};
+      return;
+    }
+
+    try {
+      existingVaultCounts.value = await VaultEntry.getUnspentCounts(supabase, user.id, appIds);
+    } catch (error) {
+      console.error(error);
+    }
+  };
+
+  watch(() => preferences.value?.trackVaultCopies, () => {
+    loadExistingVaultCounts(imports.value);
+  });
+
   const setImports = (items) => {
     imports.value = items.map(item => ({
       ...item,
-      appids: item.appids?.length ? item.appids : (item.appid ? [Number(item.appid)] : [])
+      appids: item.appids?.length ? item.appids : (item.appid ? [Number(item.appid)] : []),
+      searchMode: null,
+      searchExpanded: false,
+      searchSelection: null
     }));
+    loadExistingVaultCounts(imports.value);
   };
 
   // Adding an app to a key that already has an empty import card merges that card
@@ -283,7 +313,73 @@
     }
   };
 
-  const itemTags = item => getItemTags(item);
+  const itemTags = item => getItemTags(item, {
+    trackVaultCopies: Boolean(preferences.value?.trackVaultCopies),
+    existingVaultCounts: existingVaultCounts.value
+  });
+
+  const getImportTitles = item => ({
+    ...addedAppTitles,
+    ...(item.appid ? { [item.appid]: item.name } : {})
+  });
+
+  const replaceOptions = item => (item.suggestions ?? [])
+    .filter(({ item: suggestionApp }) => suggestionApp.appid !== item.appid)
+    .map(({ item: suggestionApp, quality }) => ({
+      title: suggestionApp.names?.[0] || `Unknown App ${suggestionApp.appid}`,
+      value: suggestionApp.appid,
+      quality
+    }));
+
+  const openCardSearch = (item, mode) => {
+    item.searchMode = mode;
+    item.searchSelection = null;
+    item.searchExpanded = true;
+  };
+
+  const closeCardSearch = (item) => {
+    item.searchExpanded = false;
+    item.searchSelection = null;
+  };
+
+  const onCardSearchExpanded = (item, expanded) => {
+    if (!expanded) {
+      closeCardSearch(item);
+    }
+  };
+
+  const removeImport = (item) => {
+    imports.value = imports.value.filter(entry => entry !== item);
+  };
+
+  const addAppToImport = (item, { appid, title }) => {
+    addedAppTitles[appid] = title;
+    setImportApps(item, [...item.appids, appid]);
+    closeCardSearch(item);
+  };
+
+  const replaceImportApp = (item, suggestion) => {
+    const title = suggestion.item.names?.[0] || `App ${suggestion.item.appid}`;
+    addedAppTitles[suggestion.item.appid] = title;
+    item.appid = suggestion.item.appid;
+    item.appids = [suggestion.item.appid];
+    item.name = title;
+    item.score = suggestion.score;
+    item.quality = suggestion.quality ?? null;
+    closeCardSearch(item);
+    loadExistingVaultCounts(imports.value);
+  };
+
+  const onReplaceSelect = (item, appId) => {
+    if (appId === null || appId === undefined) {
+      return;
+    }
+
+    const suggestion = (item.suggestions ?? []).find(({ item: suggestionApp }) => Number(suggestionApp.appid) === Number(appId));
+    if (suggestion) {
+      replaceImportApp(item, suggestion);
+    }
+  };
 
   const removeItemTag = (item, tag) => {
     item.tags = (item.tags ?? []).filter(existing => existing.tagId !== tag.tagId);
@@ -306,6 +402,7 @@
 
     try {
       const linkedImports = imports.value.filter(item => item.appid !== null);
+      const trackVaultCopies = Boolean(preferences.value?.trackVaultCopies);
 
       const vaultEntries = linkedImports.filter(item => item.values.filter(Boolean).length > 0);
       const vaultCount = vaultEntries.reduce((acc, item) => acc + item.values.length * (item.appids?.length || 1), 0);
@@ -334,6 +431,11 @@
           }
 
           for (const tag of itemTags(item)) {
+            // With tracked vault copies the database owns Count for apps that get new vault entries.
+            if (trackVaultCopies && tag.derived && tag.tagId === countTagId.value && item.values.filter(Boolean).length > 0) {
+              continue;
+            }
+
             const key = `${appId}:${tag.tagId}`;
             if (seenTags.has(key)) {
               continue;
@@ -367,23 +469,6 @@
 
   const onClickSeeAll = () => {
     seeAll.value = !seeAll.value;
-  };
-
-  const toggleSearch = () => {
-    showSearch.value = !showSearch.value;
-    if (showSearch.value) {
-      nextTick(() => {
-        searchInput.value.focus();
-      });
-    }
-  };
-
-  const changeTo = ({ item, score, quality }, index) => {
-    imports.value[index].appid = item.appid;
-    imports.value[index].appids = [item.appid];
-    imports.value[index].name = item.names[0];
-    imports.value[index].score = score;
-    imports.value[index].quality = quality ?? null;
   };
 
   const itemsPerPage = computed(() => {
@@ -469,7 +554,7 @@
             style="height: 40px;"
           >
             <v-slide-group
-              v-show="!showSearch && step === 1"
+              v-show="!searchExpanded && step === 1"
               class="import-buttons"
               show-arrows
             >
@@ -568,7 +653,7 @@
                 </v-btn> -->
             </v-slide-group>
             <v-alert
-              v-if="!showSearch && step === 2"
+              v-if="!searchExpanded && step === 2"
               class="hidden-sm-and-down"
               density="compact"
               icon="mdi-information-outline"
@@ -576,7 +661,7 @@
               variant="tonal"
             />
             <v-btn
-              v-if="!showSearch && step === 3"
+              v-if="!searchExpanded && step === 3"
               data-tour="vault-import-encrypt"
               :disabled="encrypted || hasUnresolvedMatches || imports.every(item => !item.values.filter(Boolean).length)"
               variant="tonal"
@@ -588,7 +673,7 @@
               </span>
             </v-btn>
             <v-btn
-              v-if="!showSearch && step === 4"
+              v-if="!searchExpanded && step === 4"
               data-tour="vault-import-submit"
               :disabled="hasUnresolvedMatches"
               :loading="isLoading"
@@ -601,29 +686,24 @@
               </span>
             </v-btn>
 
-            <v-text-field
-              v-if="showSearch"
-              ref="searchInput"
-              v-model="query"
-              clearable
-              density="comfortable"
-              hide-details
-              label="Search"
-              rounded
-              variant="outlined"
-              @keydown.escape="showSearch = false"
-            />
+            <s-expandable-search
+              v-model:expanded="searchExpanded"
+              class="import-search flex-grow-1 me-2"
+              :disabled="imports.length === 0"
+              tooltip="Search"
+            >
+              <v-text-field
+                v-model="query"
+                clearable
+                density="comfortable"
+                hide-details
+                label="Search"
+                rounded
+                variant="outlined"
+              />
+            </s-expandable-search>
 
             <div class="d-flex align-center ml-2">
-              <v-btn
-                class="me-2"
-                :disabled="imports.length === 0"
-                icon="mdi-magnify"
-                size="small"
-                variant="tonal"
-                @click="toggleSearch"
-              />
-
               <v-btn
                 class="me-2"
                 :disabled="page === 1"
@@ -644,7 +724,7 @@
           </div>
 
           <v-alert
-            v-if="!showSearch && hasBarterImports"
+            v-if="!searchExpanded && hasBarterImports"
             class="mb-4"
             density="compact"
             icon="mdi-tag-multiple-outline"
@@ -678,9 +758,9 @@
           </v-container>
         </template>
 
-        <template #default="{ items, page }">
+        <template #default="{ items }">
           <v-alert
-            v-if="!showSearch && hasUnresolvedMatches"
+            v-if="!searchExpanded && hasUnresolvedMatches"
             class="mb-4"
             density="compact"
             icon="mdi-alert-circle-outline"
@@ -702,21 +782,29 @@
                 data-tour="vault-import-card"
                 rounded
               >
-                <vault-key-apps
-                  v-if="item.raw.appid"
-                  :disabled="step === 4"
-                  :model-value="item.raw.appids"
-                  :titles="{ [item.raw.appid]: item.raw.name }"
-                  @update:model-value="appids => setImportApps(item.raw, appids)"
-                />
-                <v-img
-                  v-else
-                  :alt="item.raw.name"
-                  class="bg-surface-variant"
-                  cover
-                  height="150"
-                  src="/applogo.svg"
-                />
+                <div class="import-app-header">
+                  <vault-key-apps
+                    v-if="item.raw.appid"
+                    :model-value="item.raw.appids"
+                    :titles="getImportTitles(item.raw)"
+                    @update:model-value="appids => setImportApps(item.raw, appids)"
+                  />
+                  <v-img
+                    v-else
+                    :alt="item.raw.name"
+                    class="bg-surface-variant"
+                    cover
+                    height="150"
+                    src="/applogo.svg"
+                  />
+                  <app-tag-chips
+                    v-if="itemTags(item.raw).length"
+                    class="import-app-header__tags"
+                    closable
+                    :tags="itemTags(item.raw)"
+                    @tag-remove="tag => removeItemTag(item.raw, tag)"
+                  />
+                </div>
 
                 <v-list-item
                   density="comfortable"
@@ -731,85 +819,125 @@
                     >{{ matchMeta(item.raw).suffix }}</span>
                   </template>
                   <template #title>
-                    <div class="d-flex align-center justify-space-between">
+                    <div class="d-flex align-center ga-2">
                       <strong
+                        v-if="!item.raw.searchExpanded"
                         class="text-h6 text-truncate"
                         :title="item.raw.name"
                       >
                         {{ item.raw.name }}
                       </strong>
-                      <v-menu location="bottom end">
-                        <template #activator="{ props }">
+                      <s-expandable-search
+                        class="flex-grow-1"
+                        :expanded="Boolean(item.raw.searchExpanded)"
+                        @update:expanded="expanded => onCardSearchExpanded(item.raw, expanded)"
+                      >
+                        <input-app-search
+                          v-if="item.raw.searchMode === 'activate'"
+                          v-model="item.raw.searchSelection"
+                          density="compact"
+                          hide-details
+                          label=""
+                          menu-icon=""
+                          placeholder="Search app..."
+                          rounded
+                          single-line
+                          variant="outlined"
+                          @select="app => addAppToImport(item.raw, app)"
+                        />
+                        <v-autocomplete
+                          v-else-if="item.raw.searchMode === 'replace'"
+                          v-model="item.raw.searchSelection"
+                          density="compact"
+                          hide-details
+                          :items="replaceOptions(item.raw)"
+                          label=""
+                          menu-icon=""
+                          placeholder="Replace with..."
+                          rounded
+                          single-line
+                          variant="outlined"
+                          @update:model-value="appId => onReplaceSelect(item.raw, appId)"
+                        >
+                          <template #item="{ item: option, props: optionProps }">
+                            <v-list-item v-bind="optionProps">
+                              <template #subtitle>
+                                <span :class="`text-${option.raw.quality?.color || 'info'}`">{{ option.raw.quality?.label ?? 'Match' }}</span>
+                                | AppID: {{ option.raw.value }}
+                              </template>
+                            </v-list-item>
+                          </template>
+                        </v-autocomplete>
+
+                        <template #toggle="{ expanded, close }">
+                          <v-menu
+                            v-if="!expanded"
+                            location="bottom end"
+                          >
+                            <template #activator="{ props }">
+                              <v-btn
+                                v-bind="props"
+                                icon="mdi-dots-vertical"
+                                :ripple="false"
+                                size="small"
+                                variant="plain"
+                              />
+                            </template>
+
+                            <v-list>
+                              <v-list-item @click="openCardSearch(item.raw, 'activate')">
+                                <v-list-item-title>
+                                  <v-icon
+                                    class="mt-n1"
+                                    icon="mdi-plus-box-multiple"
+                                    size="small"
+                                    start
+                                  />
+                                  <strong class="text-button">Activates more</strong>
+                                </v-list-item-title>
+                              </v-list-item>
+                              <v-list-item @click="openCardSearch(item.raw, 'replace')">
+                                <v-list-item-title>
+                                  <v-icon
+                                    class="mt-n1"
+                                    icon="mdi-swap-horizontal"
+                                    size="small"
+                                    start
+                                  />
+                                  <strong class="text-button">Replace app</strong>
+                                </v-list-item-title>
+                              </v-list-item>
+                              <v-list-item
+                                class="text-error"
+                                @click="removeImport(item.raw)"
+                              >
+                                <v-list-item-title>
+                                  <v-icon
+                                    class="mt-n1"
+                                    icon="mdi-delete"
+                                    size="small"
+                                    start
+                                  />
+                                  <strong class="text-button">Delete</strong>
+                                </v-list-item-title>
+                              </v-list-item>
+                            </v-list>
+                          </v-menu>
                           <v-btn
-                            v-bind="props"
-                            icon="mdi-dots-vertical"
+                            v-else
+                            icon="mdi-close"
                             :ripple="false"
                             size="small"
                             variant="plain"
+                            @click="close"
                           />
                         </template>
-
-                        <v-list>
-                          <v-list-item
-                            class="bg-error text-center"
-                            @click="() => imports.splice((page - 1) * itemsPerPage + i, 1)"
-                          >
-                            <v-list-item-title>
-                              <v-icon
-                                class="mt-n1"
-                                icon="mdi-delete"
-                                size="small"
-                                start
-                              />
-                              <strong class="text-button">Delete</strong>
-                            </v-list-item-title>
-                          </v-list-item>
-                          <v-list-item
-                            v-for="(suggestion, index) in item.raw.suggestions"
-                            :key="index"
-                            :disabled="suggestion.item.appid === item.raw.appid"
-                            width="240px"
-                            @click="changeTo(suggestion, (page - 1) * itemsPerPage + i)"
-                          >
-                            <v-list-item-title>
-                              {{ suggestion.item.names[0] || `Unknown App ${suggestion.item.appid}` }}
-                            </v-list-item-title>
-                            <v-list-item-subtitle>
-                              <span :class="`text-${suggestion.quality?.color || 'info'}`">{{ suggestion.quality?.label ?? 'Match' }}</span>
-                              | AppID: {{ suggestion.item.appid }}
-                            </v-list-item-subtitle>
-                          </v-list-item>
-                        </v-list>
-                      </v-menu>
+                      </s-expandable-search>
                     </div>
                   </template>
                 </v-list-item>
 
                 <div class="sheet-body">
-                  <div
-                    v-if="itemTags(item.raw).length"
-                    class="import-tags d-flex flex-wrap ga-1"
-                  >
-                    <v-chip
-                      v-for="tag in itemTags(item.raw)"
-                      :key="tag.tagId"
-                      v-tooltip:top="tagsStore.getLabel(tag)"
-                      :aria-label="tagsStore.getLabel(tag)"
-                      :closable="!tag.derived"
-                      :color="tagsStore.getStyle(tag.tagId).color"
-                      density="compact"
-                      size="small"
-                      variant="tonal"
-                      @click:close="removeItemTag(item.raw, tag)"
-                    >
-                      <v-icon
-                        :icon="tagsStore.getStyle(tag.tagId).icon"
-                        size="14"
-                        :start="Boolean(tag.body)"
-                      />
-                      <span class="text-truncate d-inline-block">{{ tagsStore.getLabel(tag) }}</span>
-                    </v-chip>
-                  </div>
                   <input-vault-entries
                     v-model="item.raw"
                     :disabled="step === 4"
@@ -859,6 +987,22 @@
       height: 100%;
     }
 
+    .import-app-header {
+      position: relative;
+      overflow: hidden;
+      border-radius: inherit;
+
+      &__tags {
+        position: absolute;
+        right: 6px;
+        bottom: 6px;
+        left: 6px;
+        z-index: 2;
+        gap: 4px;
+        pointer-events: none;
+      }
+    }
+
     .sheet-body {
       height: 180px;
       overflow-y: auto;
@@ -867,18 +1011,6 @@
       flex-direction: column;
       gap: 8px;
       padding: 16px;
-    }
-
-    .import-tags {
-      max-width: 100%;
-
-      .v-chip {
-        max-width: 100%;
-      }
-
-      .text-truncate {
-        max-width: 160px;
-      }
     }
 
     .import-buttons {

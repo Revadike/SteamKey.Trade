@@ -51,13 +51,13 @@
 
   const $search = ref(null);
   const searchIsExpanded = ref(false);
-  const toggleSearch = () => {
+  const openSearch = () => {
     if (searchIsExpanded.value) {
-      searchIsExpanded.value = false;
-    } else {
-      searchIsExpanded.value = true;
-      $search.value.focus();
+      $search.value?.focus();
+      return;
     }
+
+    searchIsExpanded.value = true;
   };
 
   const search = async () => {
@@ -157,8 +157,7 @@
     document.addEventListener('keydown', (event) => {
       if (event.key === 'f' && (event.ctrlKey || event.metaKey) && !searchIsExpanded.value) {
         event.preventDefault();
-        searchIsExpanded.value = true;
-        $search.value.focus();
+        openSearch();
       }
     });
 
@@ -223,23 +222,22 @@
       </template>
       <template #title>
         <div class="search-bar">
-          <v-text-field
+          <s-expandable-search
             ref="$search"
-            v-model="searchQuery"
-            :class="{ expanded: searchIsExpanded }"
-            hide-details
-            placeholder="Search for apps, users, collections..."
-            rounded
-            single-line
-            type="search"
-            variant="outlined"
-            @keydown.enter="search"
-            @keydown.esc="searchIsExpanded = false"
-          />
-          <v-btn
-            :icon="searchIsExpanded ? 'mdi-close' : 'mdi-magnify'"
-            @click="toggleSearch"
-          />
+            v-model:expanded="searchIsExpanded"
+            tooltip="Search"
+          >
+            <v-text-field
+              v-model="searchQuery"
+              hide-details
+              placeholder="Search for apps, users, collections..."
+              rounded
+              single-line
+              type="search"
+              variant="outlined"
+              @keydown.enter="search"
+            />
+          </s-expandable-search>
         </div>
       </template>
       <template #append>
@@ -503,50 +501,18 @@
   }
 
   .search-bar {
-    position: relative;
     display: flex;
+    flex: 1 1 auto;
     justify-content: flex-end;
+    min-width: 0;
 
     ::v-deep(.v-field) {
       height: 48px;
     }
 
-    .v-text-field {
-      backface-visibility: hidden;
-      color: rgb(var(--v-theme-on-surface));
-      min-width: 48px;
-      opacity: 0;
-      position: absolute;
-      right: 0;
-      top: 0;
-      transition: width .3s, opacity 0s .3s;
-      width: 0;
-
-      ::v-deep(.v-field__overlay) {
-        background-color: rgb(var(--v-theme-surface));
-      }
-
-      ::v-deep(input) {
-        margin-top: -5px;
-        margin-left: 5px;
-      }
-
-      &.expanded {
-        min-width: 200px;
-        opacity: 1;
-        transition: width .3s, opacity .3s 0s;
-        width: 100%;
-      }
-    }
-
-    .v-btn {
-      position: relative;
-      z-index: 1;
-      background: none;
-
-      &.v-btn--variant-outlined {
-        border-color: transparent;
-      }
+    ::v-deep(input) {
+      margin-top: -5px;
+      margin-left: 5px;
     }
   }
 
