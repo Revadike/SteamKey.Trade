@@ -135,10 +135,10 @@
           @click="openComposer('idea')"
         >
           <v-icon
-            icon="mdi-plus"
+            icon="mdi-lightbulb-outline"
             start
           />
-          Idea
+          New idea
         </v-btn>
         <v-btn
           v-tooltip:top="'Report a bug or issue you encountered'"
@@ -146,10 +146,10 @@
           @click="openComposer('bug')"
         >
           <v-icon
-            icon="mdi-plus"
+            icon="mdi-bug-outline"
             start
           />
-          Bug
+          New bug
         </v-btn>
 
         <dialog-issue-submit
@@ -158,6 +158,17 @@
           @created="refresh()"
         />
       </template>
+      <v-btn
+        :loading="status === 'pending'"
+        variant="tonal"
+        @click="refresh()"
+      >
+        <v-icon
+          icon="mdi-refresh"
+          start
+        />
+        Refresh
+      </v-btn>
     </template>
 
     <div class="feedback-layout d-flex ga-4 align-start">
@@ -189,16 +200,6 @@
           >
             Reset filters
           </v-btn>
-
-          <v-btn
-            v-tooltip:top="'Refresh feedback'"
-            class="flex-shrink-0"
-            icon="mdi-refresh"
-            :loading="status === 'pending'"
-            size="small"
-            variant="text"
-            @click="refresh()"
-          />
 
           <feedback-sort-select
             v-model="sortBy"
@@ -355,25 +356,15 @@
       >
         <div class="d-flex align-center justify-space-between ga-2">
           <span class="text-overline text-medium-emphasis">Filters</span>
-          <div class="d-flex align-center ga-1">
-            <v-btn
-              v-if="selectedLabels.length"
-              prepend-icon="mdi-filter-off-outline"
-              size="small"
-              variant="text"
-              @click="clearLabels"
-            >
-              Reset filters
-            </v-btn>
-            <v-btn
-              v-tooltip:top="'Refresh feedback'"
-              icon="mdi-refresh"
-              :loading="status === 'pending'"
-              size="small"
-              variant="text"
-              @click="refresh()"
-            />
-          </div>
+          <v-btn
+            v-if="selectedLabels.length"
+            prepend-icon="mdi-filter-off-outline"
+            size="small"
+            variant="text"
+            @click="clearLabels"
+          >
+            Reset filters
+          </v-btn>
         </div>
 
         <feedback-label-filters

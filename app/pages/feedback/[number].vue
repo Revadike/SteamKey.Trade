@@ -217,26 +217,34 @@
         <v-divider class="mx-4" />
 
         <v-card-text class="flex-grow-1 overflow-y-auto">
-          <!-- eslint-disable vue/no-v-html -->
-          <article
-            v-if="bodyHtml"
-            class="markdown-body"
-            v-html="bodyHtml"
-          />
-          <!-- eslint-enable vue/no-v-html -->
-          <p
-            v-else
-            class="text-disabled font-italic"
-          >
-            No description provided.
-          </p>
+          <div class="message-bubble">
+            <!-- eslint-disable vue/no-v-html -->
+            <article
+              v-if="bodyHtml"
+              class="markdown-body"
+              v-html="bodyHtml"
+            />
+            <!-- eslint-enable vue/no-v-html -->
+            <p
+              v-else
+              class="feedback-empty font-italic"
+            >
+              No description provided.
+            </p>
+          </div>
 
           <v-divider class="my-6" />
 
           <section class="timeline">
-            <h3 class="text-subtitle-1 font-weight-bold mb-4">
-              Activity
-            </h3>
+            <div class="d-flex align-center ga-2">
+              <v-icon
+                icon="mdi-comment-multiple-outline"
+                size="20"
+              />
+              <h3 class="text-subtitle-1 font-weight-bold ma-0">
+                Activity
+              </h3>
+            </div>
 
             <div
               v-if="!timeline.length"
@@ -248,38 +256,53 @@
             <div
               v-for="item in timeline"
               :key="`${item.kind}-${item.id}`"
-              class="timeline-item mb-4"
+              class="timeline-item"
             >
-              <v-card
+              <div
                 v-if="item.kind === 'comment'"
-                class="border"
-                variant="flat"
+                class="feedback-comment"
               >
-                <v-card-subtitle class="d-flex flex-wrap align-center ga-2 pt-3">
-                  <strong class="text-primary">{{ item.actor?.login || 'ghost' }}</strong>
-                  commented
-                  <rich-date :date="item.createdAt" />
-                </v-card-subtitle>
-                <v-card-text>
+                <v-avatar
+                  class="feedback-comment__avatar"
+                  size="40"
+                >
+                  <v-img
+                    v-if="item.actor?.avatarUrl"
+                    :alt="item.actor.login"
+                    :src="item.actor.avatarUrl"
+                  />
+                  <v-icon
+                    v-else
+                    icon="mdi-account-circle-outline"
+                  />
+                </v-avatar>
+                <div class="message-bubble feedback-comment__bubble">
+                  <div class="feedback-comment__meta">
+                    <strong>{{ item.actor?.login || 'ghost' }}</strong>
+                    <rich-date
+                      class="text-caption text-medium-emphasis"
+                      :date="item.createdAt"
+                    />
+                  </div>
                   <!-- eslint-disable vue/no-v-html -->
                   <div
                     class="markdown-body"
                     v-html="item.bodyHtml"
                   />
                   <!-- eslint-enable vue/no-v-html -->
-                </v-card-text>
-              </v-card>
+                </div>
+              </div>
 
               <div
                 v-else
-                class="d-flex align-center flex-wrap ga-2 text-caption text-disabled"
+                class="timeline-event"
               >
                 <v-icon
                   icon="mdi-record-circle-outline"
                   size="16"
                 />
-                <strong class="text-primary">{{ item.actor?.login || 'ghost' }}</strong>
-                {{ item.description }}
+                <strong>{{ item.actor?.login || 'ghost' }}</strong>
+                <span>{{ item.description }}</span>
                 <v-chip
                   v-if="item.label"
                   class="border text-caption"
@@ -383,6 +406,99 @@
 </template>
 
 <style scoped lang="scss">
+  .timeline {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .feedback-comment {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    max-width: 100%;
+    position: relative;
+
+    &::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 26px;
+      width: 0;
+      height: 0;
+      border-style: solid;
+      border-width: 0 16px 16px 16px;
+      border-color: transparent #3c3c3c transparent transparent;
+    }
+  }
+
+  .feedback-comment__avatar {
+    flex-shrink: 0;
+  }
+
+  .message-bubble {
+    padding: 5px 10px;
+    border-radius: 10px;
+    background: #3c3c3c;
+    color: #fff;
+
+    :deep(a) {
+      color: #90caf9;
+    }
+
+    :deep(code),
+    :deep(pre) {
+      background: rgba(255, 255, 255, 0.12);
+      color: inherit;
+    }
+
+    :deep(blockquote) {
+      border-left-color: rgba(255, 255, 255, 0.35);
+      color: rgba(255, 255, 255, 0.75);
+    }
+  }
+
+  .feedback-comment__bubble {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .feedback-empty {
+    margin: 0;
+    color: rgba(255, 255, 255, 0.6);
+  }
+
+  .feedback-comment__meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 4px;
+    font-size: 0.875rem;
+
+    strong {
+      color: #fff;
+    }
+
+    .text-medium-emphasis {
+      color: #888 !important;
+    }
+  }
+
+  .timeline-event {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 4px 0;
+    font-size: 0.75rem;
+    color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+
+    strong {
+      color: rgb(var(--v-theme-primary));
+    }
+  }
+
   .markdown-body {
     :deep(p) {
       margin: 0 0 1em;
