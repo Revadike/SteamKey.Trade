@@ -1,0 +1,53 @@
+name: Changelog Discord Notification
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - 'app/assets/md/CHANGELOG.md'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Compose message
+        id: message
+        env:
+          COMPARE_URL: ${{ github.event.compare }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import os, pathlib, re
+
+          changelog = pathlib.Path("app/assets/md/CHANGELOG.md").read_text(encoding="utf-8")
+          match = re.search(r"^## .*?(?=^## |\Z)", changelog, re.M | re.S)
+          entry = match.group(0).strip() if match else ""
+
+          header = "\U0001F4E2 **SteamKey.Trade changelog updated!**\n\n"
+          compare = os.environ.get("COMPARE_URL", "")
+          footer = f"\n\n[View all changes in this push]({compare})" if compare else ""
+
+          # Discord caps message content at 2000 characters
+          budget = 2000 - len(header) - len(footer)
+          if len(entry) > budget:
+              entry = entry[:budget - 1].rstrip() + "…"
+
+          print("message<<MESSAGE_EOF")
+          print(f"{header}{entry}{footer}")
+          print("MESSAGE_EOF")
+          PY
+
+      - name: Notify Discord
+        uses: appleboy/discord-action@v1.2.0
+        with:
+          webhook_url: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          username: SteamKey.Trade Updates
+          message: ${{ steps.message.outputs.message }}
