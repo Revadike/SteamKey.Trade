@@ -1,5 +1,5 @@
 <script setup>
-  defineProps({
+  const props = defineProps({
     tokens: {
       type: Array,
       default: () => []
@@ -27,6 +27,10 @@
   });
 
   const emit = defineEmits(['insert']);
+
+  const sortedTokens = computed(() => [...props.tokens].sort((a, b) => (
+    (a.label || a.token).localeCompare(b.label || b.token)
+  )));
 
   const insert = token => emit('insert', token);
 </script>
@@ -64,7 +68,7 @@
       max-height="340"
     >
       <v-list-item
-        v-for="token in tokens"
+        v-for="token in sortedTokens"
         :key="token.token"
         :subtitle="`{${token.token}}`"
         :title="token.label"

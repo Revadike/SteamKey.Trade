@@ -167,10 +167,7 @@
       >
         <template #activator="attrs">
           <v-btn
-            v-show="appTable && !appsLoading"
             v-bind="attrs.props"
-            :disabled="!appTable?.totalItems"
-            :title="!appTable?.totalItems ? 'No apps to export' : undefined"
             variant="flat"
           >
             <v-icon
