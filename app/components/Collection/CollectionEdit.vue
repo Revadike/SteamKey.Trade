@@ -74,8 +74,8 @@
   });
 
   const activeTab = ref('apps');
-  const appidsToAdd = ref([]);
-  const appidsToRemove = ref([]);
+  const appidsToAdd = shallowRef([]);
+  const appidsToRemove = shallowRef([]);
   const subcollectionsToAdd = ref([]);
   const subcollectionsToRemove = ref([]);
   const stagedTags = ref([]);
@@ -127,12 +127,13 @@
       return;
     }
 
-    if (!appidsToAdd.value.includes(Number(appid))) {
-      appidsToAdd.value.push(Number(appid));
+    const normalizedId = Number(appid);
+    if (!appidsToAdd.value.includes(normalizedId)) {
+      appidsToAdd.value = [...appidsToAdd.value, normalizedId];
       snackbarStore.set('info', '1 app added');
     }
 
-    appidsToRemove.value = appidsToRemove.value.filter(appid => !appidsToAdd.value.includes(appid));
+    appidsToRemove.value = appidsToRemove.value.filter(id => id !== normalizedId);
     newApp.value = undefined;
 
     await nextTick();
@@ -141,8 +142,14 @@
 
   const removeApps = () => {
     const appIds = selectedApps.value.map(app => app.id);
-    appidsToRemove.value.push(...appIds);
-    appidsToAdd.value = appidsToAdd.value.filter(appid => !appidsToRemove.value.includes(appid));
+    const removeSet = new Set(appIds);
+    const existingRemoveSet = new Set(appidsToRemove.value);
+    const newlyRemoved = appIds.filter(id => !existingRemoveSet.has(id));
+    if (newlyRemoved.length) {
+      appidsToRemove.value = [...appidsToRemove.value, ...newlyRemoved];
+    }
+
+    appidsToAdd.value = appidsToAdd.value.filter(id => !removeSet.has(id));
     selectedApps.value = [];
     if (appIds.length) {
       snackbarStore.set('info', `${countLabel(appIds.length, 'app')} removed`);
@@ -160,12 +167,18 @@
   };
 
   const addApps = ({ appIds, tags = [] }) => {
-    appidsToRemove.value = appidsToRemove.value.filter(appid => !appIds.includes(appid));
-    const addedAppIds = appIds.filter(appid => !appidsToAdd.value.includes(appid));
-    appidsToAdd.value.push(...addedAppIds);
+    const incomingSet = new Set(appIds);
+    const existingAddSet = new Set(appidsToAdd.value);
+    appidsToRemove.value = appidsToRemove.value.filter(id => !incomingSet.has(id));
+    const addedAppIds = appIds.filter(id => !existingAddSet.has(id));
+    if (addedAppIds.length) {
+      appidsToAdd.value = [...appidsToAdd.value, ...addedAppIds];
+    }
+
     const tagKeys = new Set(tags.map(tag => `${tag.appId}:${tag.tagId}`));
-    stagedTags.value = stagedTags.value.filter(tag => !tagKeys.has(`${tag.appId}:${tag.tagId}`));
-    stagedTags.value.push(...tags.map(tag => ({ ...tag, overwrite: false })));
+    stagedTags.value = stagedTags.value
+      .filter(tag => !tagKeys.has(`${tag.appId}:${tag.tagId}`))
+      .concat(tags.map(tag => ({ ...tag, overwrite: false })));
     newApp.value = null;
     selectedApps.value = [];
 
@@ -614,7 +627,7 @@
                 class="flex-grow-1"
                 data-tour="collection-apps"
                 :exclude-apps="appidsToRemove"
-                :include-apps="appidsToAdd"
+                :include-apps="isNew || empty ? null : appidsToAdd"
                 :no-data-text="isNew || empty ? 'No apps added yet' : 'No apps found'"
                 no-mandatory
                 :only-apps="isNew || empty ? appidsToAdd : null"

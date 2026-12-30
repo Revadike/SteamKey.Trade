@@ -188,18 +188,37 @@ set search_path = ''
 as $$
 begin
   if exists (
+    with recursive partner_apps as (
+      select
+        case
+          when t.sender_id = nr.user_id then t.receiver_id
+          when t.receiver_id = nr.user_id then t.sender_id
+        end as partner_id,
+        nr.app_id
+      from new_rows nr
+      inner join public.trades t on t.id = nr.trade_id
+      where (
+        case
+          when t.sender_id = nr.user_id then t.receiver_id
+          when t.receiver_id = nr.user_id then t.sender_id
+        end
+      ) is not null
+    ),
+    blacklist_hierarchy as (
+      select c.id as collection_id, c.user_id
+      from public.collections c
+      where c.user_id in (select distinct partner_id from partner_apps)
+        and c.master = true
+        and c.type = 'blacklist'
+      union
+      select cr.collection_id, bh.user_id
+      from blacklist_hierarchy bh
+      inner join public.collection_relations cr on cr.parent_id = bh.collection_id
+    )
     select 1
-    from public.trades t
-    cross join lateral public.get_master_collections_apps(
-      case
-        when t.sender_id = new.user_id then t.receiver_id
-        when t.receiver_id = new.user_id then t.sender_id
-      end,
-      p_types => array['blacklist'::public.collection_type]
-    ) apps
-    cross join lateral json_array_elements_text(coalesce(apps.blacklist, '[]'::json)) as b(app_id)
-    where t.id = new.trade_id
-      and b.app_id::integer = new.app_id
+    from partner_apps pa
+    inner join blacklist_hierarchy bh on bh.user_id = pa.partner_id
+    inner join public.collection_apps ca on ca.collection_id = bh.collection_id and ca.app_id = pa.app_id
   ) then
     raise exception 'One or more offered apps are blacklisted by the other trade participant';
   end if;
@@ -215,7 +234,8 @@ revoke execute on function public.trade_apps_validate_blacklist() from public, a
 -- Create triggers
 create trigger trade_apps_validate_blacklist_trigger
 after insert on trade_apps
-for each row
+referencing new table as new_rows
+for each statement
 execute function trade_apps_validate_blacklist();
 
 create trigger trade_apps_ensure_app_exists

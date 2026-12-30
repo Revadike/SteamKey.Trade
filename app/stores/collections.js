@@ -10,26 +10,33 @@
  * }>}
  */
 export const useCollectionsStore = defineStore('collections', () => {
-  const library = ref([]);
-  const wishlist = ref([]);
-  const tradelist = ref([]);
-  const blacklist = ref([]);
+  const library = shallowRef([]);
+  const wishlist = shallowRef([]);
+  const tradelist = shallowRef([]);
+  const blacklist = shallowRef([]);
   const revision = ref(0);
 
   let channel = null;
   let refreshTimer = null;
+
+  const collectionSets = {
+    library: computed(() => new Set(library.value)),
+    wishlist: computed(() => new Set(wishlist.value)),
+    tradelist: computed(() => new Set(tradelist.value)),
+    blacklist: computed(() => new Set(blacklist.value))
+  };
 
   const inCollection = computed(() => (type, appid) => {
     if (typeof type !== 'string' || isNaN(appid)) {
       return false;
     }
 
-    const collection = { library, wishlist, tradelist, blacklist }[type];
-    if (!collection) {
+    const collectionSet = collectionSets[type];
+    if (!collectionSet) {
       return false;
     }
 
-    return collection.value.includes(Number(appid));
+    return collectionSet.value.has(Number(appid));
   });
 
   const inLibrary = computed(() => (appid) => {
@@ -58,8 +65,7 @@ export const useCollectionsStore = defineStore('collections', () => {
       return;
     }
 
-    collection.value = [...new Set(markRaw(appids).map(Number)
-      .filter(Boolean))];
+    collection.value = [...new Set(appids.map(Number).filter(Boolean))];
   };
 
   const setLibrary = (appids) => {
@@ -174,6 +180,4 @@ export const useCollectionsStore = defineStore('collections', () => {
     subscribe,
     reset
   };
-}, {
-  persist: true
 });

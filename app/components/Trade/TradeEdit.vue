@@ -168,6 +168,16 @@
     receiver: receiverMasterCollections.value || []
   }));
 
+  const partnerBlacklistCollections = computed(() => {
+    const collections = {};
+    for (const side of sides) {
+      const partnerCollections = partnerMasterCollections.value[getPartnerSide(side)] || [];
+      const blacklistCollection = partnerCollections.find(collection => collection.type === Collection.enums.type.blacklist);
+      collections[side] = blacklistCollection ? [blacklistCollection.id] : [];
+    }
+    return collections;
+  });
+
   const getQuickFilters = (side) => {
     // Quick filters are built from prefetched partner master collections.
     const collections = partnerMasterCollections.value[getPartnerSide(side)] || [];
@@ -207,9 +217,15 @@
   };
 
   const partnerBlacklistApps = ref({ sender: [], receiver: [] });
+  const selectedAppIds = computed(() => ({
+    sender: [...new Set((selectedApps.value.sender || []).map(app => Number(app.id)))].sort((a, b) => a - b),
+    receiver: [...new Set((selectedApps.value.receiver || []).map(app => Number(app.id)))].sort((a, b) => a - b)
+  }));
 
-  const loadPartnerBlacklist = async (partnerId) => {
-    if (!partnerId) {
+  let blacklistRequestId = 0;
+
+  const loadPartnerBlacklist = async (partnerId, appIds) => {
+    if (!partnerId || !appIds?.length) {
       return [];
     }
 
@@ -217,20 +233,33 @@
       supabase,
       partnerId,
       null,
-      [Collection.enums.type.blacklist]
+      [Collection.enums.type.blacklist],
+      appIds
     );
 
     return (apps?.blacklist || []).map(Number);
   };
 
   watch(
-    () => [users.value.sender, users.value.receiver],
-    async ([senderId, receiverId]) => {
+    () => [
+      users.value.sender,
+      users.value.receiver,
+      selectedAppIds.value.sender.join(','),
+      selectedAppIds.value.receiver.join(',')
+    ],
+    async () => {
+      const requestId = ++blacklistRequestId;
       try {
-        partnerBlacklistApps.value = {
-          sender: await loadPartnerBlacklist(receiverId),
-          receiver: await loadPartnerBlacklist(senderId)
-        };
+        const [senderBlacklistApps, receiverBlacklistApps] = await Promise.all([
+          loadPartnerBlacklist(users.value.receiver, selectedAppIds.value.sender),
+          loadPartnerBlacklist(users.value.sender, selectedAppIds.value.receiver)
+        ]);
+        if (requestId === blacklistRequestId) {
+          partnerBlacklistApps.value = {
+            sender: senderBlacklistApps,
+            receiver: receiverBlacklistApps
+          };
+        }
       } catch (error) {
         console.error(error);
       }
@@ -747,7 +776,7 @@
                     v-model="selectedApps[tab]"
                     v-model:mandatory="mandatoryApps[tab]"
                     class="flex-grow-1"
-                    :exclude-apps="partnerBlacklistApps[tab]"
+                    :exclude-collections="partnerBlacklistCollections[tab]"
                     :only-collections="selectedCollections[tab]"
                     :quick-filters="getQuickFilters(tab)"
                     show-select

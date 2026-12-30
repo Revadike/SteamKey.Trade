@@ -6,6 +6,7 @@
 * Importing your blacklist from Steam's dynamic store now selects ignored apps correctly
 * Improved main menu
 * Improved leaderboard
+* Keep trade offers and collection editing working smoothly with very large collections and blacklists
 
 ## December 29, 2026
 

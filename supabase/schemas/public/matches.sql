@@ -46,7 +46,7 @@ set search_path = ''
 as $$
 declare
   v_apps integer[];
-  v_blacklist integer[];
+  v_blacklist_collection_ids text[];
 begin
   if p_user_id is null or p_type not in ('tradelist', 'wishlist', 'blacklist') then
     return;
@@ -62,14 +62,22 @@ begin
     return;
   end if;
 
-  select coalesce(array_agg(b.app_id::integer order by b.app_id::integer), array[]::integer[])
-  into v_blacklist
-  from json_array_elements_text(coalesce((
-    select blacklist from public.get_master_collections_apps(
-      p_user_id,
-      p_types => array['blacklist'::public.collection_type]
-    )
-  ), '[]'::json)) as b(app_id);
+  with recursive bl_hierarchy(id) as (
+    select c.id
+    from public.collections c
+    where c.user_id = p_user_id
+      and c.master = true
+      and c.type = 'blacklist'
+
+    union
+
+    select cr.collection_id
+    from public.collection_relations cr
+    inner join bl_hierarchy bh on cr.parent_id = bh.id
+  )
+  select coalesce(array_agg(id), array[]::text[])
+  into v_blacklist_collection_ids
+  from bl_hierarchy;
 
   with recursive hierarchy as (
     select c.id, array[c.id]::text[] as path
@@ -98,7 +106,15 @@ begin
   into v_apps
   from distinct_collections dc
   inner join public.collection_apps ca on ca.collection_id = dc.id
-  where not ca.app_id = any(v_blacklist);
+  where (
+    cardinality(v_blacklist_collection_ids) = 0
+    or not exists (
+      select 1
+      from public.collection_apps ba
+      where ba.collection_id = any(v_blacklist_collection_ids)
+        and ba.app_id = ca.app_id
+    )
+  );
 
   if p_type = 'tradelist' then
     insert into public.matches (user_id, tradelist, updated_at)
@@ -175,17 +191,56 @@ create or replace function apply_matches_delta(
 returns void
 set search_path = ''
 as $$
+declare
+  v_blacklist_collection_ids text[];
 begin
+  if p_type = 'blacklist' then
+    if p_is_insert and cardinality(p_app_ids) > 0 then
+      update public.matches m
+      set tradelist = m.tradelist operator(extensions.-) p_app_ids,
+          wishlist = m.wishlist operator(extensions.-) p_app_ids,
+          updated_at = now()
+      where m.user_id = p_user_id
+        and (
+          m.tradelist is distinct from (m.tradelist operator(extensions.-) p_app_ids)
+          or m.wishlist is distinct from (m.wishlist operator(extensions.-) p_app_ids)
+        );
+    end if;
+    return;
+  end if;
+
   if p_is_insert then
-    p_app_ids := p_app_ids operator(extensions.-) coalesce((
-      select array_agg(b.app_id::integer)
-      from json_array_elements_text(coalesce((
-        select blacklist from public.get_master_collections_apps(
-          p_user_id,
-          p_types => array['blacklist'::public.collection_type]
-        )
-      ), '[]'::json)) as b(app_id)
-    ), array[]::integer[]);
+    with recursive bl_hierarchy(id) as (
+      select c.id
+      from public.collections c
+      where c.user_id = p_user_id
+        and c.master = true
+        and c.type = 'blacklist'
+
+      union
+
+      select cr.collection_id
+      from public.collection_relations cr
+      inner join bl_hierarchy bh on cr.parent_id = bh.id
+    )
+    select coalesce(array_agg(id), array[]::text[])
+    into v_blacklist_collection_ids
+    from bl_hierarchy;
+
+    if cardinality(v_blacklist_collection_ids) > 0 and cardinality(p_app_ids) > 0 then
+      select coalesce(array_agg(a.app_id order by a.app_id), array[]::integer[])
+      into p_app_ids
+      from unnest(p_app_ids) as a(app_id)
+      where not exists (
+        select 1
+        from public.collection_apps ba
+        where ba.collection_id = any(v_blacklist_collection_ids)
+          and ba.app_id = a.app_id
+      );
+    end if;
+    if cardinality(p_app_ids) = 0 then
+      return;
+    end if;
   end if;
 
   if p_type = 'tradelist' then
@@ -243,7 +298,7 @@ begin
         c.master = true
         and not c.private
         and c.user_id is not null
-        and c.type in ('tradelist', 'wishlist')
+        and c.type in ('tradelist', 'wishlist', 'blacklist')
       ) as is_public_master
     from (
       select
@@ -559,7 +614,7 @@ declare
   v_is_master_wishlist boolean := false;
   v_my_tradelist integer[] := array[]::integer[];
   v_my_wishlist integer[] := array[]::integer[];
-  v_my_blacklist integer[] := array[]::integer[];
+  v_my_blacklist_collection_ids text[] := array[]::text[];
   v_candidate_ids uuid[];
 begin
   if v_caller_id is null then
@@ -577,15 +632,28 @@ begin
 
   v_my_tradelist := coalesce(v_my_tradelist, array[]::integer[]);
   v_my_wishlist := coalesce(v_my_wishlist, array[]::integer[]);
-  v_my_blacklist := coalesce((
-    select array_agg(b.app_id::integer order by b.app_id::integer)
-    from json_array_elements_text(coalesce((
-      select blacklist from public.get_master_collections_apps(
-        v_caller_id,
-        p_types => array['blacklist'::public.collection_type]
-      )
-    ), '[]'::json)) as b(app_id)
-  ), array[]::integer[]);
+
+  if v_wishlist_collection_id is not null
+    or p_have_app_id is not null
+    or p_want_app_id is not null
+  then
+    with recursive bl_hierarchy(id) as (
+      select c.id
+      from public.collections c
+      where c.user_id = v_caller_id
+        and c.master = true
+        and c.type = 'blacklist'
+
+      union
+
+      select cr.collection_id
+      from public.collection_relations cr
+      inner join bl_hierarchy bh on cr.parent_id = bh.id
+    )
+    select coalesce(array_agg(id), array[]::text[])
+    into v_my_blacklist_collection_ids
+    from bl_hierarchy;
+  end if;
 
   -- Optional custom wishlist / collection selection (obeys caller RLS via security invoker)
   if v_wishlist_collection_id is not null then
@@ -621,14 +689,26 @@ begin
       )
       into v_my_wishlist
       from distinct_custom dc
-      inner join public.collection_apps ca on ca.collection_id = dc.id;
+      inner join public.collection_apps ca on ca.collection_id = dc.id
+      where cardinality(v_my_blacklist_collection_ids) = 0
+        or not exists (
+          select 1
+          from public.collection_apps ba
+          where ba.collection_id = any(v_my_blacklist_collection_ids)
+            and ba.app_id = ca.app_id
+        );
     end if;
   end if;
 
-  v_my_wishlist := v_my_wishlist operator(extensions.-) v_my_blacklist;
-
-  if (p_have_app_id is not null and p_have_app_id = any(v_my_blacklist))
-    or (p_want_app_id is not null and p_want_app_id = any(v_my_blacklist)) then
+  if (p_have_app_id is not null or p_want_app_id is not null)
+    and cardinality(v_my_blacklist_collection_ids) > 0
+    and exists (
+      select 1
+      from public.collection_apps ba
+      where ba.collection_id = any(v_my_blacklist_collection_ids)
+        and ba.app_id = any(array_remove(array[p_have_app_id, p_want_app_id], null))
+    )
+  then
     return;
   end if;
 

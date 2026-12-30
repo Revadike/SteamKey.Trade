@@ -50,8 +50,10 @@ const syncCollection = async (supabase, user, collectionType, fetchApps) => {
   const existingApps = collectionsApps?.[collectionType] || [];
 
   const { fields, table } = Collection.apps;
-  const appsToRemove = existingSyncedApps.filter(appId => !newAppIds.includes(appId));
-  const appsToAdd = newAppIds.filter(appId => !existingApps.includes(appId));
+  const newAppIdSet = new Set(newAppIds);
+  const existingAppSet = new Set(existingApps);
+  const appsToRemove = existingSyncedApps.filter(appId => !newAppIdSet.has(appId));
+  const appsToAdd = newAppIds.filter(appId => !existingAppSet.has(appId));
 
   if (appsToRemove.length > 0) {
     const batchSize = 500;

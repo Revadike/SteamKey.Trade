@@ -99,7 +99,8 @@ comment on function get_tradelist_collection_ids(uuid) is 'Return a user''s mast
 create or replace function get_master_collections_apps(
   p_user_id uuid,
   p_source collection_apps_source default null,
-  p_types collection_type[] default null
+  p_types collection_type[] default null,
+  p_app_ids integer[] default null
 )
 returns table (
   tradelist json,
@@ -109,39 +110,83 @@ returns table (
 )
 set search_path = ''
 as $$
-with recursive collection_hierarchy as (
-  -- Find the user's master collections for the specified types
-  select id, type
-  from public.collections
-  where user_id = p_user_id
-    and master = true
-    and type in ('tradelist', 'wishlist', 'library', 'blacklist')
-    and (p_types is null or type = any(p_types))
+begin
+  if p_app_ids is not null and cardinality(p_app_ids) = 0 then
+    return query select null::json, null::json, null::json, null::json;
+    return;
+  end if;
 
-  union all
+  if p_app_ids is null then
+    return query
+    with recursive collection_hierarchy as (
+      -- Find the user's master collections for the specified types
+      select id, type
+      from public.collections
+      where user_id = p_user_id
+        and master = true
+        and type in ('tradelist', 'wishlist', 'library', 'blacklist')
+        and (p_types is null or type = any(p_types))
 
-  -- Recursively find all child collections through collection_relations
-  select cr.collection_id, ch.type
-  from public.collection_relations cr
-  inner join collection_hierarchy ch on cr.parent_id = ch.id
-)
-select
-  -- Aggregate app_ids for each type into a JSON array, filtered by source if provided
-  (select json_agg(app_id) from public.collection_apps
-   where collection_id in (select id from collection_hierarchy where type = 'tradelist')
-     and (p_source is null or source = p_source)) as tradelist,
-  (select json_agg(app_id) from public.collection_apps
-   where collection_id in (select id from collection_hierarchy where type = 'wishlist')
-     and (p_source is null or source = p_source)) as wishlist,
-  (select json_agg(app_id) from public.collection_apps
-   where collection_id in (select id from collection_hierarchy where type = 'library')
-     and (p_source is null or source = p_source)) as library,
-  (select json_agg(app_id) from public.collection_apps
-   where collection_id in (select id from collection_hierarchy where type = 'blacklist')
-     and (p_source is null or source = p_source)) as blacklist;
-$$ language sql stable security invoker;
+      union
 
-comment on function get_master_collections_apps(uuid, public.collection_apps_source, public.collection_type[]) is 'Return app IDs grouped by a user''s master tradelist, wishlist, library, and blacklist, optionally limited to p_types';
+      -- Recursively find all child collections through collection_relations
+      select cr.collection_id, ch.type
+      from public.collection_relations cr
+      inner join collection_hierarchy ch on cr.parent_id = ch.id
+    )
+    select
+      -- Aggregate app_ids for each type into a JSON array, filtered by source if provided
+      (select json_agg(distinct app_id) from public.collection_apps
+       where collection_id in (select id from collection_hierarchy where type = 'tradelist')
+         and (p_source is null or source = p_source)) as tradelist,
+      (select json_agg(distinct app_id) from public.collection_apps
+       where collection_id in (select id from collection_hierarchy where type = 'wishlist')
+         and (p_source is null or source = p_source)) as wishlist,
+      (select json_agg(distinct app_id) from public.collection_apps
+       where collection_id in (select id from collection_hierarchy where type = 'library')
+         and (p_source is null or source = p_source)) as library,
+      (select json_agg(distinct app_id) from public.collection_apps
+       where collection_id in (select id from collection_hierarchy where type = 'blacklist')
+         and (p_source is null or source = p_source)) as blacklist;
+  else
+    -- Branch on non-null p_app_ids so PostgreSQL uses the (collection_id, app_id) PK index
+    return query
+    with recursive collection_hierarchy as (
+      select id, type
+      from public.collections
+      where user_id = p_user_id
+        and master = true
+        and type in ('tradelist', 'wishlist', 'library', 'blacklist')
+        and (p_types is null or type = any(p_types))
+
+      union
+
+      select cr.collection_id, ch.type
+      from public.collection_relations cr
+      inner join collection_hierarchy ch on cr.parent_id = ch.id
+    )
+    select
+      (select json_agg(distinct app_id) from public.collection_apps
+       where collection_id in (select id from collection_hierarchy where type = 'tradelist')
+         and app_id = any(p_app_ids)
+         and (p_source is null or source = p_source)) as tradelist,
+      (select json_agg(distinct app_id) from public.collection_apps
+       where collection_id in (select id from collection_hierarchy where type = 'wishlist')
+         and app_id = any(p_app_ids)
+         and (p_source is null or source = p_source)) as wishlist,
+      (select json_agg(distinct app_id) from public.collection_apps
+       where collection_id in (select id from collection_hierarchy where type = 'library')
+         and app_id = any(p_app_ids)
+         and (p_source is null or source = p_source)) as library,
+      (select json_agg(distinct app_id) from public.collection_apps
+       where collection_id in (select id from collection_hierarchy where type = 'blacklist')
+         and app_id = any(p_app_ids)
+         and (p_source is null or source = p_source)) as blacklist;
+  end if;
+end;
+$$ language plpgsql stable security invoker;
+
+comment on function get_master_collections_apps(uuid, public.collection_apps_source, public.collection_type[], integer[]) is 'Return app IDs grouped by a user''s master tradelist, wishlist, library, and blacklist, optionally limited to p_types and p_app_ids';
 
 -- Get apps filtered by collection inclusion/exclusion rules.
 -- Runs with caller privileges so RLS controls collection and collection_apps visibility.
@@ -149,7 +194,10 @@ create or replace function get_collection_filtered_apps(
   p_only_collection_ids text[] default null,
   p_exclude_collection_ids text[] default null,
   p_any_collections boolean default false,
-  p_include_app_ids integer[] default null
+  p_include_app_ids integer[] default null,
+  p_exclude_app_ids integer[] default null,
+  p_only_app_ids integer[] default null,
+  p_base_collection_ids text[] default null
 )
 returns setof public.apps
 set search_path = ''
@@ -157,21 +205,54 @@ as $$
 declare
   v_only_scope text[];
   v_exclude_scope text[];
+  v_base_scope text[];
   v_include_ids integer[];
+  v_exclude_ids integer[];
+  v_only_app_ids integer[];
   v_only_count integer;
   v_exclude_count integer;
+  v_base_count integer;
   v_include_count integer;
+  v_exclude_app_count integer;
+  v_only_app_count integer;
   v_any boolean := coalesce(p_any_collections, false);
-  v_with_excluded text := '';
-  v_excluded_definition text := '';
-  v_excluded_cte text := '';
-  v_excluded_join text := '';
-  v_excluded_filter text := '';
-  v_include_union text := '';
+  v_where text := '';
+  v_from text;
   v_exists_chain text := '';
-  v_base_condition text;
   v_sql text;
 begin
+  select coalesce(array_agg(distinct id order by id), array[]::integer[])
+  into v_exclude_ids
+  from unnest(coalesce(p_exclude_app_ids, array[]::integer[])) as ex(id)
+  where id is not null;
+
+  select coalesce(array_agg(distinct id order by id), array[]::integer[])
+  into v_only_app_ids
+  from unnest(coalesce(p_only_app_ids, array[]::integer[])) as oa(id)
+  where id is not null;
+
+  if p_only_app_ids is not null and cardinality(v_only_app_ids) = 0 then
+    return;
+  end if;
+
+  select coalesce(array_agg(distinct c.id order by c.id), array[]::text[])
+  into v_base_scope
+  from unnest(coalesce(p_base_collection_ids, array[]::text[])) as base(id)
+  inner join public.collections c on c.id = base.id;
+
+  select coalesce(array_agg(distinct id order by id), array[]::integer[])
+  into v_include_ids
+  from unnest(coalesce(p_include_app_ids, array[]::integer[])) as inc(id)
+  where id is not null;
+
+  if p_base_collection_ids is not null
+    and cardinality(p_base_collection_ids) > 0
+    and cardinality(v_base_scope) = 0
+    and cardinality(v_include_ids) = 0
+  then
+    return;
+  end if;
+
   with recursive only_scope(collection_id) as (
     select c.id
     from unnest(coalesce(p_only_collection_ids, array[]::text[])) as root(id)
@@ -204,59 +285,80 @@ begin
   into v_exclude_scope
   from exclude_scope;
 
-  select coalesce(array_agg(distinct id order by id), array[]::integer[])
-  into v_include_ids
-  from unnest(coalesce(p_include_app_ids, array[]::integer[])) as inc(id)
-  where id is not null;
-
   v_only_count := coalesce(cardinality(v_only_scope), 0);
   v_exclude_count := coalesce(cardinality(v_exclude_scope), 0);
+  v_base_count := coalesce(cardinality(v_base_scope), 0);
   v_include_count := coalesce(cardinality(v_include_ids), 0);
+  v_exclude_app_count := coalesce(cardinality(v_exclude_ids), 0);
+  v_only_app_count := coalesce(cardinality(v_only_app_ids), 0);
+
+  -- Parameters passed via USING:
+  -- $1 = v_only_scope, $2 = v_exclude_scope, $3 = v_include_ids,
+  -- $4 = v_exclude_ids, $5 = v_only_app_ids, $6 = v_base_scope
 
   if v_exclude_count > 0 then
-    v_excluded_definition := format(
-      'excluded as (select distinct ca.app_id from public.collection_apps ca where ca.collection_id = any(%L::text[]))',
-      v_exclude_scope
-    );
-    v_with_excluded := 'with ' || v_excluded_definition || ' ';
-    v_excluded_cte := ', ' || v_excluded_definition;
-    v_excluded_join := ' left join excluded ex on ex.app_id = a.id';
-    v_excluded_filter := ' and ex.app_id is null';
+    v_where := 'not exists (select 1 from public.collection_apps ex where ex.collection_id = any($2) and ex.app_id = a.id)';
   end if;
 
-  if v_include_count > 0 then
-    v_include_union := format(
-      ' union select inc.app_id from unnest(%L::integer[]) as inc(app_id)',
-      v_include_ids
-    );
+  if v_exclude_app_count > 0 then
+    v_where := case when v_where = '' then '' else v_where || ' and ' end
+      || 'not exists (select 1 from unnest($4) as exa(app_id) where exa.app_id = a.id)';
   end if;
 
-  if v_only_count = 0 then
+  -- Build the driving candidate set without interpolating large arrays as SQL text.
+  if v_base_count > 0 then
+    -- Base collection context (direct members plus staged include IDs), intersected with optional filter collections.
+    v_from := 'with candidate as ('
+      || 'select distinct ca.app_id from public.collection_apps ca where ca.collection_id = any($6)'
+      || case when v_include_count > 0 then ' union select inc.app_id from unnest($3) as inc(app_id)' else '' end
+      || ') select a.* from candidate c join public.apps a on a.id = c.app_id'
+      || case when v_only_app_count > 0 then ' inner join unnest($5) as oa(app_id) on oa.app_id = a.id' else '' end;
+
+    if v_only_count > 0 then
+      if v_any or v_only_count = 1 then
+        v_where := 'exists (select 1 from public.collection_apps fo where fo.collection_id = any($1) and fo.app_id = a.id)'
+          || case when v_where <> '' then ' and ' || v_where else '' end;
+      elsif v_only_count <= 20 then
+        for i in 1..v_only_count loop
+          if i > 1 then
+            v_exists_chain := v_exists_chain || ' and ';
+          end if;
+          v_exists_chain := v_exists_chain || format(
+            'exists (select 1 from public.collection_apps fo%s where fo%s.collection_id = $1[%s] and fo%s.app_id = a.id)',
+            i, i, i, i
+          );
+        end loop;
+        v_where := '(' || v_exists_chain || ')'
+          || case when v_where <> '' then ' and ' || v_where else '' end;
+      else
+        v_where := format(
+          '(select count(distinct fo.collection_id) from public.collection_apps fo where fo.collection_id = any($1) and fo.app_id = a.id) = %s',
+          v_only_count
+        ) || case when v_where <> '' then ' and ' || v_where else '' end;
+      end if;
+    end if;
+
+    v_sql := v_from || case when v_where <> '' then ' where ' || v_where else '' end;
+
+  elsif v_only_count = 0 and v_only_app_count > 0 then
+    -- Specific app IDs with no limiting collections: drive directly from the app ID list.
+    v_sql := 'select a.* from unnest($5) as oa(app_id) inner join public.apps a on a.id = oa.app_id'
+      || case when v_where <> '' then ' where ' || v_where else '' end;
+
+  elsif v_only_count = 0 then
     -- No visible limiting collections means every app is a candidate.
-    v_sql := v_with_excluded
-      || 'select a.* from public.apps a'
-      || v_excluded_join
-      || case when v_exclude_count > 0 then ' where ex.app_id is null' else '' end;
+    v_sql := 'select a.* from public.apps a'
+      || case when v_where <> '' then ' where ' || v_where else '' end;
+
   elsif v_any or v_only_count = 1 then
     -- Union/any matches: scan the scoped collection_apps rows with the index.
-    v_sql := format(
-      'with candidate as (
-        select distinct ca.app_id
-        from public.collection_apps ca
-        where ca.collection_id = any(%L::text[])
-        %s
-      )%s
-      select a.*
-      from candidate c
-      join public.apps a on a.id = c.app_id
-      %s
-      %s',
-      v_only_scope,
-      v_include_union,
-      v_excluded_cte,
-      v_excluded_join,
-      case when v_exclude_count > 0 then ' where ex.app_id is null' else '' end
-    );
+    v_sql := 'with candidate as ('
+      || 'select distinct ca.app_id from public.collection_apps ca where ca.collection_id = any($1)'
+      || case when v_include_count > 0 then ' union select inc.app_id from unnest($3) as inc(app_id)' else '' end
+      || ') select a.* from candidate c join public.apps a on a.id = c.app_id'
+      || case when v_only_app_count > 0 then ' inner join unnest($5) as oa(app_id) on oa.app_id = a.id' else '' end
+      || case when v_where <> '' then ' where ' || v_where else '' end;
+
   elsif v_only_count <= 20 then
     -- Small intersections: an EXISTS chain lets the planner probe each
     -- collection through the (collection_id, app_id) primary key.
@@ -265,57 +367,50 @@ begin
         v_exists_chain := v_exists_chain || ' and ';
       end if;
       v_exists_chain := v_exists_chain || format(
-        'exists (select 1 from public.collection_apps ca%s where ca%s.collection_id = %L and ca%s.app_id = a.id)',
-        i,
-        i,
-        v_only_scope[i],
-        i
+        'exists (select 1 from public.collection_apps ca%s where ca%s.collection_id = $1[%s] and ca%s.app_id = a.id)',
+        i, i, i, i
       );
     end loop;
 
-    v_base_condition := '(' || v_exists_chain || ')';
+    v_exists_chain := '(' || v_exists_chain || ')';
     if v_include_count > 0 then
-      v_base_condition := format('(%s or a.id = any(%L::integer[]))', v_base_condition, v_include_ids);
+      v_exists_chain := '(' || v_exists_chain || ' or a.id = any($3))';
     end if;
 
-    v_sql := v_with_excluded
-      || 'select a.* from public.apps a'
-      || v_excluded_join
-      || ' where '
-      || v_base_condition
-      || v_excluded_filter;
+    v_sql := 'select a.* from public.apps a'
+      || case when v_only_app_count > 0 then ' inner join unnest($5) as oa(app_id) on oa.app_id = a.id' else '' end
+      || ' where ' || v_exists_chain
+      || case when v_where <> '' then ' and ' || v_where else '' end;
+
   else
     -- Large intersections: group collection_apps once instead of probing per app.
     v_sql := format(
       'with matching as (
         select ca.app_id
         from public.collection_apps ca
-        where ca.collection_id = any(%L::text[])
+        where ca.collection_id = any($1)
         group by ca.app_id
         having count(distinct ca.collection_id) = %s%s
-      )%s
+      )
       select a.*
       from matching m
-      join public.apps a on a.id = m.app_id
-      %s
-      %s',
-      v_only_scope,
+      join public.apps a on a.id = m.app_id%s%s',
       v_only_count,
-      v_include_union,
-      v_excluded_cte,
-      v_excluded_join,
-      case when v_exclude_count > 0 then ' where ex.app_id is null' else '' end
+      case when v_include_count > 0 then ' union select inc.app_id from unnest($3) as inc(app_id)' else '' end,
+      case when v_only_app_count > 0 then ' inner join unnest($5) as oa(app_id) on oa.app_id = a.id' else '' end,
+      case when v_where <> '' then ' where ' || v_where else '' end
     );
   end if;
 
-  return query execute v_sql;
+  return query execute v_sql
+    using v_only_scope, v_exclude_scope, v_include_ids, v_exclude_ids, v_only_app_ids, v_base_scope;
 end;
 $$ language plpgsql stable security invoker;
 
-comment on function get_collection_filtered_apps(text[], text[], boolean, integer[]) is 'Return apps filtered by included and excluded collection hierarchies';
+comment on function get_collection_filtered_apps(text[], text[], boolean, integer[], integer[], integer[], text[]) is 'Return apps filtered by base, included, and excluded collection hierarchies, with optional app ID filters';
 
-revoke execute on function public.get_collection_filtered_apps(text[], text[], boolean, integer[]) from public, anon, authenticated;
-grant execute on function public.get_collection_filtered_apps(text[], text[], boolean, integer[]) to anon, authenticated, service_role;
+revoke execute on function public.get_collection_filtered_apps(text[], text[], boolean, integer[], integer[], integer[], text[]) from public, anon, authenticated;
+grant execute on function public.get_collection_filtered_apps(text[], text[], boolean, integer[], integer[], integer[], text[]) to anon, authenticated, service_role;
 
 -- Create function to clean app collections
 create or replace function clean_app_collections(
@@ -490,57 +585,59 @@ before insert on collection_apps
 for each row
 execute function ensure_app_exists();
 
--- Create trigger function to update app statistics on collection changes
+-- Statement-level trigger function to update app statistics on collection changes
 create or replace function collection_apps_update_app_stats()
 returns trigger
 set search_path = ''
 as $$
 declare
-  v_collection_data record;
-  increment integer;
-  collection_type_map jsonb;
-  column_name text;
+  v_sign integer := case when tg_op = 'INSERT' then 1 else -1 end;
 begin
-  -- Determine if we're incrementing (insert) or decrementing (delete)
-  increment := case when tg_op = 'INSERT' then 1 else -1 end;
+  -- Update user/steam counters separately from bundles/giveaways so user collection
+  -- writes never trigger apps_manage_collections_trigger (UPDATE OF ..., bundles, giveaways).
+  with deltas as (
+    select
+      cr.app_id,
+      count(*) filter (where c.type = 'library') * v_sign      as d_libraries,
+      count(*) filter (where c.type = 'wishlist') * v_sign     as d_wishlists,
+      count(*) filter (where c.type = 'tradelist') * v_sign    as d_tradelists,
+      count(*) filter (where c.type = 'blacklist') * v_sign    as d_blacklists,
+      count(*) filter (where c.type = 'steampackage') * v_sign as d_steam_packages,
+      count(*) filter (where c.type = 'steambundle') * v_sign  as d_steam_bundles
+    from changed_rows cr
+    inner join public.collections c on c.id = cr.collection_id
+    where (c.type in ('library', 'wishlist', 'tradelist', 'blacklist') and c.master = true)
+       or (c.type in ('steampackage', 'steambundle') and c.user_id is null)
+    group by cr.app_id
+  )
+  update public.apps a
+  set
+    libraries      = case when d.d_libraries <> 0 then greatest(0, coalesce(a.libraries, 0) + d.d_libraries) else a.libraries end,
+    wishlists      = case when d.d_wishlists <> 0 then greatest(0, coalesce(a.wishlists, 0) + d.d_wishlists) else a.wishlists end,
+    tradelists     = case when d.d_tradelists <> 0 then greatest(0, coalesce(a.tradelists, 0) + d.d_tradelists) else a.tradelists end,
+    blacklists     = case when d.d_blacklists <> 0 then greatest(0, coalesce(a.blacklists, 0) + d.d_blacklists) else a.blacklists end,
+    steam_packages = case when d.d_steam_packages <> 0 then greatest(0, coalesce(a.steam_packages, 0) + d.d_steam_packages) else a.steam_packages end,
+    steam_bundles  = case when d.d_steam_bundles <> 0 then greatest(0, coalesce(a.steam_bundles, 0) + d.d_steam_bundles) else a.steam_bundles end
+  from deltas d
+  where a.id = d.app_id;
 
-  -- Get the collection type and master status in a single query
-  select type, master, user_id into v_collection_data
-  from public.collections
-  where id = case when tg_op = 'INSERT' then new.collection_id else old.collection_id end;
-
-  -- Define the mapping of collection types to column names
-  collection_type_map := '{
-    "library": "libraries",
-    "wishlist": "wishlists",
-    "tradelist": "tradelists",
-    "blacklist": "blacklists",
-    "bundle": "bundles",
-    "giveaway": "giveaways",
-    "steampackage": "steam_packages",
-    "steambundle": "steam_bundles"
-  }'::jsonb;
-
-  -- Update statistics for:
-  -- 1. Master collections of specific types (library, wishlist, tradelist, blacklist)
-  -- 2. System collections for bundle types (bundle, giveaway, steampackage, steambundle)
-  if (v_collection_data.type in ('library', 'wishlist', 'tradelist', 'blacklist') and v_collection_data.master = true) or
-     (v_collection_data.type in ('bundle', 'giveaway', 'steampackage', 'steambundle') and v_collection_data.user_id is null) then
-
-    -- Get the column name from the mapping
-    column_name := collection_type_map->>v_collection_data.type::text;
-
-    -- Update the appropriate counter in the apps table
-    execute format('
-      update public.apps
-      set %I = coalesce(%I, 0) + %L
-      where id = %L
-      and coalesce(%I, 0) + %L >= 0', -- Ensure count doesn't go below zero
-      column_name, column_name, increment,
-      case when tg_op = 'INSERT' then new.app_id else old.app_id end,
-      column_name, increment
-    );
-  end if;
+  with bundle_deltas as (
+    select
+      cr.app_id,
+      count(*) filter (where c.type = 'bundle') * v_sign   as d_bundles,
+      count(*) filter (where c.type = 'giveaway') * v_sign as d_giveaways
+    from changed_rows cr
+    inner join public.collections c on c.id = cr.collection_id
+    where c.type in ('bundle', 'giveaway')
+      and c.user_id is null
+    group by cr.app_id
+  )
+  update public.apps a
+  set
+    bundles   = case when d.d_bundles <> 0 then greatest(0, coalesce(a.bundles, 0) + d.d_bundles) else a.bundles end,
+    giveaways = case when d.d_giveaways <> 0 then greatest(0, coalesce(a.giveaways, 0) + d.d_giveaways) else a.giveaways end
+  from bundle_deltas d
+  where a.id = d.app_id;
 
   return null; -- This is an AFTER trigger, so the return value is ignored
 end;
@@ -551,12 +648,14 @@ comment on function collection_apps_update_app_stats() is 'Adjust app collection
 -- Create triggers to update app stats on collection app changes
 create trigger collection_apps_after_insert
 after insert on collection_apps
-for each row
+referencing new table as changed_rows
+for each statement
 execute function collection_apps_update_app_stats();
 
 create trigger collection_apps_after_delete
 after delete on collection_apps
-for each row
+referencing old table as changed_rows
+for each statement
 execute function collection_apps_update_app_stats();
 
 -- Remove an app from the master wishlist once it is added to the master library,
@@ -566,29 +665,25 @@ create or replace function collection_apps_sync_wishlist()
 returns trigger
 set search_path = ''
 as $$
-declare
-  v_user_id uuid;
 begin
-  select c.user_id into v_user_id
-  from public.collections c
-  where c.id = new.collection_id
-    and c.master = true
-    and c.type = 'library';
-
-  if v_user_id is null or not exists (
-    select 1 from public.preferences
-    where user_id = v_user_id and automatic_trade_sync = true
-  ) then
-    return null;
-  end if;
-
+  with library_inserts as (
+    select cr.app_id, lib.user_id
+    from changed_rows cr
+    inner join public.collections lib
+      on lib.id = cr.collection_id
+      and lib.master = true
+      and lib.type = 'library'
+    inner join public.preferences p
+      on p.user_id = lib.user_id
+      and p.automatic_trade_sync = true
+  )
   delete from public.collection_apps ca
-  using public.collections c
-  where ca.collection_id = c.id
-    and c.user_id = v_user_id
-    and c.master = true
-    and c.type = 'wishlist'
-    and ca.app_id = new.app_id
+  using public.collections wl, library_inserts li
+  where ca.collection_id = wl.id
+    and wl.user_id = li.user_id
+    and wl.master = true
+    and wl.type = 'wishlist'
+    and ca.app_id = li.app_id
     and ca.source = 'sync';
 
   return null;
@@ -599,7 +694,8 @@ comment on function collection_apps_sync_wishlist() is 'Remove a synced wishlist
 
 create trigger collection_apps_after_insert_sync_wishlist
 after insert on collection_apps
-for each row
+referencing new table as changed_rows
+for each statement
 execute function collection_apps_sync_wishlist();
 
 -- Create trigger function to bump the master collections that contain the changed apps

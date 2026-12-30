@@ -448,18 +448,25 @@ export class Collection extends Entity {
       return true;
     }
 
-    const { error } = await this._client.rpc('bulk_remove_collection_apps', {
-      p_collection_id: this.id,
-      p_apps: appIds
-    });
+    const uniqueAppIds = [...new Set(appIds)];
+    const batchSize = 2000;
 
-    if (error) {
-      if (error instanceof FunctionsHttpError) {
-        const message = await error.context.json();
-        throw new Error(message.error);
+    // Batch sequentially to avoid statement timeouts and lock contention on master/matches triggers
+    for (let i = 0; i < uniqueAppIds.length; i += batchSize) {
+      const batchApps = uniqueAppIds.slice(i, i + batchSize);
+      const { error } = await this._client.rpc('bulk_remove_collection_apps', {
+        p_collection_id: this.id,
+        p_apps: batchApps
+      });
+
+      if (error) {
+        if (error instanceof FunctionsHttpError) {
+          const message = await error.context.json();
+          throw new Error(message.error);
+        }
+
+        throw error;
       }
-
-      throw error;
     }
 
     await this.refreshUpdatedAt();
@@ -564,9 +571,10 @@ export class Collection extends Entity {
    * @param {string} userId - The ID of the user.
    * @param {string} [source] - The source of the apps.
    * @param {string[]} [types] - Limit to these master collection types.
+   * @param {number[]} [appIds] - Limit results to these app IDs.
    * @returns {Promise<Object>} The app IDs list per collection type.
    */
-  static async getMasterCollectionsApps(supabase, userId, source, types) {
+  static async getMasterCollectionsApps(supabase, userId, source, types, appIds) {
     if (!supabase || !userId) {
       throw new Error('Missing required parameters');
     }
@@ -575,11 +583,16 @@ export class Collection extends Entity {
       throw new Error('Invalid source');
     }
 
+    if (appIds && !Array.isArray(appIds)) {
+      throw new Error('Invalid app IDs');
+    }
+
     const { data, error } = await supabase
       .rpc('get_master_collections_apps', {
         p_user_id: userId,
         p_source: source,
-        p_types: types
+        p_types: types,
+        p_app_ids: appIds
       })
       .single();
 
@@ -602,19 +615,25 @@ export class Collection extends Entity {
    * @param {string[]} [options.excludeCollectionIds] - Exclude apps from these collection IDs.
    * @param {boolean} [options.anyCollections=false] - Whether to use OR instead of AND when filtering by multiple collection IDs.
    * @param {number[]} [options.includeAppIds] - Include these app IDs in addition to collection filters.
+   * @param {number[]} [options.excludeAppIds] - Exclude these app IDs.
+   * @param {number[]} [options.onlyAppIds] - Only include these app IDs.
+   * @param {string[]} [options.baseCollectionIds] - Restrict results to direct members of these collections (plus `includeAppIds`).
    * @returns {Promise<Object[]>} The filtered app IDs list.
    */
   static getCollectionFilteredApps(supabase, {
     onlyCollectionIds = null,
     excludeCollectionIds = null,
     anyCollections = false,
-    includeAppIds = null
+    includeAppIds = null,
+    excludeAppIds = null,
+    onlyAppIds = null,
+    baseCollectionIds = null
   } = {}) {
     if (!supabase) {
       throw new Error('Missing required parameters');
     }
 
-    if ([onlyCollectionIds, excludeCollectionIds, includeAppIds].some(ids => ids && !Array.isArray(ids))) {
+    if ([onlyCollectionIds, excludeCollectionIds, includeAppIds, excludeAppIds, onlyAppIds, baseCollectionIds].some(ids => ids && !Array.isArray(ids))) {
       throw new Error('Invalid collection IDs');
     }
 
@@ -622,7 +641,10 @@ export class Collection extends Entity {
       p_only_collection_ids: onlyCollectionIds,
       p_exclude_collection_ids: excludeCollectionIds,
       p_any_collections: Boolean(anyCollections),
-      p_include_app_ids: includeAppIds
+      p_include_app_ids: includeAppIds,
+      p_exclude_app_ids: excludeAppIds,
+      p_only_app_ids: onlyAppIds,
+      p_base_collection_ids: baseCollectionIds
     });
   }
 
@@ -688,17 +710,27 @@ export class Collection extends Entity {
       return [];
     }
 
-    const { data, error } = await supabase
-      .from(Collection.apps.table)
-      .select(Collection.apps.fields.appId)
-      .eq(Collection.apps.fields.collectionId, collectionId)
-      .in(Collection.apps.fields.appId, appIds);
+    const uniqueAppIds = [...new Set(appIds)];
+    const batchSize = 500;
+    const matchedAppIds = [];
 
-    if (error) {
-      throw error;
+    // Split into batches to stay within PostgREST URL limits
+    for (let i = 0; i < uniqueAppIds.length; i += batchSize) {
+      const batchAppIds = uniqueAppIds.slice(i, i + batchSize);
+      const { data, error } = await supabase
+        .from(Collection.apps.table)
+        .select(Collection.apps.fields.appId)
+        .eq(Collection.apps.fields.collectionId, collectionId)
+        .in(Collection.apps.fields.appId, batchAppIds);
+
+      if (error) {
+        throw error;
+      }
+
+      matchedAppIds.push(...data.map(record => record[Collection.apps.fields.appId]));
     }
 
-    return data.map(record => record[Collection.apps.fields.appId]);
+    return matchedAppIds;
   }
 
   /**
@@ -805,26 +837,61 @@ export class Collection extends Entity {
     }
 
     const { fields } = Collection.tags;
-    let query = supabase
-      .from(Collection.tags.table)
-      .select('*')
-      .eq(fields.collectionId, collectionId);
+    const buildQuery = () => {
+      const query = supabase
+        .from(Collection.tags.table)
+        .select('*')
+        .eq(fields.collectionId, collectionId);
 
-    if (tagId != null) {
-      query = query.eq(fields.tagId, tagId);
-    }
+      return tagId != null ? query.eq(fields.tagId, tagId) : query;
+    };
+
+    const rows = [];
 
     if (appIds) {
-      query = query.in(fields.appId, appIds);
+      const uniqueAppIds = [...new Set(appIds)];
+      const batchSize = 500;
+
+      // Split into batches to stay within PostgREST URL limits
+      for (let i = 0; i < uniqueAppIds.length; i += batchSize) {
+        const batchAppIds = uniqueAppIds.slice(i, i + batchSize);
+        const { data, error } = await buildQuery().in(fields.appId, batchAppIds);
+
+        if (error) {
+          throw error;
+        }
+
+        rows.push(...data);
+      }
+    } else {
+      const batchSize = 1000;
+      let rangeStart = 0;
+
+      while (true) {
+        const { data, error } = await buildQuery()
+          .order(fields.appId)
+          .order(fields.tagId)
+          .range(rangeStart, rangeStart + batchSize - 1);
+
+        if (error) {
+          throw error;
+        }
+
+        if (!data?.length) {
+          break;
+        }
+
+        rows.push(...data);
+
+        if (data.length < batchSize) {
+          break;
+        }
+
+        rangeStart += batchSize;
+      }
     }
 
-    const { data, error } = await query;
-
-    if (error) {
-      throw error;
-    }
-
-    return data.map(record => Collection.fromDB(record, fields));
+    return rows.map(record => Collection.fromDB(record, fields));
   }
 
   /**
@@ -843,17 +910,25 @@ export class Collection extends Entity {
     const { fields } = Collection.tags;
     const onConflict = [fields.collectionId, fields.appId, fields.tagId].join(',');
     const records = (Array.isArray(data) ? data : [data]).map(record => Collection.toDB(record, fields));
+    const batchSize = 1000;
+    const upsertedRows = [];
 
-    const { data: upserted, error } = await supabase
-      .from(Collection.tags.table)
-      .upsert(records, { onConflict, ignoreDuplicates: !overwrite })
-      .select();
+    // Split into batches for better performance
+    for (let i = 0; i < records.length; i += batchSize) {
+      const batchRecords = records.slice(i, i + batchSize);
+      const { data: upserted, error } = await supabase
+        .from(Collection.tags.table)
+        .upsert(batchRecords, { onConflict, ignoreDuplicates: !overwrite })
+        .select();
 
-    if (error) {
-      throw error;
+      if (error) {
+        throw error;
+      }
+
+      upsertedRows.push(...upserted);
     }
 
-    return upserted.map(record => Collection.fromDB(record, fields));
+    return upsertedRows.map(record => Collection.fromDB(record, fields));
   }
 
   /**

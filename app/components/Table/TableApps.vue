@@ -118,6 +118,7 @@
     () => props.includeApps,
     () => props.onlyApps,
     () => props.onlyCollections,
+    () => props.excludeCollections,
     () => props.onlyParents,
     () => props.onlyVaultUnsent,
     () => props.onlyVaultSent,
@@ -424,112 +425,60 @@
     };
   };
 
-  const resolveIncludedAppIdsForCollectionFilters = async (includeAppIds = [], filterOnlyCollectionIds = [], anyCollections = false) => {
-    if (!includeAppIds?.length) {
-      return null;
-    }
-
-    if (!filterOnlyCollectionIds?.length) {
-      return includeAppIds;
-    }
-
-    const { data, error } = await supabase
-      .from(Collection.apps.table)
-      .select(`${Collection.apps.fields.appId}, ${Collection.apps.fields.collectionId}`)
-      .in(Collection.apps.fields.appId, includeAppIds)
-      .in(Collection.apps.fields.collectionId, filterOnlyCollectionIds);
-
-    if (error) {
-      throw error;
-    }
-
-    if (!data?.length) {
-      return [];
-    }
-
-    if (anyCollections) {
-      return [...new Set(data.map(row => row[Collection.apps.fields.appId]))];
-    }
-
-    const requiredCollectionCount = new Set(filterOnlyCollectionIds).size;
-    const appCollectionMap = data.reduce((acc, row) => {
-      const appId = row[Collection.apps.fields.appId];
-      const collectionId = row[Collection.apps.fields.collectionId];
-
-      if (!acc[appId]) {
-        acc[appId] = new Set();
-      }
-
-      acc[appId].add(collectionId);
-      return acc;
-    }, {});
-
-    return Object.entries(appCollectionMap)
-      .filter(([, collectionIds]) => collectionIds.size === requiredCollectionCount)
-      .map(([appId]) => Number(appId));
-  };
-
   const queryGetter = async (selectedOnly, activeFilters) => {
     const collectionFilterConstraints = resolveCollectionFilterConstraints(activeFilters);
+    const selectedAppIds = selectedOnly ? selected.value.map(({ id }) => id) : null;
+    let onlyAppIds = null;
 
-    if (collectionFilterConstraints) {
-      const selectedAppIds = selectedOnly
-        ? selected.value.map(({ id }) => id)
-        : [];
+    if (props.onlyApps && selectedOnly) {
+      const allowedAppIds = new Set(props.onlyApps);
+      onlyAppIds = selectedAppIds.filter(id => allowedAppIds.has(id));
+    } else if (selectedOnly) {
+      onlyAppIds = selectedAppIds;
+    } else if (props.onlyApps) {
+      onlyAppIds = props.onlyApps;
+    }
 
-      const hasFilterOnlyCollections = collectionFilterConstraints.filterOnlyCollectionIds.length > 0;
-      const onlyCollectionIds = hasFilterOnlyCollections
-        ? collectionFilterConstraints.filterOnlyCollectionIds
-        : collectionFilterConstraints.baseOnlyCollectionIds;
-      const anyCollections = hasFilterOnlyCollections
+    const excludeAppIds = props.excludeApps?.length ? props.excludeApps : null;
+    const includeAppIds = props.includeApps?.length ? props.includeApps : null;
+
+    if (collectionFilterConstraints || onlyAppIds !== null || Boolean(excludeAppIds?.length) || Boolean(includeAppIds?.length)) {
+      const baseOnlyCollectionIds = collectionFilterConstraints?.baseOnlyCollectionIds || [];
+      const filterOnlyCollectionIds = collectionFilterConstraints?.filterOnlyCollectionIds || [];
+      const excludeCollectionIds = collectionFilterConstraints?.excludeCollectionIds || [];
+      const hasBaseCollections = baseOnlyCollectionIds.length > 0;
+      const anyCollections = filterOnlyCollectionIds.length > 0
         ? collectionFilterConstraints.anyCollections
         : true;
-      const resolvedIncludeAppIds = await resolveIncludedAppIdsForCollectionFilters(
-        props.includeApps || [],
-        collectionFilterConstraints.filterOnlyCollectionIds,
-        collectionFilterConstraints.anyCollections
-      );
-      const includeAppIds = resolvedIncludeAppIds?.length ? resolvedIncludeAppIds : null;
 
       const vaultSelect = getVaultSelect();
+      let select = vaultSelect ? `*,\n${vaultSelect}` : '*';
+
+      if (hasBaseCollections) {
+        select = `${getCollectionSelect(Boolean(includeAppIds?.length))}${vaultSelect ? `,\n${vaultSelect}` : ''}`;
+      }
+
       let query = Collection.getCollectionFilteredApps(supabase, {
-        onlyCollectionIds,
-        excludeCollectionIds: collectionFilterConstraints.excludeCollectionIds,
+        baseCollectionIds: hasBaseCollections ? baseOnlyCollectionIds : null,
+        onlyCollectionIds: filterOnlyCollectionIds.length ? filterOnlyCollectionIds : null,
+        excludeCollectionIds: excludeCollectionIds.length ? excludeCollectionIds : null,
         anyCollections,
-        includeAppIds
-      }).select(`${getCollectionSelect(Boolean(includeAppIds?.length))}${vaultSelect ? `,\n${vaultSelect}` : ''}`);
+        includeAppIds: hasBaseCollections ? includeAppIds : null,
+        excludeAppIds,
+        onlyAppIds
+      }).select(select);
 
-      // Keep results scoped to the base collection context when provided.
-      if (collectionFilterConstraints.baseOnlyCollectionIds.length) {
-        query = query.in(`collection.${Collection.apps.fields.collectionId}`, collectionFilterConstraints.baseOnlyCollectionIds);
+      // Keep embedded collection tags scoped to the base collection context when provided.
+      if (hasBaseCollections) {
+        query = query.in(`collection.${Collection.apps.fields.collectionId}`, baseOnlyCollectionIds);
       }
 
-      if (collectionFilterConstraints.excludeCollectionIds.length) {
-        query = query.not(`collection.${Collection.apps.fields.collectionId}`, 'in', `(${collectionFilterConstraints.excludeCollectionIds.join(',')})`);
-      }
-
-      if (includeAppIds?.length && collectionFilterConstraints.baseOnlyCollectionIds.length) {
-        query = query.or(`collection.not.is.null, ${App.fields.id}.in.(${includeAppIds.join(',')})`);
-      }
-
-      if (props.onlyApps) {
-        if (props.onlyApps.length) {
-          query = query.in(App.fields.id, props.onlyApps);
-        } else {
-          query = query.in(App.fields.id, [-1]);
-        }
+      if (hasBaseCollections && excludeCollectionIds.length > 0) {
+        query = query.not(`collection.${Collection.apps.fields.collectionId}`, 'in', `(${excludeCollectionIds.join(',')})`);
       }
 
       if (props.onlyParents?.length) {
         query = query.in(App.fields.parentId, props.onlyParents);
-      }
-
-      if (props.excludeApps?.length) {
-        query = query.not(App.fields.id, 'in', `(${props.excludeApps.join(',')})`);
-      }
-
-      if (selectedAppIds.length) {
-        query = query.in(App.fields.id, selectedAppIds);
       }
 
       query = applyVaultFilters(query);
@@ -539,54 +488,7 @@
 
     let query;
 
-    if (props.onlyApps) {
-      query = supabase
-        .from(App.table)
-        .select();
-
-      if (selectedOnly) {
-        query = query.in(App.fields.id, selected.value.map(({ id }) => id));
-      } else if (props.onlyApps.length) {
-        query = query.in(App.fields.id, props.onlyApps);
-      } else {
-        query = query.in(App.fields.id, [-1]);
-      }
-
-      if (props.excludeApps?.length) {
-        query = query.not(App.fields.id, 'in', `(${props.excludeApps.join(',')})`);
-      }
-    } else if (props.onlyCollections || props.excludeCollections) {
-      query = supabase
-        .from(App.table)
-        .select(getCollectionSelect());
-
-      if (props.onlyCollections?.length) {
-        // This filter applies to the embedded alias – only matching rows where collection_id is the desired value.
-        query = query.in(`collection.${Collection.apps.fields.collectionId}`, props.onlyCollections);
-      }
-
-      if (props.excludeCollections?.length) {
-        // Exclude apps that are in the specified collections
-        query = query.not(`collection.${Collection.apps.fields.collectionId}`, 'in', `(${props.excludeCollections.join(',')})`);
-      }
-
-      if (props.includeApps?.length) {
-        // The OR clause says: either the embedded alias exists (i.e. there is a match for collection_id)
-        // or the app id is in the given list.
-        query = query.or(`collection.not.is.null, ${App.fields.id}.in.(${(props.includeApps || []).join(',')})`);
-      } else if (props.excludeApps?.length || selectedOnly) {
-        // If no includeApps are specified, we want to exclude apps that are not in the collection.
-        query = query.or(`collection.not.is.null, ${App.fields.id}.is.null`);
-      }
-
-      if (props.excludeApps?.length) {
-        query = query.not(App.fields.id, 'in', `(${props.excludeApps.join(',')})`);
-      }
-
-      if (selectedOnly) {
-        query = query.in(App.fields.id, selected.value.map(({ id }) => id));
-      }
-    } else if (props.onlyVaultUnsent || props.onlyVaultSent || props.onlyVaultReceived) {
+    if (props.onlyVaultUnsent || props.onlyVaultSent || props.onlyVaultReceived) {
       query = supabase
         .from(App.table)
         .select(`*,
@@ -596,18 +498,10 @@
     } else {
       query = supabase
         .from(App.table)
-        .select();
+        .select('*');
 
       if (props.onlyParents?.length) {
         query = query.in(App.fields.parentId, props.onlyParents);
-      }
-
-      if (props.excludeApps?.length) {
-        query = query.not(App.fields.id, 'in', `(${props.excludeApps.join(',')})`);
-      }
-
-      if (selectedOnly) {
-        query = query.in(App.fields.id, selected.value.map(({ id }) => id));
       }
     }
 

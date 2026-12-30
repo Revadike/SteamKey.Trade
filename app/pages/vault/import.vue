@@ -416,10 +416,11 @@
           supabase,
           user.id,
           null,
-          [Collection.enums.type.tradelist]
+          [Collection.enums.type.tradelist],
+          appids
         );
-        const existingAppids = existingApps?.tradelist || [];
-        const newAppids = appids.filter(appid => !existingAppids.includes(appid));
+        const existingAppids = new Set(existingApps?.tradelist || []);
+        const newAppids = appids.filter(appid => !existingAppids.has(appid));
         if (newAppids.length > 0) {
           await collection.addApps(newAppids, Collection.enums.source.sync);
           tradelistCount = newAppids.length;

@@ -1419,8 +1419,11 @@ export type Database = {
       get_collection_filtered_apps: {
         Args: {
           p_any_collections?: boolean
+          p_base_collection_ids?: string[]
+          p_exclude_app_ids?: number[]
           p_exclude_collection_ids?: string[]
           p_include_app_ids?: number[]
+          p_only_app_ids?: number[]
           p_only_collection_ids?: string[]
         }
         Returns: {
@@ -1477,6 +1480,7 @@ export type Database = {
       }
       get_master_collections_apps: {
         Args: {
+          p_app_ids?: number[]
           p_source?: Database['public']['Enums']['collection_apps_source']
           p_types?: Database['public']['Enums']['collection_type'][]
           p_user_id: string
