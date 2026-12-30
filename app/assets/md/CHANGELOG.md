@@ -1,5 +1,6 @@
 ## December 30, 2026
 
+* Copy apps from any collection into a new or existing collection
 * Grouped unread message notifications per trade
 
 ## December 29, 2026

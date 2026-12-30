@@ -1,5 +1,6 @@
 <script setup>
-  const { params: { id } } = useRoute();
+  const route = useRoute();
+  const { id } = route.params;
 
   definePageMeta({
     middleware: 'authenticated'
@@ -7,5 +8,8 @@
 </script>
 
 <template>
-  <collection-edit :id="id" />
+  <collection-edit
+    :id="id"
+    :copy-id="route.query.copy"
+  />
 </template>

@@ -1,4 +1,6 @@
 <script setup>
+  const route = useRoute();
+
   useSeoMeta({
     title: 'New collection'
   });
@@ -9,7 +11,7 @@
 </script>
 
 <template>
-  <collection-edit />
+  <collection-edit :copy-id="route.query.copy" />
 </template>
 
 <style>

@@ -13,6 +13,10 @@
     id: {
       type: String,
       default: () => null
+    },
+    copyId: {
+      type: String,
+      default: null
     }
   });
 
@@ -33,6 +37,17 @@
   const { data: fetchedCollection, status: collectionStatus, error: collectionError } = useSupabaseData('collection', { id: props.id });
   const { data: fetchedSubcollections, status: subStatus, error: subError } = useSupabaseData('collection-subcollections', { id: props.id });
 
+  const { data: copiedAppIds, status: copyStatus, error: copyError } = useLazyAsyncData(
+    `collection-edit-copy-${props.copyId || 'none'}`,
+    async () => {
+      if (!props.copyId) {
+        return [];
+      }
+
+      return Collection.getAppIds(supabase, props.copyId);
+    }
+  );
+
   const originalCollection = ref(null);
   watch(fetchedCollection, (value) => {
     if (value) {
@@ -45,6 +60,13 @@
     () => collectionError.value,
     () => subError.value
   ], (error) => {
+    if (error) {
+      console.error(error);
+      snackbarStore.set('error', error.message);
+    }
+  });
+
+  watch(() => copyError.value, (error) => {
     if (error) {
       console.error(error);
       snackbarStore.set('error', error.message);
@@ -160,6 +182,12 @@
       notify('apps-added');
     }
   };
+
+  watch(copiedAppIds, (appIds) => {
+    if (appIds?.length) {
+      addApps({ appIds });
+    }
+  }, { immediate: true });
 
   const addTag = ({ appIds, tagId, body, previousTagId = null, remove = false }) => {
     newApp.value = null;
@@ -349,6 +377,7 @@
   const isLoading = computed(() =>
     collectionStatus.value === 'pending'
     || subStatus.value === 'pending'
+    || (Boolean(props.copyId) && copyStatus.value === 'pending')
   );
 
   const title = computed(() => {

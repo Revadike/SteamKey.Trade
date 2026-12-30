@@ -88,6 +88,14 @@
     }
   };
 
+  const copyToCollection = (target) => {
+    if (!target?.id) {
+      return;
+    }
+
+    return navigateTo(`/collection/${target.id}/edit?copy=${props.id}`);
+  };
+
   const syncing = ref(false);
   const syncWithSteam = async () => {
     syncing.value = true;
@@ -369,6 +377,36 @@
         </v-window-item>
       </v-window>
     </v-card>
+
+    <v-footer
+      v-if="isLoggedIn && collection"
+      class="flex-grow-0 ga-2"
+      rounded
+    >
+      <v-spacer />
+      <v-btn
+        class="text-disabled"
+        :to="`/collection/new?copy=${id}`"
+        variant="text"
+      >
+        Copy
+      </v-btn>
+      <dialog-select-collection
+        select-text="Copy to"
+        :table-props="{ onlyUsers: [user.id], excludeCollections: [props.id], maxSelection: 1 }"
+        @select="copyToCollection"
+      >
+        <template #activator="activator">
+          <v-btn
+            v-bind="activator.props"
+            class="text-disabled"
+            variant="text"
+          >
+            Copy to
+          </v-btn>
+        </template>
+      </dialog-select-collection>
+    </v-footer>
   </s-page-content>
 </template>
 
