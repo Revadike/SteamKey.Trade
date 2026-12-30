@@ -46,6 +46,19 @@ returns void
 set search_path = ''
 as $$
 begin
+  -- Clear notifications for trades viewed since the notification was created
+  update public.notifications n
+  set read = true
+  where n.type = 'unread_messages'::public.notification
+    and not n.read
+    and exists (
+      select 1
+      from public.trade_views tv
+      where tv.user_id = n.user_id
+        and n.link = '/trade/' || tv.trade_id
+        and coalesce(tv.updated_at, tv.created_at) >= n.created_at
+    );
+
   -- Insert notifications for unread messages from the last minute
   -- This query:
   -- 1. Finds messages from the last minute
@@ -53,6 +66,7 @@ begin
   -- 3. Checks if they've viewed the trade since the latest message
   -- 4. Checks if notifications are enabled for that user
   -- 5. Groups by trade_id and recipient to send only one notification per trade
+  -- 6. Skips trades that already have an unread notification
   insert into public.notifications (user_id, type, link)
   select 
     distinct recipient_id, 
@@ -93,13 +107,22 @@ begin
         from public.trade_views tv
         where tv.trade_id = recent_messages.trade_id 
         and tv.user_id = recent_messages.recipient_id
-        and tv.updated_at < recent_messages.latest_message_time
+        and coalesce(tv.updated_at, tv.created_at) < recent_messages.latest_message_time
       )
+    )
+    -- Only send if there is no unread notification for this trade
+    and not exists (
+      select 1
+      from public.notifications n
+      where n.user_id = recent_messages.recipient_id
+        and n.type = 'unread_messages'::public.notification
+        and n.link = '/trade/' || recent_messages.trade_id
+        and not n.read
     );
 end;
 $$ language plpgsql security definer;
 
-comment on function process_unread_message_notifications() is 'Create unread message notifications for trades not yet viewed by the recipient';
+comment on function process_unread_message_notifications() is 'Create one unread message notification per trade not yet viewed by the recipient';
 
 -- Schedule the cron job to run every 5 minutes
 select cron.schedule('process_unread_messages', '* * * * *', $$

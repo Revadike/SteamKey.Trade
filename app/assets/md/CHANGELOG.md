@@ -1,3 +1,7 @@
+## December 30, 2026
+
+* Grouped unread message notifications per trade
+
 ## December 29, 2026
 
 * Allow reviewing users that have sent you a trade offer
