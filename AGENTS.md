@@ -81,6 +81,7 @@ const storageState = await context.storageState();   // holds the `sb-*-auth-tok
 - Don't open `/login` in a test and don't hand-craft auth cookies. Unauthenticated visits to protected routes redirect to Steam; `verifyOtp` writes the cookies for you.
 - `admin.generateLink({ type: 'magiclink' })` `action_link` is not usable here: the client uses PKCE flow and rejects the hash redirect.
 - Known local blocker: replaying migrations from scratch (`npm run supabase:reset`) fails on the `auth.sessions` index in `20260404192423_patch.sql` (`must be owner of table sessions`). Don't rewrite applied migrations to work around it; seed an already-started stack instead.
+- When the change can be exercised through the UI (including database or schema changes testable via the frontend), open or leave a Playwright session on the relevant page so the user can inspect the work once done.
 
 ## Shared architecture: the ORM
 
