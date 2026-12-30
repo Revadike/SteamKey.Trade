@@ -18,20 +18,47 @@
   // const tabs = ['top100', 'friends'];
   const tabs = ['top100'];
 
+  const region = {
+    title: User.labels.region,
+    value: User.fields.region,
+    sortable: true
+  };
+  const joined = {
+    title: User.labels.createdAt,
+    value: User.fields.createdAt,
+    sortable: true
+  };
+  const leaderboardTable = 'leaderboard';
+
   const headers = [
     { title: '#', value: 'rank', sortable: false },
     { title: 'User', value: User.statistics.fields.userId, sortable: true },
+    region,
     { title: User.shortLabels.totalCompletedTrades, value: User.statistics.fields.totalCompletedTrades, sortable: true },
     { title: User.shortLabels.totalAcceptedTrades, value: User.statistics.fields.totalAcceptedTrades, sortable: true },
     { title: User.shortLabels.avgSpeed, value: User.statistics.fields.avgSpeed, sortable: true },
-    { title: User.shortLabels.totalReviewsReceived, value: User.statistics.fields.totalReviewsReceived, sortable: true }
+    { title: User.shortLabels.totalReviewsReceived, value: User.statistics.fields.totalReviewsReceived, sortable: true },
+    joined
+  ];
+
+  const countries = Object.values(User.enums.country).map(cc => ({
+    text: User.labels[cc],
+    value: cc
+  }));
+
+  const filters = [
+    { ...region, type: String, options: countries },
+    { ...joined, type: Date }
   ];
 
   const queryGetter = () => {
     const query = supabase
-      .from(User.statistics.table)
+      .from(leaderboardTable)
       .select(`
         ${User.statistics.fields.userId},
+        ${User.fields.displayName},
+        ${User.fields.region},
+        ${User.fields.createdAt},
         ${mainStat},
         ${User.statistics.fields.totalUniqueTrades},
         ${User.statistics.fields.totalDeclinedTrades},
@@ -140,9 +167,13 @@
             ref="table"
             class="h-100 mt-10"
             :default-sort-by="sortBy"
+            :filters="filters"
+            filters-in-url
             :headers="headers"
             no-data-text="No users found"
             :query-getter="queryGetter"
+            :search-field="User.fields.displayName"
+            sort-in-url
           >
             <template #[`item.rank`]="{ index }">
               <span class="text-h6 font-weight-black">
@@ -155,6 +186,14 @@
                 hide-reputation
                 :user-id="item[User.statistics.fields.userId]"
               />
+            </template>
+            <template #[`item.${User.fields.region}`]="{ item }">
+              <span v-tooltip:top="User.labels[item[User.fields.region]] || item[User.fields.region]">
+                {{ item[User.fields.region] }}
+              </span>
+            </template>
+            <template #[`item.${User.fields.createdAt}`]="{ item }">
+              <rich-date :date="item[User.fields.createdAt]" />
             </template>
           </table-data>
         </v-container>

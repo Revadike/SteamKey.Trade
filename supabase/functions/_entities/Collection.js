@@ -117,6 +117,15 @@ export class Collection extends Entity {
     });
   }
 
+  static get colors() {
+    return Object.freeze({
+      blacklist: 'disabled',
+      library: 'success',
+      tradelist: 'info',
+      wishlist: 'error'
+    });
+  }
+
   static get schema() {
     return Object.freeze({
       type: 'object',

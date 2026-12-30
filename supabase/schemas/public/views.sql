@@ -557,6 +557,21 @@ select cron.schedule('refresh_user_statistics', '*/10 * * * *', $$
   select refresh_user_statistics();
 $$);
 
+-- Public leaderboard fields joined with user profile and join date
+create view leaderboard
+with (security_invoker = true)
+as
+select
+  us.*,
+  u.display_name,
+  u.region,
+  u.created_at
+from public.user_statistics us
+inner join public.users u
+  on u.id = us.user_id;
+
+comment on view leaderboard is 'User statistics combined with public profile fields for the leaderboard';
+
 -- Materialized view to store trade partner statistics
 create materialized view trade_partners as
 select

@@ -306,7 +306,7 @@
           size="250"
         >
           <v-icon
-            color="white"
+            :color="Collection.colors[collection.type] || 'white'"
             :icon="Collection.icons[collection.type]"
             size="250"
           />

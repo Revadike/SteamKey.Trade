@@ -293,13 +293,44 @@
     selected.value = [...selected.value];
   };
 
-  const getRowClass = (item) => {
+  const getCollectionColors = (item) => {
+    const library = inLibrary(item.id);
+    const wishlist = inWishlist(item.id);
+    const tradelist = inTradelist(item.id);
+
+    if (tradelist && wishlist) {
+      return { row: '128, 0, 128', text: library ? null : 'purple' };
+    }
+    if (library && wishlist) {
+      return { row: 'var(--v-theme-warning)', text: 'warning' };
+    }
+    if (tradelist) {
+      return { row: `var(--v-theme-${Collection.colors.tradelist})`, text: Collection.colors.tradelist };
+    }
+    if (library) {
+      return { row: `var(--v-theme-${Collection.colors.library})`, text: Collection.colors.library };
+    }
+    if (wishlist) {
+      return { row: `var(--v-theme-${Collection.colors.wishlist})`, text: Collection.colors.wishlist };
+    }
+
+    return {};
+  };
+
+  const getCollectionTextClass = (item) => {
+    const { text } = getCollectionColors(item);
+    return ['text-decoration-none', 'text-primary', text && `text-${text}`];
+  };
+
+  const getRowProps = (item) => {
+    const { row } = getCollectionColors(item);
     return {
-      'v-data-table__tr position-relative app-row': true,
-      'in-library': inLibrary(item.id),
-      'in-wishlist': inWishlist(item.id),
-      'in-blacklist': inBlacklist(item.id),
-      'in-tradelist': inTradelist(item.id)
+      class: {
+        'v-data-table__tr position-relative app-row': true,
+        'app-row--highlighted': Boolean(row),
+        'in-blacklist': inBlacklist(item.id)
+      },
+      style: row ? { '--app-row-color': row } : undefined
     };
   };
 
@@ -775,7 +806,7 @@
     v-bind="{ ...tableProps, ...$attrs }"
     v-model="selected"
     class="app-table"
-    :row-props="({ item }) => ({ class: getRowClass(item) })"
+    :row-props="({ item }) => getRowProps(item)"
     v-on="tableEvents"
   >
     <template #[`header.data-table-select`]="{ selectAll, someSelected, allSelected }">
@@ -897,7 +928,7 @@
         >
           <tr
             v-ripple
-            :class="getRowClass(item)"
+            v-bind="getRowProps(item)"
             @click="clickRow(item)"
           >
             <!-- Data table select column -->
@@ -947,31 +978,13 @@
             >
               <!-- Title column -->
               <template v-if="[App.fields.title, App.fields.altTitles].includes(header.key)">
-                <div
-                  :class="{
-                    'text-decoration-none': true,
-                    'text-primary': true,
-                    'text-success': inLibrary(item.id) && !inWishlist(item.id) && !inTradelist(item.id),
-                    'text-error': !inLibrary(item.id) && inWishlist(item.id) && !inTradelist(item.id),
-                    'text-warning': inWishlist(item.id) && inLibrary(item.id) && !inTradelist(item.id),
-                    'text-info': inTradelist(item.id) && !inWishlist(item.id),
-                    'text-purple': inTradelist(item.id) && inWishlist(item.id) && !inLibrary(item.id),
-                  }"
-                >
+                <div :class="getCollectionTextClass(item)">
                   <v-list-item-title
                     v-tooltip:top="item[App.fields.title] || `Unknown App ${item.id}`"
                     class="font-weight-bold"
                   >
                     <nuxt-link
-                      :class="{
-                        'text-decoration-none': true,
-                        'text-primary': true,
-                        'text-success': inLibrary(item.id) && !inWishlist(item.id) && !inTradelist(item.id),
-                        'text-error': !inLibrary(item.id) && inWishlist(item.id) && !inTradelist(item.id),
-                        'text-warning': inWishlist(item.id) && inLibrary(item.id) && !inTradelist(item.id),
-                        'text-info': inTradelist(item.id) && !inWishlist(item.id),
-                        'text-purple': inTradelist(item.id) && inWishlist(item.id) && !inLibrary(item.id),
-                      }"
+                      :class="getCollectionTextClass(item)"
                       target="_blank"
                       :to="simple ? `/app/${item.id}` : undefined"
                     >
@@ -1460,48 +1473,12 @@
         opacity: 0.25;
       }
 
-      &.in-library {
-        background-color: rgba(var(--v-theme-success), 0.2);
-      }
+      &.app-row--highlighted {
+        background-color: rgba(var(--app-row-color), 0.2);
 
-      &.in-wishlist {
-        background-color: rgba(var(--v-theme-error), 0.2);
-      }
-
-      &.in-tradelist {
-        background-color: rgba(var(--v-theme-info), 0.2);
-      }
-
-      &.in-library.in-wishlist {
-        background-color: rgba(var(--v-theme-warning), 0.2);
-      }
-
-      &.in-library.in-tradelist {
-        background-color: rgba(var(--v-theme-info), 0.2);
-      }
-
-      &.in-wishlist.in-tradelist {
-        background-color: rgba(purple, 0.2);
-      }
-
-      &.in-library > .app-links-cell {
-        --app-links-cell-bg: color-mix(in srgb, rgb(var(--v-theme-success)) 20%, rgb(var(--v-theme-surface)));
-      }
-
-      &.in-wishlist > .app-links-cell {
-        --app-links-cell-bg: color-mix(in srgb, rgb(var(--v-theme-error)) 20%, rgb(var(--v-theme-surface)));
-      }
-
-      &.in-tradelist > .app-links-cell {
-        --app-links-cell-bg: color-mix(in srgb, rgb(var(--v-theme-info)) 20%, rgb(var(--v-theme-surface)));
-      }
-
-      &.in-library.in-wishlist > .app-links-cell {
-        --app-links-cell-bg: color-mix(in srgb, rgb(var(--v-theme-warning)) 20%, rgb(var(--v-theme-surface)));
-      }
-
-      &.in-wishlist.in-tradelist > .app-links-cell {
-        --app-links-cell-bg: color-mix(in srgb, purple 20%, rgb(var(--v-theme-surface)));
+        > .app-links-cell {
+          --app-links-cell-bg: color-mix(in srgb, rgb(var(--app-row-color)) 20%, rgb(var(--v-theme-surface)));
+        }
       }
 
       .app-avatar {

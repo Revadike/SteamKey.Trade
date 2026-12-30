@@ -6,6 +6,7 @@
  *   wishlist: Array,
  *   tradelist: Array,
  *   blacklist: Array,
+ *   revision: number,
  * }>}
  */
 export const useCollectionsStore = defineStore('collections', () => {
@@ -13,6 +14,7 @@ export const useCollectionsStore = defineStore('collections', () => {
   const wishlist = ref([]);
   const tradelist = ref([]);
   const blacklist = ref([]);
+  const revision = ref(0);
 
   let channel = null;
   let refreshTimer = null;
@@ -100,6 +102,8 @@ export const useCollectionsStore = defineStore('collections', () => {
         for (const type in masterCollections || {}) {
           setCollection(type, masterCollections[type] || []);
         }
+
+        revision.value += 1;
       } catch (error) {
         console.error('Error fetching master collections:', error);
       }
@@ -155,6 +159,7 @@ export const useCollectionsStore = defineStore('collections', () => {
     wishlist,
     tradelist,
     blacklist,
+    revision,
     inCollection,
     inLibrary,
     inWishlist,

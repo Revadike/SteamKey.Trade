@@ -140,7 +140,7 @@
       <v-btn
         v-if="inLibrary(appid)"
         v-tooltip:top="'Remove from your library'"
-        color="success"
+        :color="Collection.colors[Collection.enums.type.library]"
         variant="tonal"
         @click="removeFromMasterCollection(Collection.enums.type.library)"
       >
@@ -154,7 +154,7 @@
       <v-btn
         v-if="inWishlist(appid)"
         v-tooltip:top="'Remove from your wishlist'"
-        color="error"
+        :color="Collection.colors[Collection.enums.type.wishlist]"
         variant="tonal"
         @click="removeFromMasterCollection(Collection.enums.type.wishlist)"
       >
@@ -168,7 +168,7 @@
       <v-btn
         v-if="inBlacklist(appid)"
         v-tooltip:top="'Remove from your blacklist'"
-        color="disabled"
+        :color="Collection.colors[Collection.enums.type.blacklist]"
         variant="tonal"
         @click="removeFromMasterCollection(Collection.enums.type.blacklist)"
       >
@@ -182,7 +182,7 @@
       <v-btn
         v-if="inTradelist(appid)"
         v-tooltip:top="'Remove from your tradelist'"
-        color="info"
+        :color="Collection.colors[Collection.enums.type.tradelist]"
         variant="tonal"
         @click="removeFromMasterCollection(Collection.enums.type.tradelist)"
       >
@@ -508,7 +508,7 @@
                   v-if="inLibrary(appid)"
                   border="start"
                   class="mb-2"
-                  color="success"
+                  :color="Collection.colors[Collection.enums.type.library]"
                   icon="mdi-information"
                   variant="tonal"
                 >
@@ -518,7 +518,7 @@
                   v-if="inWishlist(appid)"
                   border="start"
                   class="mb-2"
-                  color="error"
+                  :color="Collection.colors[Collection.enums.type.wishlist]"
                   icon="mdi-information"
                   variant="tonal"
                 >
@@ -528,7 +528,7 @@
                   v-if="inBlacklist(appid)"
                   border="start"
                   class="mb-2"
-                  color="disabled"
+                  :color="Collection.colors[Collection.enums.type.blacklist]"
                   icon="mdi-information"
                   variant="tonal"
                 >
@@ -538,7 +538,7 @@
                   v-if="inTradelist(appid)"
                   border="start"
                   class="mb-2"
-                  color="info"
+                  :color="Collection.colors[Collection.enums.type.tradelist]"
                   icon="mdi-information"
                   variant="tonal"
                 >

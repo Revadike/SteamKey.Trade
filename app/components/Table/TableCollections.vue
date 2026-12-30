@@ -305,6 +305,7 @@
     <template #[`item.${Collection.fields.type}`]="{ item }">
       <v-icon
         v-tooltip:top="Collection.labels[item.type]"
+        :color="Collection.colors[item.type]"
         :icon="Collection.icons[item.type]"
       />
     </template>

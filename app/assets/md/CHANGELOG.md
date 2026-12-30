@@ -4,6 +4,8 @@
 * Grouped unread message notifications per trade
 * Apps on your blacklist are no longer matched or offered to you in trades
 * Importing your blacklist from Steam's dynamic store now selects ignored apps correctly
+* Improved main menu
+* Improved leaderboard
 
 ## December 29, 2026
 

@@ -85,18 +85,67 @@
   const isRail = computed(() => display.sm.value && navRailMode.value);
   const drawerIsOpen = computed(() => display.smAndUp.value || menuIsActive.value);
 
+  const { Collection } = useORM();
+  const { data: masterCollections, refresh: refreshMasterCollections } = useSupabaseData('master-collections', { userId: () => user.value?.id });
+  const collectionsStore = useCollectionsStore();
+
+  watch(() => collectionsStore.revision, () => {
+    if (isLoggedIn.value) {
+      refreshMasterCollections();
+    }
+  });
+
+  const collectionMenuItems = computed(() => {
+    if (!isLoggedIn.value) {
+      return [];
+    }
+
+    const masters = masterCollections.value || [];
+    return [
+      Collection.enums.type.tradelist,
+      Collection.enums.type.wishlist,
+      Collection.enums.type.library,
+      Collection.enums.type.blacklist
+    ].map((type) => {
+      const master = masters.find(collection => collection.type === type);
+      return {
+        title: Collection.labels[type],
+        icon: Collection.icons[type],
+        color: Collection.colors[type],
+        to: master ? `/collection/${master.id}` : '/collections'
+      };
+    });
+  });
+
   const menu = computed(() => ([
-    { title: 'Home', icon: 'mdi-home', to: '/' },
     isLoggedIn.value && { title: 'Vault', icon: 'mdi-safe', to: '/vault' },
     { title: 'Trades', icon: 'mdi-swap-horizontal', to: '/trades' },
     isLoggedIn.value && { title: 'Matches', icon: 'mdi-crosshairs', to: '/matches' },
-    { title: 'Collections', icon: 'mdi-apps', to: '/collections' },
+    {
+      title: 'Collections',
+      icon: 'mdi-apps',
+      to: '/collections',
+      children: collectionMenuItems.value
+    },
     { title: 'Apps', icon: 'mdi-controller', to: '/apps' },
-    { title: 'Users', icon: 'mdi-account-group', to: '/users' },
     { title: 'Leaderboard', icon: 'mdi-podium-gold', to: '/leaderboard' },
     { title: 'Feedback', icon: 'mdi-forum', to: '/feedback' },
     { title: 'API', icon: 'mdi-book-open-variant', to: '/docs' }
   ]).filter(Boolean));
+
+  const isMenuActive = (item) => {
+    if (item.to === '/collections') {
+      return currentRoute.value.fullPath.startsWith('/collections') || currentRoute.value.fullPath.startsWith('/collection/');
+    }
+
+    return currentRoute.value.fullPath.startsWith(item.to);
+  };
+
+  const isChildActive = child => child.to !== '/collections' && currentRoute.value.fullPath.startsWith(child.to);
+
+  const navigationItems = computed(() => menu.value.flatMap(item => (
+    isRail.value && item.children?.length ? [item, ...item.children] : [item]
+  )));
 
   const { setOnline } = usePresenceStore();
   const online = supabase.channel('online_list');
@@ -148,7 +197,7 @@
   };
 
   const showFullLogo = computed(() => {
-    return !searchIsExpanded.value || !display.mdAndDown.value;
+    return display.smAndUp.value && (!searchIsExpanded.value || display.lgAndUp.value);
   });
 
   const { refreshFacets } = useAppsStore();
@@ -190,7 +239,6 @@
           @click="menuIsActive = !menuIsActive"
         />
         <nuxt-link
-          v-if="!$vuetify.display.xs"
           class="d-block"
           to="/"
         >
@@ -309,27 +357,58 @@
         :density="$vuetify.display.smAndDown ? 'compact' : 'default'"
         nav
       >
-        <v-list-item
-          v-for="item in menu"
+        <template
+          v-for="item in navigationItems"
           :key="item.title"
-          :active="item.to === '/' ? currentRoute.fullPath === item.to : currentRoute.fullPath.startsWith(item.to)"
-          :to="item.to"
-          :value="item.title"
         >
-          <template #prepend>
-            <v-icon
-              v-if="item.icon"
-              v-tooltip:end="isRail && item.title"
-              :icon="item.icon"
-              :size="$vuetify.display.mdAndUp ? 'x-large' : 'default'"
-              start
-            />
-          </template>
+          <v-list-item
+            :active="isMenuActive(item)"
+            :to="item.to"
+            :value="item.title"
+          >
+            <template #prepend>
+              <v-icon
+                v-if="item.icon"
+                v-tooltip:end="isRail && item.title"
+                :color="item.color"
+                :icon="item.icon"
+                :size="$vuetify.display.mdAndUp ? 'x-large' : 'default'"
+                start
+              />
+            </template>
 
-          <template #title>
-            <span class="text-button">{{ item.title }}</span>
-          </template>
-        </v-list-item>
+            <template #title>
+              <span class="text-button">{{ item.title }}</span>
+            </template>
+          </v-list-item>
+
+          <div
+            v-if="!isRail && item.children?.length"
+            class="collection-menu"
+            role="group"
+          >
+            <v-list-item
+              v-for="child in item.children"
+              :key="child.title"
+              :active="isChildActive(child)"
+              :to="child.to"
+              :value="child.title"
+            >
+              <template #prepend>
+                <v-icon
+                  :color="child.color"
+                  :icon="child.icon"
+                  :size="$vuetify.display.mdAndUp ? 'x-large' : 'default'"
+                  start
+                />
+              </template>
+
+              <template #title>
+                <span class="text-button">{{ child.title }}</span>
+              </template>
+            </v-list-item>
+          </div>
+        </template>
       </v-list>
 
       <template #append>
@@ -514,6 +593,10 @@
       margin-top: -5px;
       margin-left: 5px;
     }
+  }
+
+  .collection-menu {
+    padding-inline-start: 16px;
   }
 
   .logo {
