@@ -254,8 +254,8 @@
             </div>
 
             <div
-              v-for="item in timeline"
-              :key="`${item.kind}-${item.id}`"
+              v-for="(item, index) in timeline"
+              :key="`${item.kind}-${item.id ?? index}`"
               class="timeline-item"
             >
               <div
