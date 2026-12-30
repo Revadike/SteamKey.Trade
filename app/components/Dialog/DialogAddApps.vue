@@ -1,6 +1,6 @@
 <script setup>
-  import { FunctionsHttpError } from '@supabase/supabase-js';
   import jsonata from 'jsonata';
+  import { getErrorMessage } from '~/assets/js/errors';
 
   const props = defineProps({
     collection: {
@@ -323,7 +323,7 @@
 
           const appIds = filterAppIds((data?.items ?? []).map(item => item.appid));
           if (!appIds.length) {
-            snackbarStore.set('error', 'No items found in your Barter.vg tradable collection');
+            snackbarStore.set('error', 'No items found in your Barter.vg tradable collection. Make sure your Steam account is linked on Barter.vg.');
             return;
           }
 
@@ -347,12 +347,7 @@
           snackbarStore.set('success', 'Barter.vg items loaded successfully');
         } catch (error) {
           console.error(error);
-          if (error instanceof FunctionsHttpError) {
-            const message = await error.context.json();
-            snackbarStore.set('error', message.error || message);
-          } else {
-            snackbarStore.set('error', 'An unknown error occurred while importing Barter.vg items');
-          }
+          snackbarStore.set('error', await getErrorMessage(error, 'Could not import from Barter.vg. Please try again.'));
         } finally {
           preset.loading = false;
         }
@@ -403,12 +398,7 @@
           snackbarStore.set('success', 'Steam Inventory items loaded successfully');
         } catch (error) {
           console.error(error);
-          if (error instanceof FunctionsHttpError) {
-            const message = await error.context.json();
-            snackbarStore.set('error', message.error || message);
-          } else {
-            snackbarStore.set('error', 'An unknown error occurred while importing Steam Inventory');
-          }
+          snackbarStore.set('error', await getErrorMessage(error, 'Could not import from Steam Inventory. Please try again.'));
         } finally {
           preset.loading = false;
         }
@@ -433,7 +423,7 @@
           }
 
           if (!Array.isArray(data) || data.length === 0) {
-            snackbarStore.set('error', 'No trade topics found in SteamTrades');
+            snackbarStore.set('error', 'No trade topics found on SteamTrades for your Steam account. Make sure your Steam account is linked on SteamTrades.');
             return;
           }
 
@@ -442,7 +432,7 @@
             .filter(Boolean))];
 
           if (!appIds.length && !queries.length) {
-            snackbarStore.set('error', 'No importable items found in SteamTrades topics');
+            snackbarStore.set('error', 'No importable items found in your SteamTrades topics.');
             return;
           }
 
@@ -465,12 +455,7 @@
           snackbarStore.set('success', 'SteamTrades topics loaded successfully');
         } catch (error) {
           console.error(error);
-          if (error instanceof FunctionsHttpError) {
-            const message = await error.context.json();
-            snackbarStore.set('error', message.error || message);
-          } else {
-            snackbarStore.set('error', 'An unknown error occurred while importing SteamTrades topics');
-          }
+          snackbarStore.set('error', await getErrorMessage(error, 'Could not import from SteamTrades. Please try again.'));
         } finally {
           preset.loading = false;
         }

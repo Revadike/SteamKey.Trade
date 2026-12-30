@@ -1,4 +1,8 @@
 <script setup>
+  import DOMPurify from 'dompurify';
+  import MarkdownIt from 'markdown-it';
+  import { getErrorMessage } from '~/assets/js/errors';
+
   const props = defineProps({
     user: {
       type: Object,
@@ -18,6 +22,18 @@
   const selected = ref({});
   const fetching = ref(false);
   const loadError = ref(null);
+
+  const md = new MarkdownIt({ html: false, linkify: true });
+  const defaultLinkOpen = md.renderer.rules.link_open || ((tokens, idx, options, env, self) => self.renderToken(tokens, idx, options));
+  md.renderer.rules.link_open = (tokens, idx, options, env, self) => {
+    tokens[idx].attrSet('target', '_blank');
+    tokens[idx].attrSet('rel', 'noopener noreferrer');
+    return defaultLinkOpen(tokens, idx, options, env, self);
+  };
+  const loadErrorHtml = computed(() => DOMPurify.sanitize(md.renderInline(loadError.value ?? ''), {
+    ADD_ATTR: ['target'],
+    USE_PROFILES: { html: true }
+  }));
 
   const fields = [
     { key: 'displayName', label: User.labels.displayName, type: 'text' },
@@ -90,7 +106,7 @@
       resetSelection();
     } catch (error) {
       console.error(error);
-      loadError.value = error.message || 'Could not load your Steam profile';
+      loadError.value = await getErrorMessage(error, 'Could not load your Steam profile. Make sure your Steam profile is public at https://steamcommunity.com/my/edit/settings.');
       snackbarStore.set('error', loadError.value);
     } finally {
       fetching.value = false;
@@ -169,7 +185,9 @@
           variant="tonal"
         >
           <div class="d-flex align-center flex-wrap ga-2">
-            <span>{{ loadError }}</span>
+            <!-- eslint-disable vue/no-v-html -->
+            <span v-html="loadErrorHtml" />
+            <!-- eslint-enable vue/no-v-html -->
             <v-spacer />
             <v-btn
               size="small"
@@ -194,6 +212,12 @@
             variant="tonal"
           >
             No Steam profile details could be found. Make sure your Steam profile is public.
+            <a
+              class="text-decoration-underline"
+              href="https://steamcommunity.com/my/edit/settings"
+              rel="noopener noreferrer"
+              target="_blank"
+            >Update Steam privacy settings</a>
           </v-alert>
 
           <v-alert

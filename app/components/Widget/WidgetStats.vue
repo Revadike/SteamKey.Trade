@@ -68,7 +68,10 @@
     };
   };
 
-  onMounted(async () => {
+  const loadStatistics = async () => {
+    status.value = 'pending';
+    error.value = null;
+
     try {
       // Fetch site statistics from the view
       const { data: siteStats, error: statsError } = await supabase
@@ -128,7 +131,9 @@
       status.value = 'error';
       console.error('Error fetching statistics:', err);
     }
-  });
+  };
+
+  onMounted(loadStatistics);
 </script>
 
 <template>
@@ -367,11 +372,19 @@
 
       <div
         v-else-if="error"
-        class="d-flex flex-column align-center justify-center fill-height"
+        class="d-flex flex-column align-center justify-center fill-height ga-3"
       >
-        <p class="text-disabled font-italic">
-          An error occurred while fetching statistics ({{ error.code || error.message || error.toString() }}).
+        <p class="text-disabled font-italic mb-0">
+          Unable to load statistics right now. Please try again later.
         </p>
+        <v-btn
+          prepend-icon="mdi-refresh"
+          size="small"
+          variant="tonal"
+          @click="loadStatistics"
+        >
+          Try again
+        </v-btn>
       </div>
     </v-card-text>
   </v-card>

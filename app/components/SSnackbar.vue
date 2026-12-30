@@ -1,5 +1,20 @@
 <script setup>
+  import DOMPurify from 'dompurify';
+  import MarkdownIt from 'markdown-it';
+
+  const md = new MarkdownIt({ html: false, linkify: true });
+  const defaultLinkOpen = md.renderer.rules.link_open || ((tokens, idx, options, env, self) => self.renderToken(tokens, idx, options));
+  md.renderer.rules.link_open = (tokens, idx, options, env, self) => {
+    tokens[idx].attrSet('target', '_blank');
+    tokens[idx].attrSet('rel', 'noopener noreferrer');
+    return defaultLinkOpen(tokens, idx, options, env, self);
+  };
+
   const store = useSnackbarStore();
+  const messageHtml = computed(() => DOMPurify.sanitize(md.renderInline(store.message ?? ''), {
+    ADD_ATTR: ['target'],
+    USE_PROFILES: { html: true }
+  }));
 </script>
 
 <template>
@@ -14,7 +29,12 @@
     timer="white"
     :width="$vuetify.display.xs ? 'calc(100% - 24px)' : undefined"
   >
-    {{ store.message }}
+    <!-- eslint-disable vue/no-v-html -->
+    <div
+      class="snackbar-message"
+      v-html="messageHtml"
+    />
+    <!-- eslint-enable vue/no-v-html -->
     <template #actions="{ attrs }">
       <v-btn
         :color="store.type"
@@ -34,6 +54,13 @@
 </template>
 
 <style lang="scss" scoped>
+  .snackbar-message {
+    :deep(a) {
+      color: inherit;
+      text-decoration: underline;
+    }
+  }
+
   .v-snackbar__timer {
     opacity: .5;
   }

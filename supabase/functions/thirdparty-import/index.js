@@ -9,9 +9,10 @@ import { createAuthenticatedClient } from '../_helpers/supabase.js';
  * @returns {Promise<Object>}
  */
 const importBarterVg = async (steamid) => {
+  const profileUrl = `https://barter.vg/steam/${steamid}`;
   const response = await fetch(`https://bartervg.com/steam/${steamid}/t/json/`);
   if (!response.ok) {
-    throw new Error(`HTTP error! Status: ${response.status}`);
+    throw new Error(`Could not load your Barter.vg tradable items. Check your Barter.vg profile at ${profileUrl} or try again later.`);
   }
 
   const data = await response.json();
@@ -54,24 +55,20 @@ const importSteamInventory = async (steamid) => {
     const response = await fetch(inventoryUrl.toString())
       .then((res) => {
         if (res.status === 403) {
-          throw new Error('Steam inventory is private, please change your inventory privacy settings');
+          throw new Error('Steam inventory is private, please change your inventory privacy settings at https://steamcommunity.com/my/edit/settings');
         }
         if (!res.ok) {
-          throw new Error(`HTTP error! Status: ${res.status}`);
+          throw new Error('Could not load your Steam inventory. Please try again later.');
         }
 
         return res.json();
       });
 
     if (!response.success) {
-      throw new Error('No success');
+      throw new Error('Could not load your Steam inventory. Please try again later.');
     }
 
-    const { assets = [], descriptions, success, more_items, last_assetid } = response;
-
-    if (!success) {
-      throw new Error('No success');
-    }
+    const { assets = [], descriptions = [], more_items, last_assetid } = response;
 
     moreItems = more_items;
     inventoryUrl.searchParams.set('start_assetid', last_assetid); // Set the next asset ID to continue fetching
@@ -108,9 +105,10 @@ const importSteamInventory = async (steamid) => {
  */
 const importSteamTrades = async (steamid) => {
   const baseURL = 'https://www.steamtrades.com';
+  const profileUrl = `${baseURL}/user/${steamid}`;
   const response = await fetch(`${baseURL}/trades/search?user=${steamid}`);
   if (!response.ok) {
-    throw new Error(`HTTP error! Status: ${response.status}`);
+    throw new Error(`Could not load your SteamTrades trade topics. Check your SteamTrades profile at ${profileUrl} or try again later.`);
   }
 
   const html = await response.text();
@@ -126,7 +124,7 @@ const importSteamTrades = async (steamid) => {
 
     const topicResponse = await fetch(url);
     if (!topicResponse.ok) {
-      throw new Error(`HTTP error! Status: ${topicResponse.status}`);
+      throw new Error('Could not load your SteamTrades trade topics. Please try again later.');
     }
 
     const topicHtml = await topicResponse.text();
@@ -187,7 +185,9 @@ const thirdpartyImport = async ({ source }, req) => {
   const { data: { user: { app_metadata: { steamid } } } } = await supabase.auth.getUser(token);
 
   if (!steamid) {
-    throw new Error('User is not authenticated');
+    const error = new Error('Your session has expired. Please sign in again.');
+    error.status = 401;
+    throw error;
   }
 
   switch (source) {

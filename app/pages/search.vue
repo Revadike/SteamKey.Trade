@@ -180,6 +180,7 @@
   });
 
   const searching = ref(true);
+  const searchError = ref(false);
 
   const totalResults = computed(() => {
     return enabledDomains.value.reduce((acc, key) => {
@@ -238,8 +239,10 @@
           // Only now replace the results with the new data
           domainData.results = data;
           domainData.totalCount = count;
+          searchError.value = false;
         } catch (error) {
           console.error(`Error re-sorting ${domain}:`, error);
+          searchError.value = true;
         } finally {
           searching.value = false;
         }
@@ -257,6 +260,7 @@
 
   const performSearch = async () => {
     searching.value = true;
+    searchError.value = false;
 
     if (!searchQuery.value) {
       searching.value = false;
@@ -274,6 +278,8 @@
         activeDomain.value = enabledDomains.value[0];
       }
 
+      let successfulDomains = 0;
+
       // Search across all enabled domains in parallel
       await Promise.all(
         enabledDomains.value.map(async (domainKey) => {
@@ -287,6 +293,7 @@
 
             domain.results = data;
             domain.totalCount = count;
+            successfulDomains += 1;
 
             // Set the first domain with results as active if none is active
             if (data.length > 0 && !activeDomain.value) {
@@ -298,12 +305,17 @@
         })
       );
 
+      if (enabledDomains.value.length > 0 && successfulDomains === 0) {
+        searchError.value = true;
+      }
+
       // If no active domain after search, try to set one from results
       if (!activeDomain.value && domainsWithResults.value.length > 0) {
         activeDomain.value = domainsWithResults.value[0];
       }
     } catch (error) {
       console.error('Search error:', error);
+      searchError.value = true;
     } finally {
       searching.value = false;
     }
@@ -332,6 +344,7 @@
       done('ok');
     } catch (error) {
       console.error(error);
+      searchError.value = true;
       done('error');
     }
   };
@@ -371,6 +384,9 @@
         <template v-else-if="searching">
           Searching...
         </template>
+        <template v-else-if="searchError && domainsWithResults.length === 0">
+          Search failed.
+        </template>
         <template v-else-if="domainsWithResults.length === 0">
           No results found.
         </template>
@@ -378,6 +394,26 @@
           {{ `${totalResults} result${totalResults > 1 ? 's' : ''}` }} for "{{ searchQuery }}"
         </template>
       </h1>
+
+      <v-alert
+        v-if="searchError && !searching"
+        class="mb-4"
+        type="error"
+        variant="tonal"
+      >
+        <div class="d-flex align-center flex-wrap ga-2">
+          <span>Unable to reach the search service. Please try again.</span>
+          <v-spacer />
+          <v-btn
+            prepend-icon="mdi-refresh"
+            size="small"
+            variant="text"
+            @click="search"
+          >
+            Try again
+          </v-btn>
+        </div>
+      </v-alert>
 
       <div class="d-flex flex-column">
         <div class="d-flex flex-row align-center ga-3">

@@ -126,7 +126,8 @@
 
       return `${publicUrl}?t=${Date.now()}`;
     } catch (error) {
-      snackbarStore.set('error', `Upload failed: ${error.message}`);
+      console.error(error);
+      snackbarStore.set('error', 'Image upload failed. Check the file type and size, then try again.');
       return null;
     }
   };
@@ -189,7 +190,7 @@
       await navigateTo(`/user/${user.value.customUrl || authUser.steamId}`);
     } catch (error) {
       console.error(error);
-      snackbarStore.set('error', 'Something went wrong, please try again.');
+      snackbarStore.set('error', 'Could not save your profile. Please try again.');
     } finally {
       saving.value = false;
     }

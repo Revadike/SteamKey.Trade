@@ -1,34 +1,13 @@
-import { FunctionsHttpError } from '@supabase/supabase-js';
+import { getErrorMessage } from './errors.js';
 
 /**
- * Resolves an edge function error into a readable, user-facing message.
+ * Resolves an error into a readable, user-facing message.
  *
- * @param {unknown} error - Error thrown or returned by `supabase.functions.invoke`.
+ * @param {unknown} error - Error thrown or returned by an async operation.
  * @param {string} [fallback='Something went wrong while talking to GitHub'] - Fallback message.
  * @returns {Promise<string>}
  */
-export const getGitHubErrorMessage = async (error, fallback = 'Something went wrong while talking to GitHub') => {
-  const source = error instanceof FunctionsHttpError
-    ? error
-    : error?.cause instanceof FunctionsHttpError
-      ? error.cause
-      : null;
-
-  if (source) {
-    try {
-      const payload = await source.context.json();
-      return payload?.error || fallback;
-    } catch {
-      return fallback;
-    }
-  }
-
-  if (typeof error === 'string') {
-    return error;
-  }
-
-  return fallback;
-};
+export const getGitHubErrorMessage = (error, fallback = 'Something went wrong while talking to GitHub') => getErrorMessage(error, fallback);
 
 /**
  * Formats a GitHub hex label color into an inline CSS style readable on both themes.

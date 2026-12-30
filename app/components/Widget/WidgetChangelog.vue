@@ -1,9 +1,10 @@
 <script setup>
+  import DOMPurify from 'dompurify';
   import MarkdownIt from 'markdown-it';
   import changelogMd from '~/assets/md/CHANGELOG.md?raw';
 
   const md = new MarkdownIt({ html: false, linkify: true });
-  const html = computed(() => md.render(changelogMd));
+  const html = computed(() => DOMPurify.sanitize(md.render(changelogMd)));
 </script>
 
 <template>

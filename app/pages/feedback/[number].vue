@@ -1,11 +1,11 @@
 <script setup>
+  import DOMPurify from 'dompurify';
   import MarkdownIt from 'markdown-it';
   import { formatNumber } from '~/assets/js/format';
   import { getGitHubErrorMessage, getGitHubLabelStyle } from '~/assets/js/github';
 
   const md = new MarkdownIt({ html: false, linkify: true });
 
-  // TODO: Use DOMPurity
   const getHtmlAttribute = (tag, name) => {
     const match = tag.match(new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i'));
     return match ? (match[1] ?? match[2] ?? match[3]) : '';
@@ -18,7 +18,7 @@
     .replace(/&gt;/g, '>')
     .replace(/&amp;/g, '&');
 
-  const renderMarkdown = (source) => {
+  const renderIssueMarkdown = (source) => {
     const markdown = String(source || '').replace(/<img\b[^>]*>/gi, (tag) => {
       const src = decodeHtmlAttribute(getHtmlAttribute(tag, 'src')).trim();
       if (!src) {
@@ -36,7 +36,7 @@
         : `![${alt}](<${url}>)`;
     });
 
-    return md.render(markdown);
+    return DOMPurify.sanitize(md.render(markdown));
   };
   const route = useRoute();
   const supabase = useSupabaseClient();
@@ -58,12 +58,12 @@
   const activity = computed(() => issueData.value?.activity || []);
   const { toggleVote, isVoting } = useGitHubIssueVotes(issue);
 
-  const bodyHtml = computed(() => issue.value?.body ? renderMarkdown(issue.value.body) : '');
+  const bodyHtml = computed(() => issue.value?.body ? renderIssueMarkdown(issue.value.body) : '');
   const timeline = computed(() => [
     ...comments.value.map(comment => ({
       ...comment,
       kind: 'comment',
-      bodyHtml: renderMarkdown(comment.body || '')
+      bodyHtml: renderIssueMarkdown(comment.body || '')
     })),
     ...activity.value.map(event => ({ ...event, kind: 'activity' }))
   ].sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()));

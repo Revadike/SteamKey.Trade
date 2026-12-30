@@ -218,7 +218,7 @@ export const getSteamProfile = async (steamId) => {
   }
 
   if (!Object.values(profile).some(Boolean)) {
-    throw new Error('Could not load Steam profile');
+    throw new Error('Could not load your Steam profile. Make sure your Steam profile is public at https://steamcommunity.com/my/edit/settings.');
   }
 
   return profile;

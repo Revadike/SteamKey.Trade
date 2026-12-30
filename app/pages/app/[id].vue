@@ -2,6 +2,7 @@
   import AppCollections from '@/components/App/AppCollections.vue';
   import AppRelatedApps from '@/components/App/AppRelatedApps.vue';
   import AppTrades from '@/components/App/AppTrades.vue';
+  import DOMPurify from 'dompurify';
   import { formatDate, formatNumber, slugify } from '~/assets/js/format';
 
   const { App, Collection } = useORM();
@@ -93,9 +94,12 @@
   const activeTab = ref(tabs[0].name);
 
   const decodeHtml = (html) => {
-    const txt = document.createElement('textarea');
-    txt.innerHTML = html;
-    return txt.value;
+    const fragment = DOMPurify.sanitize(`${html ?? ''}`, {
+      ALLOWED_TAGS: [],
+      ALLOWED_ATTR: [],
+      RETURN_DOM_FRAGMENT: true
+    });
+    return fragment.textContent ?? '';
   };
 
   const supabase = useSupabaseClient();

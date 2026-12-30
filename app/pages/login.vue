@@ -30,8 +30,8 @@
       try {
         await User.login(supabase, location.href);
       } catch (error) {
-        console.error(error.message);
-        snackbarStore.set('error', 'Something went wrong, please try again.');
+        console.error(error);
+        snackbarStore.set('error', 'Steam sign-in failed. Please try again.');
       }
 
       loggingIn.value = false;

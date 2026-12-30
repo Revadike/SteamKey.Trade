@@ -1,6 +1,6 @@
 <script setup>
-  import { FunctionsHttpError } from '@supabase/supabase-js';
   import { useDisplay } from 'vuetify';
+  import { getErrorMessage } from '~/assets/js/errors';
 
   const { Collection, VaultEntry } = useORM();
   const authStore = useAuthStore();
@@ -87,12 +87,7 @@
       setImports(items);
     } catch (error) {
       console.error(error);
-      if (error instanceof FunctionsHttpError) {
-        const message = await error.context.json();
-        snackbarStore.set('error', message.error || message);
-      } else {
-        snackbarStore.set('error', 'An unknown error occurred while importing Steam Inventory');
-      }
+      snackbarStore.set('error', await getErrorMessage(error, 'Could not import from Steam Inventory. Please try again.'));
     } finally {
       importingSteamInventory.value = false;
     }
@@ -114,7 +109,7 @@
       const sourceItems = data?.items ?? [];
 
       if (sourceItems.length === 0) {
-        snackbarStore.set('error', 'No items found in your Barter.vg tradable collection');
+        snackbarStore.set('error', 'No items found in your Barter.vg tradable collection. Make sure your Steam account is linked on Barter.vg.');
         return;
       }
 
@@ -159,12 +154,7 @@
       setImports(items);
     } catch (error) {
       console.error(error);
-      if (error instanceof FunctionsHttpError) {
-        const message = await error.context.json();
-        snackbarStore.set('error', message.error || message);
-      } else {
-        snackbarStore.set('error', 'An unknown error occurred while importing Barter.vg');
-      }
+      snackbarStore.set('error', await getErrorMessage(error, 'Could not import from Barter.vg. Please try again.'));
     } finally {
       importingBartervg.value = false;
     }
@@ -195,7 +185,7 @@
       snackbarStore.set('success', `Imported ${items.length} apps from collection`);
     } catch (error) {
       console.error(error);
-      snackbarStore.set('error', 'Failed to import collection');
+      snackbarStore.set('error', 'Could not import apps from the selected collection. Please try again.');
     } finally {
       importingCollection.value = false;
     }
@@ -470,7 +460,7 @@
     } catch (error) {
       console.error(error);
       isLoading.value = false;
-      snackbarStore.set('error', 'An error occurred while saving vault entries');
+      snackbarStore.set('error', 'Could not save your vault entries. Please try again.');
     }
   };
 

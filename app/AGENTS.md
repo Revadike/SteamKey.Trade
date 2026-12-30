@@ -64,7 +64,8 @@ const { data: counts, refresh } = useSupabaseData('vault-counts');
 - For a new external link that should open in a new tab, call `navigateTo(url, { external: true, open: { target: '_blank' } })` from a handler in `<script setup>`. Some existing code still uses `window.open` (`TableData` row links) or a raw `<a href>` for non-HTTP schemes (`steam://` in `DialogConnectDiscord`); follow the surrounding file.
 - Protected pages: `definePageMeta({ middleware: 'authenticated' })`. Auth redirects live in `app/middleware/*`, not the Supabase module (`redirect: false`).
 - Guided tutorial: steps, copy, routes, and `data-tour` selectors live in `app/assets/js/tutorial.js`; keep them in sync when changing targeted controls or routes. Progress is `preferences.tutorialStep` (0/unset = offer, positive = step, -1 = done, -2 = skipped). Keep `driver.js` and its CSS lazy-loaded.
-- User feedback: `snackbarStore.set('success' | 'error' | 'warning' | 'info', message)` (the default type is `info`).
+- User feedback: `snackbarStore.set('success' | 'error' | 'warning' | 'info', message)` (the default type is `info`). Messages are rendered as inline markdown (sanitized), so plain URLs in them become clickable links.
+- Never pass raw or markdown-derived HTML straight to `v-html`; sanitize it with DOMPurify (`DOMPurify.sanitize`) before rendering.
 - Dialogs: use `<s-dialog>` (a `v-dialog` wrapper) and control it with `useDialog('<ref>')` (`app/composables/dialog.js`) — `open`/`close`/`toggle`, `loading`, `onSubmit` feedback and `autoOpen`. Never open a dialog during setup: Vuetify's `block` scroll strategy throws when the overlay root does not exist yet.
 - URL-backed UI state: `useSearchParam(key, default, { get, set })`.
 - Vault values are only readable while the vault is unlocked (`useVaultSecurity().isUnlocked`); handle the masked/locked state, never persist the raw password or private key, and let `useVaultSecurity()` own unlock/lock/expiry state.
@@ -112,7 +113,7 @@ Non-obvious traps:
 ### Do's
 
 - Prefer the existing data layer (see the table above) over creating a parallel fetch path.
-- Unwrap edge-function errors with `FunctionsHttpError` + `error.context.json()`, then surface a human-readable message with `snackbarStore.set('error', message)`.
+- Unwrap errors with `getErrorMessage` from `app/assets/js/errors.js` (handles `FunctionsHttpError`, `error.cause`, and generic errors), then surface a human-readable message with `snackbarStore.set('error', message)`.
 - Use the installed Vuetify 3 API natively; the deprecation traps are covered in Style above.
 - Read runtime values (`siteName`, `isProduction`) from `useRuntimeConfig().public` instead of hardcoding them.
 

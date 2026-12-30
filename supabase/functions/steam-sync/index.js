@@ -1,3 +1,4 @@
+import EResult from 'npm:steam-user/enums/EResult.js';
 import { serve } from '../_helpers/edge.js';
 import { supabaseAdmin } from '../_helpers/supabase.js';
 import { steamApiRequest, getSteamProfile } from '../_helpers/steamAPI.js';
@@ -21,7 +22,7 @@ const syncCollection = async (supabase, user, collectionType, fetchApps) => {
   }
 
   if (!collection) {
-    throw new Error(`Master ${collectionType} collection not found`);
+    throw new Error(`Could not find your master ${collectionType} collection. Please refresh and try again.`);
   }
 
   // Do not sync more than once per hour
@@ -31,7 +32,18 @@ const syncCollection = async (supabase, user, collectionType, fetchApps) => {
     throw new Error(`${name} was synchronized too recently. Please wait ${minutesRemaining} more minutes before syncing again.`);
   }
 
-  const newApps = await fetchApps();
+  let newApps;
+  try {
+    newApps = await fetchApps();
+  } catch (error) {
+    console.error(error);
+    if (error.status === 401 || error.status === 403 || error.eresult === EResult.AccessDenied) {
+      throw new Error('Your Steam profile or game details are private. Make your Steam profile public at https://steamcommunity.com/my/edit/settings and try again.', { cause: error });
+    }
+
+    throw new Error(`Could not load your Steam ${collectionType}. Please try again later.`, { cause: error });
+  }
+
   const newAppIds = newApps.map(({ appId }) => Number(appId));
 
   const syncedCollectionsApps = await Collection.getMasterCollectionsApps(
@@ -70,7 +82,8 @@ const syncCollection = async (supabase, user, collectionType, fetchApps) => {
         .eq(fields.source, Collection.enums.source.sync);
 
       if (deleteError) {
-        throw new Error(`Failed to remove apps from collection (batch ${i / batchSize + 1}): ${deleteError.message}`);
+        console.error(deleteError);
+        throw new Error(`Could not update your Steam ${collectionType}. Please try again later.`);
       }
     }
   }
@@ -92,7 +105,8 @@ const syncCollection = async (supabase, user, collectionType, fetchApps) => {
         .insert(appsToInsert);
 
       if (insertError) {
-        throw new Error(`Failed to add apps to collection (batch ${i / batchSize + 1}): ${insertError.message}`);
+        console.error(insertError);
+        throw new Error(`Could not update your Steam ${collectionType}. Please try again later.`);
       }
     }
   }

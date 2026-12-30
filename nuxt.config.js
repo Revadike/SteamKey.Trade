@@ -108,6 +108,7 @@ export default {
         'lodash/debounce',
         'uuid',
         'jsonata',
+        'dompurify',
         'markdown-it',
         'cropperjs/dist/cropper.esm',
         '@scalar/api-reference'

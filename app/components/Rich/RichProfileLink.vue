@@ -79,7 +79,10 @@
   });
 
   const errorMessage = computed(() => {
-    return userError.value?.message || statsError.value?.message || tradesError.value?.message;
+    const error = userError.value || statsError.value || tradesError.value;
+    return error?.statusCode === 404 || error?.status === 404
+      ? 'User not found'
+      : 'Unable to load profile.';
   });
 
   const { online } = storeToRefs(usePresenceStore());

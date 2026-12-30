@@ -31,7 +31,7 @@
   const dataKey = props.tradeId
     ? `trade-activities-${props.tradeId}`
     : (isLoggedIn.value ? 'my-trade-activities' : 'trade-activities');
-  const { data: activities, status, error } = useLazyAsyncData(dataKey, async () => {
+  const { data: activities, status, error, refresh: refreshActivities } = useLazyAsyncData(dataKey, async () => {
     if (props.tradeId) {
       // Single trade mode
       const tradeInstance = new Trade(supabase, props.tradeId);
@@ -204,12 +204,22 @@
           loading
           type="list-item-avatar@5"
         />
-        <p
+        <div
           v-if="error"
-          class="text-disabled font-italic"
+          class="d-flex flex-column align-center ga-3"
         >
-          An error occurred while fetching activities ({{ error.code || error.message || error.toString() }}).
-        </p>
+          <p class="text-disabled font-italic mb-0">
+            Unable to load activity right now. Please try again later.
+          </p>
+          <v-btn
+            prepend-icon="mdi-refresh"
+            size="small"
+            variant="tonal"
+            @click="refreshActivities"
+          >
+            Try again
+          </v-btn>
+        </div>
         <span
           v-if="status === 'success' && (!activities || !activities.length)"
           class="text-disabled font-italic text-center"

@@ -1,4 +1,4 @@
-import { FunctionsHttpError } from '@supabase/supabase-js';
+import { getErrorMessage } from '~/assets/js/errors';
 
 export const useSteamSync = (type) => {
   const supabase = useSupabaseClient();
@@ -29,17 +29,10 @@ export const useSteamSync = (type) => {
       await navigateTo(`/collection/${collectionId}`);
     } catch (error) {
       console.error(error);
-      let errorMsg = 'Something went wrong while synchronizing your Steam collection.';
-      if (error instanceof FunctionsHttpError) {
-        const message = await error.context.json();
-        errorMsg = message.error || message;
-      } else if (type === Collection.enums.type.wishlist) {
-        errorMsg = 'Could not synchronize your Steam Wishlist.';
-      } else if (type === Collection.enums.type.library) {
-        errorMsg = 'Could not synchronize your Steam Library.';
-      }
-
-      snackbarStore.set('error', errorMsg);
+      const fallback = type === Collection.enums.type.wishlist
+        ? 'Could not synchronize your Steam Wishlist. Please try again later.'
+        : 'Could not synchronize your Steam Library. Please try again later.';
+      snackbarStore.set('error', await getErrorMessage(error, fallback));
     }
     loading.value = false;
   };
