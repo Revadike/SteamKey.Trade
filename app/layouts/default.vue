@@ -118,6 +118,7 @@
   });
 
   const menu = computed(() => ([
+    display.xs.value && { title: 'Home', icon: 'mdi-home', to: '/' },
     isLoggedIn.value && { title: 'Vault', icon: 'mdi-safe', to: '/vault' },
     { title: 'Trades', icon: 'mdi-swap-horizontal', to: '/trades' },
     isLoggedIn.value && { title: 'Matches', icon: 'mdi-crosshairs', to: '/matches' },
@@ -133,15 +134,21 @@
     { title: 'API', icon: 'mdi-book-open-variant', to: '/docs' }
   ]).filter(Boolean));
 
+  const isChildActive = child => child.to !== '/collections' && currentRoute.value.fullPath.startsWith(child.to);
+
   const isMenuActive = (item) => {
+    if (item.to === '/') {
+      return currentRoute.value.path === '/';
+    }
+
     if (item.to === '/collections') {
-      return currentRoute.value.fullPath.startsWith('/collections') || currentRoute.value.fullPath.startsWith('/collection/');
+      return !item.children?.some(isChildActive) && (currentRoute.value.fullPath.startsWith('/collections') || currentRoute.value.fullPath.startsWith('/collection/'));
     }
 
     return currentRoute.value.fullPath.startsWith(item.to);
   };
 
-  const isChildActive = child => child.to !== '/collections' && currentRoute.value.fullPath.startsWith(child.to);
+  const { collectionsExpanded } = storeToRefs(useMenuStore());
 
   const navigationItems = computed(() => menu.value.flatMap(item => (
     isRail.value && item.children?.length ? [item, ...item.children] : [item]
@@ -239,6 +246,7 @@
           @click="menuIsActive = !menuIsActive"
         />
         <nuxt-link
+          v-if="!$vuetify.display.xs"
           class="d-block"
           to="/"
         >
@@ -354,6 +362,7 @@
     >
       <v-divider />
       <v-list
+        class="navigation-menu"
         :density="$vuetify.display.smAndDown ? 'compact' : 'default'"
         nav
       >
@@ -380,10 +389,26 @@
             <template #title>
               <span class="text-button">{{ item.title }}</span>
             </template>
+
+            <template
+              v-if="!isRail && item.children?.length"
+              #append
+            >
+              <v-btn
+                v-tooltip:end="collectionsExpanded ? 'Collapse collections' : 'Expand collections'"
+                :aria-expanded="collectionsExpanded"
+                :aria-label="collectionsExpanded ? 'Collapse collections' : 'Expand collections'"
+                :icon="collectionsExpanded ? 'mdi-chevron-up' : 'mdi-chevron-down'"
+                rounded="lg"
+                size="small"
+                variant="text"
+                @click.stop.prevent="collectionsExpanded = !collectionsExpanded"
+              />
+            </template>
           </v-list-item>
 
           <div
-            v-if="!isRail && item.children?.length"
+            v-if="!isRail && item.children?.length && collectionsExpanded"
             class="collection-menu"
             role="group"
           >
@@ -391,6 +416,7 @@
               v-for="child in item.children"
               :key="child.title"
               :active="isChildActive(child)"
+              density="compact"
               :to="child.to"
               :value="child.title"
             >
@@ -414,6 +440,7 @@
       <template #append>
         <v-divider />
         <v-list
+          class="navigation-menu"
           :density="$vuetify.display.smAndDown ? 'compact' : 'default'"
           nav
         >
@@ -595,8 +622,26 @@
     }
   }
 
+  .navigation-menu :deep(.v-list-item) {
+    --v-list-prepend-gap: 24px;
+  }
+
+  .navigation-menu :deep(.v-list-item__append .v-list-item__spacer) {
+    width: 4px;
+  }
+
   .collection-menu {
-    padding-inline-start: 16px;
+    width: 100%;
+    margin: 0;
+    background: rgba(var(--v-theme-on-surface), 0.03);
+    box-shadow:
+      inset 0px 3px 3px -2px var(--v-shadow-key-umbra-opacity, rgba(0, 0, 0, 0.2)),
+      inset 0px 3px 4px 0px var(--v-shadow-key-penumbra-opacity, rgba(0, 0, 0, 0.14)),
+      inset 0px 1px 8px 0px var(--v-shadow-key-ambient-opacity, rgba(0, 0, 0, 0.12));
+  }
+
+  .navigation-menu :deep(.collection-menu .v-list-item) {
+    padding-inline-start: 28px;
   }
 
   .logo {
