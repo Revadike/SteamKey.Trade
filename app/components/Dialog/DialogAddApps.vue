@@ -492,7 +492,7 @@
             jsonataQuery.value = 'rgOwnedApps';
             break;
           case Collection.enums.type.blacklist:
-            jsonataQuery.value = 'rgIgnoredApps';
+            jsonataQuery.value = '$keys(rgIgnoredApps)';
             break;
           default:
             jsonataQuery.value = '';

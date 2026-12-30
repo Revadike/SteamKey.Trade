@@ -553,10 +553,11 @@ export class Collection extends Entity {
    * Get all app IDs of the user master collection.
    * @param {import('@supabase/supabase-js').SupabaseClient} supabase - The Supabase client.
    * @param {string} userId - The ID of the user.
-   * @param {string} source - The source of the apps.
-   * @returns {Promise<Object[]>} The app IDs list per collection type.
+   * @param {string} [source] - The source of the apps.
+   * @param {string[]} [types] - Limit to these master collection types.
+   * @returns {Promise<Object>} The app IDs list per collection type.
    */
-  static async getMasterCollectionsApps(supabase, userId, source) {
+  static async getMasterCollectionsApps(supabase, userId, source, types) {
     if (!supabase || !userId) {
       throw new Error('Missing required parameters');
     }
@@ -568,7 +569,8 @@ export class Collection extends Entity {
     const { data, error } = await supabase
       .rpc('get_master_collections_apps', {
         p_user_id: userId,
-        p_source: source
+        p_source: source,
+        p_types: types
       })
       .single();
 

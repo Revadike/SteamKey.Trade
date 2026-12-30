@@ -15,6 +15,8 @@
 
   const getCopies = (side, appId) => side.copies[appId] || 1;
 
+  const isBlacklisted = (side, appId) => side.blacklisted?.includes(Number(appId)) ?? false;
+
   const updateCopies = (side, appId, value) => {
     emit('update:copies', side.key, appId, Math.max(1, Math.round(Number(value)) || 1));
   };
@@ -112,6 +114,7 @@
                 v-for="app in side.apps"
                 :key="app.id"
                 class="app-tile"
+                :class="{ 'app-tile--blacklisted': isBlacklisted(side, app.id) }"
               >
                 <v-btn
                   v-tooltip:top="`Remove ${app.title || `Unknown app ${app.id}`}`"
@@ -128,6 +131,17 @@
                   icon="mdi-lock"
                   size="12"
                 />
+                <div
+                  v-if="isBlacklisted(side, app.id)"
+                  v-tooltip:top="`${app.title || `Unknown app ${app.id}`} is blacklisted, please remove`"
+                  class="app-tile__blacklist"
+                >
+                  <v-icon
+                    icon="mdi-block-helper"
+                    size="18"
+                  />
+                  <span>Blacklisted</span>
+                </div>
                 <nuxt-link
                   class="app-tile__media d-block"
                   rel="noopener"
@@ -339,6 +353,40 @@
         opacity: 1;
       }
     }
+
+    &--blacklisted {
+      border-color: rgb(var(--v-theme-error));
+      box-shadow: 0 0 0 1px rgb(var(--v-theme-error));
+
+      &:hover,
+      &:focus-within {
+        box-shadow: 0 0 0 1px rgb(var(--v-theme-error)), 0 2px 10px rgba(0, 0, 0, 0.3);
+      }
+
+      .app-tile__remove {
+        color: rgb(var(--v-theme-error));
+        opacity: 1;
+      }
+    }
+  }
+
+  .app-tile__blacklist {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    background: rgba(var(--v-theme-error), 0.82);
+    color: rgb(var(--v-theme-on-error));
+    cursor: not-allowed;
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    user-select: none;
   }
 
   .app-tile__media {

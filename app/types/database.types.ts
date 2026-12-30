@@ -1478,6 +1478,7 @@ export type Database = {
       get_master_collections_apps: {
         Args: {
           p_source?: Database['public']['Enums']['collection_apps_source']
+          p_types?: Database['public']['Enums']['collection_type'][]
           p_user_id: string
         }
         Returns: {

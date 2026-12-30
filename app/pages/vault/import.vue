@@ -412,7 +412,13 @@
         const appids = [...new Set(linkedImports.flatMap(item => item.appids?.length ? item.appids : [parseInt(item.appid)]))];
         tradelistCount = appids.length;
         const collection = await Collection.getMasterTradelist(supabase, user.id);
-        const existingAppids = await Collection.getMasterCollectionsApps(supabase, user.id).then(({ tradelist }) => tradelist || []);
+        const existingApps = await Collection.getMasterCollectionsApps(
+          supabase,
+          user.id,
+          null,
+          [Collection.enums.type.tradelist]
+        );
+        const existingAppids = existingApps?.tradelist || [];
         const newAppids = appids.filter(appid => !existingAppids.includes(appid));
         if (newAppids.length > 0) {
           await collection.addApps(newAppids, Collection.enums.source.sync);

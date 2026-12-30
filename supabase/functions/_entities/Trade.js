@@ -390,7 +390,7 @@ export class Trade extends Entity {
    *
    * @param {Array<Object>} apps - An array of app objects to set for the trade.
    * @param {boolean} [onlyUpdate=false] - If true, only updates existing apps without inserting new ones. Useful to bypass insert RLS.
-   * @param {boolean} [replace=false] - If true, deletes all existing apps before inserting new ones.
+   * @param {boolean} [replace=false] - If true, upserts the new apps first, then removes any existing apps that are no longer present.
    * @returns {Promise<boolean>} A promise that resolves to true if the apps were set successfully.
    * @throws Will throw an error if the Supabase query fails.
    */
@@ -415,15 +415,18 @@ export class Trade extends Entity {
         }
       }));
     } else {
+      let existing = [];
       if (replace) {
-        const { error } = await this._client
+        const { data, error } = await this._client
           .from(table)
-          .delete()
+          .select(`${fields.userId}, ${fields.appId}`)
           .eq(fields.tradeId, this.id);
 
         if (error) {
           throw error;
         }
+
+        existing = data || [];
       }
 
       const { error } = await this._client
@@ -432,6 +435,29 @@ export class Trade extends Entity {
 
       if (error) {
         throw error;
+      }
+
+      if (replace) {
+        const keptKeys = new Set(records.map(record => `${record[fields.userId]}:${record[fields.appId]}`));
+        const removedByUser = existing
+          .filter(row => !keptKeys.has(`${row[fields.userId]}:${row[fields.appId]}`))
+          .reduce((acc, row) => {
+            (acc[row[fields.userId]] ||= []).push(row[fields.appId]);
+            return acc;
+          }, {});
+
+        for (const [userId, appIds] of Object.entries(removedByUser)) {
+          const { error: deleteError } = await this._client
+            .from(table)
+            .delete()
+            .eq(fields.tradeId, this.id)
+            .eq(fields.userId, userId)
+            .in(fields.appId, appIds);
+
+          if (deleteError) {
+            throw deleteError;
+          }
+        }
       }
     }
 

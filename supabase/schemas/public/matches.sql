@@ -1,4 +1,5 @@
--- Pre-flattened public tradelist and wishlist app IDs per user for instant matching
+-- Pre-flattened public tradelist and wishlist app IDs per user for instant matching,
+-- with each user's blacklist hierarchy excluded
 create table matches (
   user_id uuid primary key references users(id) on delete cascade,
   tradelist integer[] not null default array[]::integer[],
@@ -8,13 +9,13 @@ create table matches (
   updated_at timestamptz default now()
 );
 
-comment on table matches is 'Flattened, sorted, deduplicated public tradelist and wishlist app IDs per user for instant matching';
+comment on table matches is 'Flattened, sorted, deduplicated public tradelist and wishlist app IDs per user (excluding blacklist) for instant matching';
 
 comment on column matches.user_id is 'User owning the flattened match sets';
-comment on column matches.tradelist is 'Sorted, deduplicated public tradelist AppIDs';
-comment on column matches.wishlist is 'Sorted, deduplicated public wishlist AppIDs';
-comment on column matches.tradelist_count is 'Number of public tradelist AppIDs';
-comment on column matches.wishlist_count is 'Number of public wishlist AppIDs';
+comment on column matches.tradelist is 'Sorted, deduplicated public tradelist AppIDs excluding blacklist';
+comment on column matches.wishlist is 'Sorted, deduplicated public wishlist AppIDs excluding blacklist';
+comment on column matches.tradelist_count is 'Number of effective public tradelist AppIDs';
+comment on column matches.wishlist_count is 'Number of effective public wishlist AppIDs';
 comment on column matches.updated_at is 'When the matches row was last updated';
 
 create index matches_tradelist_gin_idx
@@ -45,14 +46,30 @@ set search_path = ''
 as $$
 declare
   v_apps integer[];
+  v_blacklist integer[];
 begin
-  if p_user_id is null or p_type not in ('tradelist', 'wishlist') then
+  if p_user_id is null or p_type not in ('tradelist', 'wishlist', 'blacklist') then
     return;
   end if;
 
   if not exists (select 1 from public.users u where u.id = p_user_id) then
     return;
   end if;
+
+  if p_type = 'blacklist' then
+    perform public.refresh_user_matches(p_user_id, 'tradelist');
+    perform public.refresh_user_matches(p_user_id, 'wishlist');
+    return;
+  end if;
+
+  select coalesce(array_agg(b.app_id::integer order by b.app_id::integer), array[]::integer[])
+  into v_blacklist
+  from json_array_elements_text(coalesce((
+    select blacklist from public.get_master_collections_apps(
+      p_user_id,
+      p_types => array['blacklist'::public.collection_type]
+    )
+  ), '[]'::json)) as b(app_id);
 
   with recursive hierarchy as (
     select c.id, array[c.id]::text[] as path
@@ -80,7 +97,8 @@ begin
   )
   into v_apps
   from distinct_collections dc
-  inner join public.collection_apps ca on ca.collection_id = dc.id;
+  inner join public.collection_apps ca on ca.collection_id = dc.id
+  where not ca.app_id = any(v_blacklist);
 
   if p_type = 'tradelist' then
     insert into public.matches (user_id, tradelist, updated_at)
@@ -100,7 +118,7 @@ begin
 end;
 $$ language plpgsql security definer;
 
-comment on function refresh_user_matches(uuid, public.collection_type) is 'Recompute a user''s flattened public tradelist or wishlist matches';
+comment on function refresh_user_matches(uuid, public.collection_type) is 'Recompute a user''s flattened public tradelist or wishlist matches excluding blacklist';
 
 revoke execute on function public.refresh_user_matches(uuid, public.collection_type) from public, anon, authenticated;
 
@@ -135,14 +153,14 @@ begin
     from ancestors a
     where a.master = true
       and a.user_id is not null
-      and a.type in ('tradelist', 'wishlist')
+      and a.type in ('tradelist', 'wishlist', 'blacklist')
   loop
     perform public.refresh_user_matches(v_target.user_id, v_target.type);
   end loop;
 end;
 $$ language plpgsql security definer;
 
-comment on function refresh_user_matches_for_collections(text[]) is 'Refresh master tradelist and wishlist matches for owners of the given collections';
+comment on function refresh_user_matches_for_collections(text[]) is 'Refresh matches for owners of the given tradelist, wishlist, or blacklist collections';
 
 revoke execute on function public.refresh_user_matches_for_collections(text[]) from public, anon, authenticated;
 
@@ -158,6 +176,18 @@ returns void
 set search_path = ''
 as $$
 begin
+  if p_is_insert then
+    p_app_ids := p_app_ids operator(extensions.-) coalesce((
+      select array_agg(b.app_id::integer)
+      from json_array_elements_text(coalesce((
+        select blacklist from public.get_master_collections_apps(
+          p_user_id,
+          p_types => array['blacklist'::public.collection_type]
+        )
+      ), '[]'::json)) as b(app_id)
+    ), array[]::integer[]);
+  end if;
+
   if p_type = 'tradelist' then
     if p_is_insert then
       update public.matches m
@@ -230,10 +260,7 @@ begin
       else
         perform public.refresh_user_matches(v_rec.user_id, v_rec.type);
       end if;
-    elsif exists (
-      select 1 from public.collection_relations rel
-      where rel.collection_id = v_rec.collection_id
-    ) then
+    elsif not v_rec.is_public_master then
       v_non_master_ids := array_append(v_non_master_ids, v_rec.collection_id);
     end if;
   end loop;
@@ -288,10 +315,7 @@ begin
       else
         perform public.refresh_user_matches(v_rec.user_id, v_rec.type);
       end if;
-    elsif exists (
-      select 1 from public.collection_relations rel
-      where rel.collection_id = v_rec.collection_id
-    ) then
+    elsif not v_rec.is_public_master then
       v_non_master_ids := array_append(v_non_master_ids, v_rec.collection_id);
     end if;
   end loop;
@@ -403,14 +427,14 @@ set search_path = ''
 as $$
 begin
   if tg_op = 'INSERT' then
-    if new.master = true and new.user_id is not null and new.type in ('tradelist', 'wishlist') then
+    if new.master = true and new.user_id is not null and new.type in ('tradelist', 'wishlist', 'blacklist') then
       perform public.refresh_user_matches(new.user_id, new.type);
     end if;
     return null;
   end if;
 
   if tg_op = 'DELETE' then
-    if old.master = true and old.user_id is not null and old.type in ('tradelist', 'wishlist') then
+    if old.master = true and old.user_id is not null and old.type in ('tradelist', 'wishlist', 'blacklist') then
       perform public.refresh_user_matches(old.user_id, old.type);
     end if;
     return null;
@@ -418,10 +442,10 @@ begin
 
   if tg_op = 'UPDATE' then
     if old.master is distinct from new.master or old.type is distinct from new.type then
-      if old.user_id is not null and old.type in ('tradelist', 'wishlist') then
+      if old.user_id is not null and old.type in ('tradelist', 'wishlist', 'blacklist') then
         perform public.refresh_user_matches(old.user_id, old.type);
       end if;
-      if new.user_id is not null and new.type in ('tradelist', 'wishlist') then
+      if new.user_id is not null and new.type in ('tradelist', 'wishlist', 'blacklist') then
         perform public.refresh_user_matches(new.user_id, new.type);
       end if;
     end if;
@@ -440,7 +464,7 @@ comment on function collections_refresh_matches() is 'Refresh matches when colle
 create trigger collections_after_insert_matches
 after insert on collections
 for each row
-when (new.master = true and new.user_id is not null and new.type in ('tradelist', 'wishlist'))
+when (new.master = true and new.user_id is not null and new.type in ('tradelist', 'wishlist', 'blacklist'))
 execute function collections_refresh_matches();
 
 create trigger collections_after_update_matches
@@ -451,7 +475,7 @@ execute function collections_refresh_matches();
 create trigger collections_after_delete_matches
 after delete on collections
 for each row
-when (old.master = true and old.user_id is not null and old.type in ('tradelist', 'wishlist'))
+when (old.master = true and old.user_id is not null and old.type in ('tradelist', 'wishlist', 'blacklist'))
 execute function collections_refresh_matches();
 
 -- Initialize an empty matches row when a new user profile is created
@@ -535,6 +559,7 @@ declare
   v_is_master_wishlist boolean := false;
   v_my_tradelist integer[] := array[]::integer[];
   v_my_wishlist integer[] := array[]::integer[];
+  v_my_blacklist integer[] := array[]::integer[];
   v_candidate_ids uuid[];
 begin
   if v_caller_id is null then
@@ -552,6 +577,15 @@ begin
 
   v_my_tradelist := coalesce(v_my_tradelist, array[]::integer[]);
   v_my_wishlist := coalesce(v_my_wishlist, array[]::integer[]);
+  v_my_blacklist := coalesce((
+    select array_agg(b.app_id::integer order by b.app_id::integer)
+    from json_array_elements_text(coalesce((
+      select blacklist from public.get_master_collections_apps(
+        v_caller_id,
+        p_types => array['blacklist'::public.collection_type]
+      )
+    ), '[]'::json)) as b(app_id)
+  ), array[]::integer[]);
 
   -- Optional custom wishlist / collection selection (obeys caller RLS via security invoker)
   if v_wishlist_collection_id is not null then
@@ -589,6 +623,13 @@ begin
       from distinct_custom dc
       inner join public.collection_apps ca on ca.collection_id = dc.id;
     end if;
+  end if;
+
+  v_my_wishlist := v_my_wishlist operator(extensions.-) v_my_blacklist;
+
+  if (p_have_app_id is not null and p_have_app_id = any(v_my_blacklist))
+    or (p_want_app_id is not null and p_want_app_id = any(v_my_blacklist)) then
+    return;
   end if;
 
   -- Merge implied dual game filters so searching a game not yet saved in your
@@ -876,7 +917,7 @@ begin
 end;
 $$ language plpgsql stable security invoker;
 
-comment on function find_matches(text, integer, integer, uuid, text, public.country_code[], boolean, text, integer, integer) is 'Find trading partners and their matching apps with filters, sorting, and pagination';
+comment on function find_matches(text, integer, integer, uuid, text, public.country_code[], boolean, text, integer, integer) is 'Find trading partners and their matching apps with filters, sorting, pagination, and blacklist exclusion';
 
 revoke execute on function public.find_matches(text, integer, integer, uuid, text, public.country_code[], boolean, text, integer, integer) from public, anon;
 grant execute on function public.find_matches(text, integer, integer, uuid, text, public.country_code[], boolean, text, integer, integer) to authenticated, service_role;

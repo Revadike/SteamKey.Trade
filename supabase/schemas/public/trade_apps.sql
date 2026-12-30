@@ -180,7 +180,44 @@ $$ language plpgsql;
 
 comment on function trade_apps_validate_updates() is 'Validate immutable trade app fields and participant updates';
 
+-- Prevent adding an app that the other trade participant has blacklisted.
+-- AFTER insert avoids revalidating existing rows when an upsert updates selection.
+create or replace function trade_apps_validate_blacklist()
+returns trigger
+set search_path = ''
+as $$
+begin
+  if exists (
+    select 1
+    from public.trades t
+    cross join lateral public.get_master_collections_apps(
+      case
+        when t.sender_id = new.user_id then t.receiver_id
+        when t.receiver_id = new.user_id then t.sender_id
+      end,
+      p_types => array['blacklist'::public.collection_type]
+    ) apps
+    cross join lateral json_array_elements_text(coalesce(apps.blacklist, '[]'::json)) as b(app_id)
+    where t.id = new.trade_id
+      and b.app_id::integer = new.app_id
+  ) then
+    raise exception 'One or more offered apps are blacklisted by the other trade participant';
+  end if;
+
+  return null;
+end;
+$$ language plpgsql security definer;
+
+comment on function trade_apps_validate_blacklist() is 'Reject trade apps blacklisted by the other trade participant';
+
+revoke execute on function public.trade_apps_validate_blacklist() from public, anon, authenticated;
+
 -- Create triggers
+create trigger trade_apps_validate_blacklist_trigger
+after insert on trade_apps
+for each row
+execute function trade_apps_validate_blacklist();
+
 create trigger trade_apps_ensure_app_exists
 before insert on trade_apps
 for each row

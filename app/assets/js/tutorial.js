@@ -226,7 +226,7 @@ const TUTORIAL_STEPS = Object.freeze([
     route: '/trade/new',
     selector: '[data-tour="trade-builder"]',
     title: 'Pick games',
-    description: 'Pick at least one game on each side. Switch tabs to see both tradelists.',
+    description: 'Pick at least one game on each side. Switch tabs for both tradelists; blacklisted apps are hidden.',
     instruction: 'Pick a game from each side to continue.',
     allowPageInteraction: true,
     events: { 'apps-ready': TUTORIAL_STEP.TRADE_OFFER },

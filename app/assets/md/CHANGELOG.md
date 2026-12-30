@@ -2,6 +2,8 @@
 
 * Copy apps from any collection into a new or existing collection
 * Grouped unread message notifications per trade
+* Apps on your blacklist are no longer matched or offered to you in trades
+* Importing your blacklist from Steam's dynamic store now selects ignored apps correctly
 
 ## December 29, 2026
 

@@ -34,8 +34,18 @@ const syncCollection = async (supabase, user, collectionType, fetchApps) => {
   const newApps = await fetchApps();
   const newAppIds = newApps.map(({ appId }) => Number(appId));
 
-  const syncedCollectionsApps = await Collection.getMasterCollectionsApps(supabase, user.id, Collection.enums.source.sync);
-  const collectionsApps = await Collection.getMasterCollectionsApps(supabase, user.id);
+  const syncedCollectionsApps = await Collection.getMasterCollectionsApps(
+    supabase,
+    user.id,
+    Collection.enums.source.sync,
+    [collectionType]
+  );
+  const collectionsApps = await Collection.getMasterCollectionsApps(
+    supabase,
+    user.id,
+    null,
+    [collectionType]
+  );
   const existingSyncedApps = syncedCollectionsApps?.[collectionType] || [];
   const existingApps = collectionsApps?.[collectionType] || [];
 

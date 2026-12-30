@@ -206,6 +206,43 @@
     return quickFilters;
   };
 
+  const partnerBlacklistApps = ref({ sender: [], receiver: [] });
+
+  const loadPartnerBlacklist = async (partnerId) => {
+    if (!partnerId) {
+      return [];
+    }
+
+    const apps = await Collection.getMasterCollectionsApps(
+      supabase,
+      partnerId,
+      null,
+      [Collection.enums.type.blacklist]
+    );
+
+    return (apps?.blacklist || []).map(Number);
+  };
+
+  watch(
+    () => [users.value.sender, users.value.receiver],
+    async ([senderId, receiverId]) => {
+      try {
+        partnerBlacklistApps.value = {
+          sender: await loadPartnerBlacklist(receiverId),
+          receiver: await loadPartnerBlacklist(senderId)
+        };
+      } catch (error) {
+        console.error(error);
+      }
+    },
+    { immediate: true }
+  );
+
+  const hasBlacklistedSelection = computed(() => sides.some((side) => {
+    const blacklist = new Set(partnerBlacklistApps.value[side]);
+    return selectedApps.value[side].some(app => blacklist.has(Number(app.id)));
+  }));
+
   // If apps are connected to a vault entry, headless mode is enabled
   const headless = ref(false);
 
@@ -275,6 +312,7 @@
   const offerSides = computed(() => sides.map(side => ({
     key: side,
     apps: selectedApps.value[side],
+    blacklisted: partnerBlacklistApps.value[side],
     mandatory: mandatoryApps.value[side].map(({ id }) => id),
     copies: Object.fromEntries(tradeAppsForm[side].map(({ appId, total }) => [appId, total])),
     total: tradeForm[`${side}Total`],
@@ -494,6 +532,11 @@
     }
 
     try {
+      if (hasBlacklistedSelection.value) {
+        snackbarStore.set('warning', 'Remove apps on the other trader\'s blacklist from this offer');
+        return;
+      }
+
       tradeForm.status = Trade.enums.status.pending;
 
       const instance = new Trade(tradeForm.id);
@@ -503,7 +546,15 @@
 
       const savedInstance = await instance.save();
 
-      await savedInstance.setApps([...tradeAppsForm.sender, ...tradeAppsForm.receiver], false, true);
+      try {
+        await savedInstance.setApps([...tradeAppsForm.sender, ...tradeAppsForm.receiver], false, true);
+      } catch (error) {
+        if (!tradeForm.id) {
+          await savedInstance.delete().catch(console.error);
+        }
+
+        throw error;
+      }
 
       // decline original trade if countered
       if (props.counterId && tradeForm.originalId) {
@@ -696,6 +747,7 @@
                     v-model="selectedApps[tab]"
                     v-model:mandatory="mandatoryApps[tab]"
                     class="flex-grow-1"
+                    :exclude-apps="partnerBlacklistApps[tab]"
                     :only-collections="selectedCollections[tab]"
                     :quick-filters="getQuickFilters(tab)"
                     show-select

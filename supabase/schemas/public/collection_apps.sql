@@ -98,7 +98,8 @@ comment on function get_tradelist_collection_ids(uuid) is 'Return a user''s mast
 -- Create function to get all apps in a user's master collections
 create or replace function get_master_collections_apps(
   p_user_id uuid,
-  p_source collection_apps_source default null
+  p_source collection_apps_source default null,
+  p_types collection_type[] default null
 )
 returns table (
   tradelist json,
@@ -115,6 +116,7 @@ with recursive collection_hierarchy as (
   where user_id = p_user_id
     and master = true
     and type in ('tradelist', 'wishlist', 'library', 'blacklist')
+    and (p_types is null or type = any(p_types))
 
   union all
 
@@ -139,7 +141,7 @@ select
      and (p_source is null or source = p_source)) as blacklist;
 $$ language sql stable security invoker;
 
-comment on function get_master_collections_apps(uuid, public.collection_apps_source) is 'Return app IDs grouped by a user''s master tradelist, wishlist, library, and blacklist';
+comment on function get_master_collections_apps(uuid, public.collection_apps_source, public.collection_type[]) is 'Return app IDs grouped by a user''s master tradelist, wishlist, library, and blacklist, optionally limited to p_types';
 
 -- Get apps filtered by collection inclusion/exclusion rules.
 -- Runs with caller privileges so RLS controls collection and collection_apps visibility.
