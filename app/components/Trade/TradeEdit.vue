@@ -1,4 +1,6 @@
 <script setup>
+  import debounce from 'lodash/debounce';
+
   const props = defineProps({
     id: {
       type: String,
@@ -216,59 +218,70 @@
     return quickFilters;
   };
 
-  const partnerBlacklistApps = ref({ sender: [], receiver: [] });
-  const selectedAppIds = computed(() => ({
-    sender: [...new Set((selectedApps.value.sender || []).map(app => Number(app.id)))].sort((a, b) => a - b),
-    receiver: [...new Set((selectedApps.value.receiver || []).map(app => Number(app.id)))].sort((a, b) => a - b)
+  const quickFilters = computed(() => ({
+    sender: getQuickFilters('sender'),
+    receiver: getQuickFilters('receiver')
   }));
 
+  const partnerBlacklist = shallowRef({ sender: new Set(), receiver: new Set() });
   let blacklistRequestId = 0;
 
-  const loadPartnerBlacklist = async (partnerId, appIds) => {
-    if (!partnerId || !appIds?.length) {
-      return [];
+  const fetchPartnerBlacklist = async () => {
+    const requestId = ++blacklistRequestId;
+    try {
+      const [sender, receiver] = await Promise.all(sides.map(async (side) => {
+        const partnerId = users.value[getPartnerSide(side)];
+        const appIds = [...new Set(selectedApps.value[side].map(({ id }) => Number(id)))];
+        if (!partnerId || !appIds.length) {
+          return [];
+        }
+
+        const apps = await Collection.getMasterCollectionsApps(
+          supabase,
+          partnerId,
+          null,
+          [Collection.enums.type.blacklist],
+          appIds
+        );
+        return (apps?.blacklist || []).map(Number);
+      }));
+      if (requestId === blacklistRequestId) {
+        partnerBlacklist.value = { sender: new Set(sender), receiver: new Set(receiver) };
+      }
+    } catch (error) {
+      console.error(error);
     }
+  };
 
-    const apps = await Collection.getMasterCollectionsApps(
-      supabase,
-      partnerId,
-      null,
-      [Collection.enums.type.blacklist],
-      appIds
-    );
+  const schedulePartnerBlacklist = debounce(fetchPartnerBlacklist, 250);
 
-    return (apps?.blacklist || []).map(Number);
+  const flushPartnerBlacklist = async () => {
+    schedulePartnerBlacklist.cancel();
+    await fetchPartnerBlacklist();
   };
 
   watch(
-    () => [
-      users.value.sender,
-      users.value.receiver,
-      selectedAppIds.value.sender.join(','),
-      selectedAppIds.value.receiver.join(',')
+    [
+      () => users.value.sender,
+      () => users.value.receiver,
+      () => selectedApps.value.sender,
+      () => selectedApps.value.receiver
     ],
-    async () => {
-      const requestId = ++blacklistRequestId;
-      try {
-        const [senderBlacklistApps, receiverBlacklistApps] = await Promise.all([
-          loadPartnerBlacklist(users.value.receiver, selectedAppIds.value.sender),
-          loadPartnerBlacklist(users.value.sender, selectedAppIds.value.receiver)
-        ]);
-        if (requestId === blacklistRequestId) {
-          partnerBlacklistApps.value = {
-            sender: senderBlacklistApps,
-            receiver: receiverBlacklistApps
-          };
-        }
-      } catch (error) {
-        console.error(error);
-      }
+    () => {
+      blacklistRequestId++;
+      schedulePartnerBlacklist();
     },
     { immediate: true }
   );
 
+  watch([() => users.value.sender, () => users.value.receiver], () => {
+    partnerBlacklist.value = { sender: new Set(), receiver: new Set() };
+  });
+
+  onBeforeUnmount(schedulePartnerBlacklist.cancel);
+
   const hasBlacklistedSelection = computed(() => sides.some((side) => {
-    const blacklist = new Set(partnerBlacklistApps.value[side]);
+    const blacklist = partnerBlacklist.value[side];
     return selectedApps.value[side].some(app => blacklist.has(Number(app.id)));
   }));
 
@@ -337,13 +350,20 @@
     }
   };
 
+  const getMandatoryIdSet = side => new Set(mandatoryApps.value[side].map(({ id }) => Number(id)));
+
   // Everything the offer shape card needs to render both sides
+  const tradeAppTotalMaps = computed(() => ({
+    sender: new Map(tradeAppsForm.sender.map(({ appId, total }) => [Number(appId), total || 1])),
+    receiver: new Map(tradeAppsForm.receiver.map(({ appId, total }) => [Number(appId), total || 1]))
+  }));
+
   const offerSides = computed(() => sides.map(side => ({
     key: side,
     apps: selectedApps.value[side],
-    blacklisted: partnerBlacklistApps.value[side],
-    mandatory: mandatoryApps.value[side].map(({ id }) => id),
-    copies: Object.fromEntries(tradeAppsForm[side].map(({ appId, total }) => [appId, total])),
+    blacklisted: partnerBlacklist.value[side],
+    mandatory: getMandatoryIdSet(side),
+    copies: tradeAppTotalMaps.value[side],
     total: tradeForm[`${side}Total`],
     ...totalRanges.value[side]
   })));
@@ -446,51 +466,81 @@
 
       appliedSelectionKey = selectionKey;
 
-      const allIds = [...new Set([...senderIds, ...receiverIds])];
+      const senderIdSet = new Set(senderIds.map(Number));
+      const receiverIdSet = new Set(receiverIds.map(Number));
+      const allIds = [...new Set([...senderIdSet, ...receiverIdSet])];
       const appInstances = await App.get(supabase, allIds);
 
       const allApps = appInstances.map(instance => App.toDB(instance.toObject()));
+      const existingSenderIds = new Set(selectedApps.value.sender.map(app => Number(app.id)));
+      const existingReceiverIds = new Set(selectedApps.value.receiver.map(app => Number(app.id)));
 
       selectedApps.value.sender = selectedApps.value.sender.concat(
-        allApps.filter(app =>
-          senderIds.includes(app.id)
-          && !selectedApps.value.sender.some(selectedApp => selectedApp.id === app.id)
-        )
+        allApps.filter(app => senderIdSet.has(Number(app.id)) && !existingSenderIds.has(Number(app.id)))
       );
 
       selectedApps.value.receiver = selectedApps.value.receiver.concat(
-        allApps.filter(app =>
-          receiverIds.includes(app.id)
-          && !selectedApps.value.receiver.some(selectedApp => selectedApp.id === app.id)
-        )
+        allApps.filter(app => receiverIdSet.has(Number(app.id)) && !existingReceiverIds.has(Number(app.id)))
       );
     },
     { immediate: true, deep: true }
   );
 
+  const reconcileTradeApps = (side) => {
+    const existing = new Map(tradeAppsForm[side].map(tradeApp => [Number(tradeApp.appId), tradeApp]));
+    const mandatoryIds = getMandatoryIdSet(side);
+    const userId = side === 'sender' ? users.value.sender : users.value.receiver;
+
+    tradeAppsForm[side] = selectedApps.value[side].map((app) => {
+      const appId = Number(app.id);
+      const existingTradeApp = existing.get(appId);
+
+      if (existingTradeApp) {
+        existingTradeApp.appId = appId;
+        existingTradeApp.collectionId = existingTradeApp.collectionId || app.collection?.collectionId || selectedCollections.value?.[side]?.[0] || null;
+        existingTradeApp.vaultEntries = existingTradeApp.vaultEntries || [];
+        existingTradeApp.userId = userId;
+        existingTradeApp.mandatory = mandatoryIds.has(appId);
+        existingTradeApp.selected = false;
+        return existingTradeApp;
+      }
+
+      return {
+        appId,
+        collectionId: app.collection?.collectionId || selectedCollections.value?.[side]?.[0] || null,
+        vaultEntries: [],
+        userId,
+        mandatory: mandatoryIds.has(appId),
+        selected: false,
+        total: 1
+      };
+    });
+
+    syncTotal(side);
+  };
+
   watch(
-    () => selectedApps.value,
+    [() => selectedApps.value.sender, () => selectedApps.value.receiver],
     () => {
       for (const side of sides) {
-        syncTotal(side);
-
-        const apps = [];
-        for (const app of selectedApps.value[side]) {
-          const existingTradeApp = tradeAppsForm[side].find(tradeApp => tradeApp.appId === app.id) || {};
-          apps.push({
-            appId: app.id,
-            collectionId: existingTradeApp.collectionId || app.collection?.collectionId || selectedCollections.value?.[side]?.[0] || null,
-            vaultEntries: existingTradeApp.vaultEntries || [],
-            userId: side === 'sender' ? users.value.sender : users.value.receiver,
-            mandatory: mandatoryApps.value[side].some(({ id }) => id === app.id),
-            selected: false,
-            total: existingTradeApp.total || 1
-          });
-        }
-        tradeAppsForm[side] = apps;
+        reconcileTradeApps(side);
       }
-    },
-    { deep: true }
+    }
+  );
+
+  watch(
+    [() => mandatoryApps.value.sender, () => mandatoryApps.value.receiver],
+    () => {
+      for (const side of sides) {
+        const mandatoryIds = getMandatoryIdSet(side);
+        for (const tradeApp of tradeAppsForm[side]) {
+          const mandatory = mandatoryIds.has(Number(tradeApp.appId));
+          if (tradeApp.mandatory !== mandatory) {
+            tradeApp.mandatory = mandatory;
+          }
+        }
+      }
+    }
   );
 
   watch(() => users.value, async () => {
@@ -561,6 +611,8 @@
     }
 
     try {
+      await flushPartnerBlacklist();
+
       if (hasBlacklistedSelection.value) {
         snackbarStore.set('warning', 'Remove apps on the other trader\'s blacklist from this offer');
         return;
@@ -615,9 +667,9 @@
   // Calculate total market value for each side
   const calculateTotalMarketValue = (side) => {
     const apps = selectedApps.value[side] || [];
+    const totals = tradeAppTotalMaps.value[side];
     return apps.reduce((sum, app) => {
-      const tradeApp = tradeAppsForm[side]?.find(ta => ta.appId === app.id);
-      const quantity = tradeApp?.total || 1;
+      const quantity = totals.get(Number(app.id)) || 1;
       const price = app[App.fields.marketPrice] || 0;
       return sum + price * quantity;
     }, 0);
@@ -732,7 +784,7 @@
             </div>
             <v-window
               v-model="currentSide"
-              class="fill-height"
+              class="fill-height trade-window"
             >
               <v-window-item
                 v-for="tab in sides"
@@ -778,7 +830,7 @@
                     class="flex-grow-1"
                     :exclude-collections="partnerBlacklistCollections[tab]"
                     :only-collections="selectedCollections[tab]"
-                    :quick-filters="getQuickFilters(tab)"
+                    :quick-filters="quickFilters[tab]"
                     show-select
                   />
                 </v-container>
@@ -884,6 +936,13 @@
     ::v-deep(.v-btn--disabled) {
       opacity: inherit;
       pointer-events: inherit;
+    }
+  }
+
+  // Absolute flex window items misplace the zoomed data table during the slide transition.
+  .trade-window {
+    ::v-deep(.v-window-item) {
+      display: block;
     }
   }
 </style>

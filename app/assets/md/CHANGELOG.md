@@ -1,6 +1,7 @@
 ## December 31, 2026
 
 * Fixed Select all duplicating preselected apps in trades
+* Keep trade creation smooth when selecting large amounts of games
 
 ## December 30, 2026
 

@@ -16,7 +16,9 @@
   const { App, Collection, VaultEntry } = useORM();
   const supabase = useSupabaseClient();
   const { preferences, isLoggedIn, user } = storeToRefs(useAuthStore());
-  const { inLibrary, inWishlist, inBlacklist, inTradelist } = useCollectionsStore();
+  const collectionsStore = useCollectionsStore();
+  const { inLibrary, inWishlist, inBlacklist, inTradelist } = collectionsStore;
+  const { revision: collectionsRevision } = storeToRefs(collectionsStore);
   const { data: ownMasterCollections } = useSupabaseData('master-collections', { userId: () => user.value?.id });
 
   const table = ref(null);
@@ -238,12 +240,21 @@
     nextTick(() => tagDialog.value?.open());
   };
 
-  const isSelected = id => !!selected.value.find(v => v.id.toString() === id.toString());
-  const isMandatory = id => !!mandatory.value.find(v => v.id.toString() === id.toString());
+  const selectedIds = computed(() => new Set((selected.value || []).map(v => Number(v.id ?? v))));
+  const mandatoryIds = computed(() => new Set((mandatory.value || []).map(v => Number(v.id ?? v))));
+  const isSelected = id => selectedIds.value.has(Number(id));
+  const isMandatory = id => mandatoryIds.value.has(Number(id));
 
   // workaround for mandatory items not always being removed from selected (e.g. through using selectAll)
   watch(() => selected.value, () => {
-    mandatory.value = mandatory.value.filter(item => isSelected(item.id));
+    if (!mandatory.value.length) {
+      return;
+    }
+
+    const next = mandatory.value.filter(item => selectedIds.value.has(Number(item.id)));
+    if (next.length !== mandatory.value.length) {
+      mandatory.value = next;
+    }
   });
 
   const select = (item) => {
@@ -251,16 +262,17 @@
       return;
     }
 
-    const { id } = item;
+    const id = Number(item.id);
+    const selectedItem = isSelected(id);
+    const mandatoryItem = isMandatory(id);
 
     // toggle between selected and unselected (mandatory stays locked)
     if (props.noMandatory) {
       // if the item is selected and not mandatory, remove it from selected
-      if (isSelected(id) && !isMandatory(id)) {
-        const index = selected.value.findIndex(v => v.id.toString() === id.toString());
-        selected.value.splice(index, 1);
+      if (selectedItem && !mandatoryItem) {
+        selected.value.splice(selected.value.findIndex(v => Number(v.id) === id), 1);
         // if the item is not selected, add it to selected (only if not max selection)
-      } else if (!isSelected(id)) {
+      } else if (!selectedItem) {
         if (props.maxSelection && selected.value.length >= props.maxSelection) {
           return;
         }
@@ -270,21 +282,18 @@
       // cycle through selected, mandatory and unselected
     } else {
       // if the item is selected and not mandatory, remove it from selected
-      if (!isSelected(id)) {
-        if (isMandatory(id)) {
-          const index = mandatory.value.findIndex(v => v.id.toString() === id.toString());
-          mandatory.value.splice(index, 1);
+      if (!selectedItem) {
+        if (mandatoryItem) {
+          mandatory.value.splice(mandatory.value.findIndex(v => Number(v.id) === id), 1);
         }
         if (props.maxSelection !== null && selected.value.length >= props.maxSelection) {
           return;
         }
 
         selected.value.push(item);
-      } else if (isMandatory(id)) {
-        const selectedIndex = selected.value.findIndex(v => v.id.toString() === id.toString());
-        selected.value.splice(selectedIndex, 1);
-        const mandatoryIndex = mandatory.value.findIndex(v => v.id.toString() === id.toString());
-        mandatory.value.splice(mandatoryIndex, 1);
+      } else if (mandatoryItem) {
+        selected.value.splice(selected.value.findIndex(v => Number(v.id) === id), 1);
+        mandatory.value.splice(mandatory.value.findIndex(v => Number(v.id) === id), 1);
       } else {
         mandatory.value.push(item);
       }
@@ -333,6 +342,40 @@
       },
       style: row ? { '--app-row-color': row } : undefined
     };
+  };
+
+  const appLinksKey = computed(() => JSON.stringify(preferences.value?.appLinks || DEFAULT_APP_LINKS));
+  const tagEditingKey = computed(() => {
+    const stagedTags = props.tagEditing?.stagedTags;
+    if (!stagedTags?.length) {
+      return '';
+    }
+
+    return stagedTags
+      .map(tag => `${tag.appId}:${tag.tagId}:${tag.remove}:${tag.overwrite}:${tag.body ?? ''}`)
+      .join('|');
+  });
+
+  // Primitive dependency list lets v-memo skip rows whose selection and displayed state are unchanged.
+  const getRowMemoDeps = item => [
+    item,
+    isSelected(item.id),
+    isMandatory(item.id),
+    collectionsRevision.value,
+    headersKey.value,
+    appLinksKey.value,
+    tagEditingKey.value,
+    Boolean(props.tagEditing),
+    user.value?.id || '',
+    props.simple,
+    props.showSelect,
+    props.noMandatory
+  ];
+
+  // Grouped so Volar's unused check sees the helpers referenced by the v-memo row binding.
+  const rowTemplate = {
+    props: getRowProps,
+    memoDeps: getRowMemoDeps
   };
 
   const getCollectionSelect = (allowIncludeApps = Boolean(props.includeApps?.length)) => `*,
@@ -541,6 +584,8 @@
     }
   ]));
 
+  const headersKey = computed(() => headers.value.map(header => header.key).join('|'));
+
   const appTypes = Object.entries(App.enums.type).map(([key, value]) => ({ title: App.labels[key], value }));
   const { facets } = storeToRefs(useAppsStore());
   const filters = computed(() => ([
@@ -590,6 +635,10 @@
 
   // Match selections by AppID because selected model entries can differ from fetched rows (e.g. embedded collection fields).
   const compareAppSelection = (a, b) => {
+    if (a === b) {
+      return true;
+    }
+
     const aId = typeof a === 'object' ? a?.id : a;
     const bId = typeof b === 'object' ? b?.id : b;
     return aId != null && bId != null && String(aId) === String(bId);
@@ -824,13 +873,15 @@
         v-else
         class="v-data-table__tbody"
       >
+        <!-- eslint-disable vue/no-useless-template-attributes -->
         <template
           v-for="item in rowItems"
           :key="item.id"
+          v-memo="rowTemplate.memoDeps(item)"
         >
           <tr
             v-ripple
-            v-bind="getRowProps(item)"
+            v-bind="rowTemplate.props(item)"
             @click="clickRow(item)"
           >
             <!-- Data table select column -->
@@ -1249,6 +1300,7 @@
             />
           </tr>
         </template>
+        <!-- eslint-enable vue/no-useless-template-attributes -->
       </tbody>
     </template>
   </component>

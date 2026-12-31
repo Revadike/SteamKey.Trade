@@ -13,12 +13,25 @@
     receiver: { title: 'Requested', icon: 'mdi-arrow-bottom-left' }
   };
 
-  const getCopies = (side, appId) => side.copies[appId] || 1;
+  const getCopies = (side, appId) => side.copies?.get(Number(appId)) ?? 1;
 
-  const isBlacklisted = (side, appId) => side.blacklisted?.includes(Number(appId)) ?? false;
+  const isBlacklisted = (side, appId) => side.blacklisted?.has(Number(appId)) ?? false;
+  const isMandatory = (side, appId) => side.mandatory?.has(Number(appId)) ?? false;
 
+  const normalizeCopies = value => Math.max(1, Math.round(Number(value)) || 1);
   const updateCopies = (side, appId, value) => {
-    emit('update:copies', side.key, appId, Math.max(1, Math.round(Number(value)) || 1));
+    emit('update:copies', side.key, appId, normalizeCopies(value));
+  };
+  const updateCopiesFromInput = (event, side, appId) => {
+    const value = Math.round(Number(event.target.value));
+    if (value >= 1) {
+      updateCopies(side, appId, value);
+    }
+  };
+  const commitCopies = (event, side, appId) => {
+    const value = normalizeCopies(event.target.value);
+    updateCopies(side, appId, value);
+    event.target.value = value;
   };
 
   // Wide tiles capped at 160px: the basis keeps them from shrinking below the
@@ -110,81 +123,90 @@
               class="app-tiles"
               :style="getTilesStyle(side.apps.length)"
             >
+              <!-- eslint-disable vue/valid-v-memo -->
               <div
                 v-for="app in side.apps"
                 :key="app.id"
+                v-memo="[
+                  app.id,
+                  app.title,
+                  app.header,
+                  side.key,
+                  isBlacklisted(side, app.id),
+                  isMandatory(side, app.id),
+                  getCopies(side, app.id),
+                ]"
                 class="app-tile"
                 :class="{ 'app-tile--blacklisted': isBlacklisted(side, app.id) }"
               >
-                <v-btn
-                  v-tooltip:top="`Remove ${app.title || `Unknown app ${app.id}`}`"
-                  class="app-tile__remove"
-                  icon="mdi-close"
-                  size="x-small"
+                <button
+                  class="mdi mdi-close app-tile__remove"
+                  :title="`Remove ${app.title || `Unknown app ${app.id}`}`"
+                  type="button"
                   @click.stop="emit('remove', side.key, app.id)"
                 />
-                <v-icon
-                  v-if="side.mandatory.includes(app.id)"
-                  v-tooltip:top="'Always included in this trade'"
-                  class="app-tile__lock"
-                  color="warning"
-                  icon="mdi-lock"
-                  size="12"
+                <i
+                  v-if="isMandatory(side, app.id)"
+                  aria-hidden="true"
+                  class="mdi mdi-lock app-tile__lock"
+                  :title="'Always included in this trade'"
                 />
                 <div
                   v-if="isBlacklisted(side, app.id)"
-                  v-tooltip:top="`${app.title || `Unknown app ${app.id}`} is blacklisted, please remove`"
                   class="app-tile__blacklist"
+                  :title="`${app.title || `Unknown app ${app.id}`} is blacklisted, please remove`"
                 >
-                  <v-icon
-                    icon="mdi-block-helper"
-                    size="18"
+                  <i
+                    aria-hidden="true"
+                    class="mdi mdi-block-helper"
                   />
                   <span>Blacklisted</span>
                 </div>
-                <nuxt-link
+                <a
                   class="app-tile__media d-block"
+                  :href="`/app/${app.id}`"
                   rel="noopener"
                   target="_blank"
-                  :to="`/app/${app.id}`"
+                  :title="app.title || `Unknown app ${app.id}`"
                 >
-                  <v-img
-                    v-ripple
-                    v-tooltip:top="app.title || `Unknown app ${app.id}`"
+                  <img
                     :alt="app.title"
-                    class="h-100 w-100"
-                    cover
-                    lazy-src="/applogo.svg"
+                    class="app-tile__image"
+                    decoding="async"
+                    loading="lazy"
                     :src="app.header || `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${app.id}/header.jpg`"
+                    @error="event => {
+                      event.currentTarget.src = '/applogo.svg';
+                    }"
+                  >
+                </a>
+                <div class="app-tile__copies">
+                  <button
+                    aria-label="Decrease copies"
+                    class="mdi mdi-minus app-tile__step"
+                    :disabled="getCopies(side, app.id) <= 1"
+                    :title="getCopies(side, app.id) <= 1 ? 'Minimum is 1' : 'Decrease copies'"
+                    type="button"
+                    @click.stop="updateCopies(side, app.id, getCopies(side, app.id) - 1)"
                   />
-                </nuxt-link>
-                <v-number-input
-                  control-variant="split"
-                  density="compact"
-                  hide-details
-                  inset
-                  :min="1"
-                  :model-value="getCopies(side, app.id)"
-                  tile
-                  variant="solo"
-                  @update:model-value="value => updateCopies(side, app.id, value)"
-                >
-                  <template #decrement="{ props }">
-                    <v-btn
-                      v-bind="props"
-                      density="comfortable"
-                      size="small"
-                    />
-                  </template>
-                  <template #increment="{ props }">
-                    <v-btn
-                      v-bind="props"
-                      density="comfortable"
-                      size="small"
-                    />
-                  </template>
-                </v-number-input>
+                  <input
+                    :aria-label="`Copies of ${app.title || `Unknown app ${app.id}`}`"
+                    class="app-tile__count"
+                    inputmode="numeric"
+                    type="text"
+                    :value="getCopies(side, app.id)"
+                    @change="event => commitCopies(event, side, app.id)"
+                    @input="event => updateCopiesFromInput(event, side, app.id)"
+                  >
+                  <button
+                    aria-label="Increase copies"
+                    class="mdi mdi-plus app-tile__step"
+                    type="button"
+                    @click.stop="updateCopies(side, app.id, getCopies(side, app.id) + 1)"
+                  />
+                </div>
               </div>
+              <!-- eslint-enable vue/valid-v-memo -->
             </div>
           </div>
         </div>
@@ -232,9 +254,11 @@
   }
 
   .offer-side__total {
-    max-width: 80px;
+    flex: 0 0 auto;
+    width: auto;
 
     ::v-deep(.v-field) {
+      width: auto;
       border-radius: 4px;
       transition: background-color 0.2s;
     }
@@ -247,14 +271,21 @@
       background: rgba(var(--v-theme-on-surface), 0.12);
     }
 
+    ::v-deep(.v-field__field) {
+      flex: 0 0 auto;
+      width: auto;
+    }
+
     ::v-deep(.v-field__input) {
       padding: 0;
     }
 
     ::v-deep(input) {
+      flex: 0 0 auto;
+      width: auto;
+      field-sizing: content;
       font-weight: 700;
       text-align: right;
-      width: 100%;
     }
 
     ::v-deep(.v-text-field__suffix) {
@@ -343,6 +374,8 @@
     border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
     border-radius: 8px;
     background: rgb(var(--v-theme-surface));
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 82px;
     transition: box-shadow 0.2s;
 
     &:hover,
@@ -387,11 +420,88 @@
     letter-spacing: 0.08em;
     text-transform: uppercase;
     user-select: none;
+
+    i {
+      font-size: 18px;
+      line-height: 18px;
+    }
   }
 
   .app-tile__media {
     aspect-ratio: 460 / 215;
-    background: rgb(var(--v-theme-surface-variant));
+    overflow: hidden;
+    background: rgb(var(--v-theme-surface-variant)) url('/applogo.svg') center / cover no-repeat;
+  }
+
+  .app-tile__image {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .app-tile__copies {
+    display: grid;
+    grid-template-columns: 28fr 34fr 28fr;
+    height: 40px;
+    background: rgb(var(--v-theme-surface));
+  }
+
+  .app-tile__step {
+    position: relative;
+    display: grid;
+    place-items: center;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: rgba(var(--v-theme-on-surface), 0.87);
+    cursor: pointer;
+    font-size: 18px;
+
+    &::after {
+      position: absolute;
+      top: 9px;
+      bottom: 9px;
+      width: 1px;
+      background: rgba(var(--v-theme-on-surface), 0.12);
+      content: '';
+    }
+
+    &:first-child::after {
+      right: 0;
+    }
+
+    &:last-child::after {
+      left: 0;
+    }
+
+    &:disabled {
+      cursor: default;
+      opacity: 0.26;
+    }
+
+    &:not(:disabled):hover {
+      background: rgba(var(--v-theme-on-surface), 0.08);
+    }
+  }
+
+  .app-tile__count {
+    width: 100%;
+    min-width: 0;
+    height: 100%;
+    padding: 0 6px;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: rgba(var(--v-theme-on-surface), 0.87);
+    font: inherit;
+    font-size: 16px;
+    text-align: center;
+
+    &:focus {
+      background: rgba(var(--v-theme-on-surface), 0.08);
+    }
   }
 
   .app-tile__remove {
@@ -399,7 +509,18 @@
     top: 2px;
     right: 2px;
     z-index: 2;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
     background: rgba(var(--v-theme-surface), 0.8);
+    box-shadow: rgba(0, 0, 0, 0.2) 0 3px 1px -2px, rgba(0, 0, 0, 0.14) 0 2px 2px 0, rgba(0, 0, 0, 0.12) 0 1px 5px 0;
+    color: rgba(var(--v-theme-on-surface), 0.87);
+    cursor: pointer;
+    font-size: 15px;
     opacity: 0;
     transition: opacity 0.2s;
   }
@@ -409,9 +530,15 @@
     top: 3px;
     left: 3px;
     z-index: 2;
-    background: rgba(var(--v-theme-surface), 0.8);
-    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     padding: 3px;
+    border-radius: 50%;
+    background: rgba(var(--v-theme-surface), 0.8);
+    color: rgb(var(--v-theme-warning));
+    font-size: 12px;
+    line-height: 12px;
   }
 
   @media (hover: none) {
