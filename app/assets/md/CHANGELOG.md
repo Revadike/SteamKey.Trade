@@ -1,3 +1,7 @@
+## December 31, 2026
+
+* Fixed Select all duplicating preselected apps in trades
+
 ## December 30, 2026
 
 * Copy apps from any collection into a new or existing collection

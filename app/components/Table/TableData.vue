@@ -146,6 +146,10 @@
       selected.value = newValue.slice(0, props.maxSelection);
       snackbarStore.set('warning', `You can only select up to ${props.maxSelection} items.`);
     }
+
+    if (!newValue.length && selectedOnly.value) {
+      selectedOnly.value = false;
+    }
   });
 
   const resolvedTableId = computed(() => {

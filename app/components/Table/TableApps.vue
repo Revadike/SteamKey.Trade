@@ -588,6 +588,13 @@
     Array.isArray(props.items) ? VDataTable : TableData
   );
 
+  // Match selections by AppID because selected model entries can differ from fetched rows (e.g. embedded collection fields).
+  const compareAppSelection = (a, b) => {
+    const aId = typeof a === 'object' ? a?.id : a;
+    const bId = typeof b === 'object' ? b?.id : b;
+    return aId != null && bId != null && String(aId) === String(bId);
+  };
+
   const tableProps = computed(() => {
     const baseProps = {
       headers: headers.value,
@@ -599,7 +606,8 @@
       showSelect: true,
       simple: props.simple,
       hideDefaultHeader: props.simple,
-      hideDefaultBody: true
+      hideDefaultBody: true,
+      valueComparator: compareAppSelection
     };
 
     if (Array.isArray(props.items)) {
