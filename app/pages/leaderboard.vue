@@ -82,6 +82,12 @@
     order: 'desc'
   }];
 
+  const showRank = computed(() => {
+    const state = table.value?.[0];
+    const sort = state?.sortBy;
+    return !sort || (sort.length === 1 && sort[0].key === mainStat && sort[0].order === 'desc' && !state.search);
+  });
+
   const { data: top3, status, error } = useSupabaseData('leaderboard-top3', { stat: mainStat });
 
   watch(error, (value) => {
@@ -166,6 +172,7 @@
           <table-data
             ref="table"
             class="h-100 mt-10"
+            :class="{ 'hide-rank': !showRank }"
             :default-sort-by="sortBy"
             :filters="filters"
             filters-in-url
@@ -177,7 +184,7 @@
           >
             <template #[`item.rank`]="{ index }">
               <span class="text-h6 font-weight-black">
-                {{ `${(((table?.[0]?.currentPage ?? 1) - 1) * (table?.[0]?.itemsPerPage ?? 10)) + index + 4}.` }}
+                {{ `${(((table?.[0]?.currentPage ?? 1) - 1) * (table?.[0]?.itemsPerPage ?? 10)) + index + (top3?.length ?? 0) + 1}.` }}
               </span>
             </template>
             <template #[`item.${User.statistics.fields.userId}`]="{ item }">
@@ -201,3 +208,10 @@
     </v-window>
   </s-page-content>
 </template>
+
+<style scoped>
+  .hide-rank :deep(thead th:first-child),
+  .hide-rank :deep(tbody td:first-child) {
+    visibility: hidden;
+  }
+</style>

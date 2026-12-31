@@ -670,6 +670,8 @@
     refresh,
     currentPage,
     itemsPerPage,
+    sortBy,
+    search,
     totalItems,
     fetchAllItems,
     getExportState,
