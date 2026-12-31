@@ -101,8 +101,23 @@ jobs:
 
       - name: Notify Discord
         if: steps.message.outputs.message != ''
-        uses: appleboy/discord-action@v1.2.0
-        with:
-          webhook_url: ${{ secrets.DISCORD_WEBHOOK_URL }}
-          username: SteamKey.Trade Updates
-          message: ${{ steps.message.outputs.message }}
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          MESSAGE: ${{ steps.message.outputs.message }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+
+          payload = json.dumps({
+              "username": "SteamKey.Trade Updates",
+              "content": os.environ["MESSAGE"],
+          }).encode()
+
+          request = urllib.request.Request(
+              os.environ["DISCORD_WEBHOOK_URL"],
+              data=payload,
+              headers={"Content-Type": "application/json"},
+              method="POST",
+          )
+          urllib.request.urlopen(request).read()
+          PY
