@@ -18,34 +18,89 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Compose message
         id: message
         env:
           COMPARE_URL: ${{ github.event.compare }}
+          BEFORE_SHA: ${{ github.event.before }}
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
-          import os, pathlib, re
+          import os, pathlib, subprocess
+          from collections import Counter
 
-          changelog = pathlib.Path("app/assets/md/CHANGELOG.md").read_text(encoding="utf-8")
-          match = re.search(r"^## .*?(?=^## |\Z)", changelog, re.M | re.S)
-          entry = match.group(0).strip() if match else ""
+          CHANGELOG_PATH = "app/assets/md/CHANGELOG.md"
 
-          header = "\U0001F4E2 **SteamKey.Trade changelog updated!**\n\n"
+          def git(*args):
+              result = subprocess.run(["git", *args], capture_output=True, text=True)
+              return result.stdout if result.returncode == 0 else None
+
+          def sections(text):
+              result, heading = {}, None
+              for line in text.splitlines():
+                  line = line.rstrip()
+                  if line.startswith("## "):
+                      heading = line
+                      result[heading] = []
+                  elif heading and line.startswith("* "):
+                      result[heading].append(line)
+              return result
+
+          def previous_changelog():
+              before = os.environ.get("BEFORE_SHA", "")
+              if before and before != "0" * 40:
+                  text = git("show", f"{before}:{CHANGELOG_PATH}")
+                  if text is None:
+                      git("fetch", "--depth=1", "--no-tags", "origin", before)
+                      text = git("show", f"{before}:{CHANGELOG_PATH}")
+                  if text is not None:
+                      return text
+              return git("show", f"HEAD~1:{CHANGELOG_PATH}")
+
+          entries = sections(pathlib.Path(CHANGELOG_PATH).read_text(encoding="utf-8"))
+          previous = previous_changelog()
+
+          def heading_label(heading):
+              return f"**{heading[3:].strip()}**"
+
+          if previous is None:
+              parts = [f"{heading_label(h)}\n" + "\n".join(b) for h, b in list(entries.items())[:1]]
+          else:
+              old = sections(previous)
+              parts = []
+              for heading, bullets in entries.items():
+                  old_counts = Counter(old.get(heading, []))
+                  added = []
+                  for bullet in bullets:
+                      if old_counts[bullet]:
+                          old_counts[bullet] -= 1
+                      else:
+                          added.append(bullet)
+                  if added:
+                      parts.append(f"{heading_label(heading)}\n" + "\n".join(added))
+          entry = "\n\n".join(parts)
+
+          if not entry:
+              print("message=")
+              raise SystemExit(0)
+
           compare = os.environ.get("COMPARE_URL", "")
-          footer = f"\n\n[View all changes in this push]({compare})" if compare else ""
+          footer = f"\n\n<{compare}>" if compare else ""
 
           # Discord caps message content at 2000 characters
-          budget = 2000 - len(header) - len(footer)
+          budget = 2000 - len(footer)
           if len(entry) > budget:
               entry = entry[:budget - 1].rstrip() + "…"
 
           print("message<<MESSAGE_EOF")
-          print(f"{header}{entry}{footer}")
+          print(f"{entry}{footer}")
           print("MESSAGE_EOF")
           PY
 
       - name: Notify Discord
+        if: steps.message.outputs.message != ''
         uses: appleboy/discord-action@v1.2.0
         with:
           webhook_url: ${{ secrets.DISCORD_WEBHOOK_URL }}
