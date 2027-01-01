@@ -16,7 +16,10 @@
   const getCopies = (side, appId) => side.copies?.get(Number(appId)) ?? 1;
 
   const isBlacklisted = (side, appId) => side.blacklisted?.has(Number(appId)) ?? false;
-  const isMandatory = (side, appId) => side.mandatory?.has(Number(appId)) ?? false;
+  const getRegionWarning = (side, appId) => side.regionWarnings?.[appId] || null;
+  const getCombinedSiblings = (side, appId) => side.combined?.[appId] || [];
+  const getCombinedTooltip = siblings => `Combined with: ${siblings.map(sibling => sibling.title || `App ${sibling.id}`).join(', ')}`;
+  const getRegionOverlayLabel = warning => warning.status === 'mismatch' ? 'Region mismatch' : 'Verify region';
 
   const normalizeCopies = value => Math.max(1, Math.round(Number(value)) || 1);
   const updateCopies = (side, appId, value) => {
@@ -133,11 +136,17 @@
                   app.header,
                   side.key,
                   isBlacklisted(side, app.id),
-                  isMandatory(side, app.id),
+                  getRegionWarning(side, app.id)?.status || '',
+                  getRegionWarning(side, app.id)?.message || '',
+                  getCombinedSiblings(side, app.id).length,
                   getCopies(side, app.id),
                 ]"
                 class="app-tile"
-                :class="{ 'app-tile--blacklisted': isBlacklisted(side, app.id) }"
+                :class="{
+                  'app-tile--blacklisted': isBlacklisted(side, app.id),
+                  'app-tile--region': !isBlacklisted(side, app.id) && Boolean(getRegionWarning(side, app.id)),
+                  [`app-tile--region-${getRegionWarning(side, app.id)?.status}`]: !isBlacklisted(side, app.id) && Boolean(getRegionWarning(side, app.id)),
+                }"
               >
                 <button
                   class="mdi mdi-close app-tile__remove"
@@ -145,15 +154,9 @@
                   type="button"
                   @click.stop="emit('remove', side.key, app.id)"
                 />
-                <i
-                  v-if="isMandatory(side, app.id)"
-                  aria-hidden="true"
-                  class="mdi mdi-lock app-tile__lock"
-                  :title="'Always included in this trade'"
-                />
                 <div
                   v-if="isBlacklisted(side, app.id)"
-                  class="app-tile__blacklist"
+                  class="app-tile__overlay app-tile__overlay--blocked"
                   :title="`${app.title || `Unknown app ${app.id}`} is blacklisted, please remove`"
                 >
                   <i
@@ -161,6 +164,29 @@
                     class="mdi mdi-block-helper"
                   />
                   <span>Blacklisted</span>
+                </div>
+                <div
+                  v-else-if="getRegionWarning(side, app.id)"
+                  class="app-tile__overlay app-tile__overlay--blocked"
+                  :class="`app-tile__overlay--${getRegionWarning(side, app.id).status}`"
+                  :title="getRegionWarning(side, app.id).message"
+                >
+                  <i
+                    aria-hidden="true"
+                    class="mdi mdi-earth-off"
+                  />
+                  <span>{{ getRegionOverlayLabel(getRegionWarning(side, app.id)) }}</span>
+                </div>
+                <div
+                  v-else-if="getCombinedSiblings(side, app.id).length"
+                  class="app-tile__overlay app-tile__overlay--combined"
+                  :title="getCombinedTooltip(getCombinedSiblings(side, app.id))"
+                >
+                  <i
+                    aria-hidden="true"
+                    class="mdi mdi-link-variant"
+                  />
+                  <span>Combined</span>
                 </div>
                 <a
                   class="app-tile__media d-block"
@@ -387,43 +413,77 @@
       }
     }
 
-    &--blacklisted {
-      border-color: rgb(var(--v-theme-error));
-      box-shadow: 0 0 0 1px rgb(var(--v-theme-error));
+    &--blacklisted,
+    &--region {
+      border-color: rgb(var(--tile-accent));
+      box-shadow: 0 0 0 1px rgb(var(--tile-accent));
 
       &:hover,
       &:focus-within {
-        box-shadow: 0 0 0 1px rgb(var(--v-theme-error)), 0 2px 10px rgba(0, 0, 0, 0.3);
+        box-shadow: 0 0 0 1px rgb(var(--tile-accent)), 0 2px 10px rgba(0, 0, 0, 0.3);
       }
 
       .app-tile__remove {
-        color: rgb(var(--v-theme-error));
         opacity: 1;
+        color: rgb(var(--tile-accent));
       }
+    }
+
+    &--blacklisted,
+    &--region-mismatch {
+      --tile-accent: var(--v-theme-error);
+    }
+
+    &--region-warning {
+      --tile-accent: var(--v-theme-warning);
     }
   }
 
-  .app-tile__blacklist {
+  .app-tile__overlay {
     position: absolute;
     inset: 0;
-    z-index: 1;
+    z-index: 2;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     gap: 2px;
-    background: rgba(var(--v-theme-error), 0.82);
-    color: rgb(var(--v-theme-on-error));
-    cursor: not-allowed;
     font-size: 0.65rem;
     font-weight: 700;
     letter-spacing: 0.08em;
+    line-height: 1.1;
+    text-align: center;
     text-transform: uppercase;
     user-select: none;
 
     i {
       font-size: 18px;
       line-height: 18px;
+    }
+
+    &--blocked {
+      padding: 4px;
+      background: rgba(var(--v-theme-error), 0.82);
+      color: rgb(var(--v-theme-on-error));
+      cursor: not-allowed;
+    }
+
+    &--mismatch {
+      background: rgba(var(--v-theme-error), 0.85);
+      color: rgb(var(--v-theme-on-error));
+    }
+
+    &--warning {
+      background: rgba(var(--v-theme-warning), 0.9);
+      color: rgb(var(--v-theme-on-warning));
+    }
+
+    &--combined {
+      inset: 0 0 auto 0;
+      aspect-ratio: 460 / 215;
+      background: rgba(0, 0, 0, 0.5);
+      color: #fff;
+      cursor: default;
     }
   }
 
@@ -441,6 +501,8 @@
   }
 
   .app-tile__copies {
+    position: relative;
+    z-index: 2;
     display: grid;
     grid-template-columns: 28fr 34fr 28fr;
     height: 40px;
@@ -508,7 +570,7 @@
     position: absolute;
     top: 2px;
     right: 2px;
-    z-index: 2;
+    z-index: 3;
     display: grid;
     place-items: center;
     width: 32px;
@@ -516,7 +578,7 @@
     padding: 0;
     border: 0;
     border-radius: 50%;
-    background: rgba(var(--v-theme-surface), 0.8);
+    background: rgba(var(--v-theme-surface), 0.85);
     box-shadow: rgba(0, 0, 0, 0.2) 0 3px 1px -2px, rgba(0, 0, 0, 0.14) 0 2px 2px 0, rgba(0, 0, 0, 0.12) 0 1px 5px 0;
     color: rgba(var(--v-theme-on-surface), 0.87);
     cursor: pointer;
@@ -525,20 +587,10 @@
     transition: opacity 0.2s;
   }
 
-  .app-tile__lock {
-    position: absolute;
-    top: 3px;
-    left: 3px;
-    z-index: 2;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 3px;
-    border-radius: 50%;
-    background: rgba(var(--v-theme-surface), 0.8);
-    color: rgb(var(--v-theme-warning));
-    font-size: 12px;
-    line-height: 12px;
+  .app-tile--blacklisted .app-tile__copies,
+  .app-tile--region .app-tile__copies {
+    position: static;
+    z-index: auto;
   }
 
   @media (hover: none) {

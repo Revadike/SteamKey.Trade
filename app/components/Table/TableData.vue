@@ -89,6 +89,10 @@
       type: [Array, Boolean],
       default: null
     },
+    tagContext: {
+      type: String,
+      default: null
+    },
     rowLink: {
       type: [String, Object, Function],
       default: null
@@ -123,7 +127,9 @@
   });
 
   const hasDialogFilters = computed(() => {
-    return props.filters.length > 0 || Array.isArray(props.collectionFilters);
+    return props.filters.length > 0
+      || Boolean(props.tagContext)
+      || Array.isArray(props.collectionFilters);
   });
 
   const waitingForUrlFilters = ref(filtersSyncedWithUrl.value && route.query.filters);
@@ -213,7 +219,10 @@
 
     try {
       const filters = await decodeFromQuery(route.query.filters);
-      activeFilters.value = normalizeFilters(filters, { fieldFilters: props.filters });
+      activeFilters.value = normalizeFilters(filters, {
+        fieldFilters: props.filters,
+        tagContext: props.tagContext
+      });
     } catch (error) {
       console.error(error);
       activeFilters.value = createEmptyFilters();
@@ -281,7 +290,10 @@
   const activeQuickFilter = ref(null);
 
   const setActiveFilters = (filters = {}) => {
-    activeFilters.value = normalizeFilters(filters, { fieldFilters: props.filters });
+    activeFilters.value = normalizeFilters(filters, {
+      fieldFilters: props.filters,
+      tagContext: props.tagContext
+    });
     waitingForUrlFilters.value = false;
   };
 
@@ -350,7 +362,9 @@
       resolved = await resolved;
     }
 
+    let sortApplied = false;
     if (resolved?.query) {
+      sortApplied = Boolean(resolved.sortApplied);
       resolved = resolved.query;
     }
 
@@ -358,7 +372,7 @@
       throw new Error('queryGetter must return a Supabase query builder.');
     }
 
-    return { query: resolved };
+    return { query: resolved, sortApplied };
   };
 
   const applyQueryMethod = (query, method, ...args) => {
@@ -454,18 +468,25 @@
     search: searchValue,
     sortBy: sortValues
   }) => {
-    const { query } = await resolveQueryBuilder(props.queryGetter(onlySelected, filters));
+    const { query, sortApplied } = await resolveQueryBuilder(
+      props.queryGetter(onlySelected, filters, sortValues)
+    );
+    const nextQuery = applyQueryFilters(query, {
+      search: searchValue,
+      filters
+    });
+
     return {
-      query: applyQuerySort(applyQueryFilters(query, {
-        search: searchValue,
-        filters
-      }), sortValues)
+      query: sortApplied ? nextQuery : applyQuerySort(nextQuery, sortValues)
     };
   };
 
   const getTableState = () => ({
     search: search.value,
-    filters: normalizeFilters(activeFilters.value, { fieldFilters: props.filters }),
+    filters: normalizeFilters(activeFilters.value, {
+      fieldFilters: props.filters,
+      tagContext: props.tagContext
+    }),
     selectedOnly: selectedOnly.value && selected.value.length > 0,
     selectedCount: selected.value.length,
     sortBy: sortBy.value.map(({ key, order }) => ({ key, order })),
@@ -486,7 +507,10 @@
 
   const fetchAllItems = async ({ signal, onProgress, filters: filterOverride } = {}) => {
     const exportState = await getExportState();
-    const activeFilters = normalizeFilters(filterOverride ?? exportState.filters, { fieldFilters: props.filters });
+    const activeFilters = normalizeFilters(filterOverride ?? exportState.filters, {
+      fieldFilters: props.filters,
+      tagContext: props.tagContext
+    });
     const searchValue = exportState.search;
     const sortValues = exportState.sortBy;
     const onlySelected = exportState.selectedOnly;
@@ -762,6 +786,7 @@
           :collection-filters="props.collectionFilters"
           :field-filters="props.filters"
           :sync-with-url="filtersSyncedWithUrl"
+          :tag-context="props.tagContext"
           @apply="applyFilters"
           @clear="clearFilters"
         >
@@ -800,6 +825,7 @@
         :collection-filters="props.collectionFilters"
         :field-filters="props.filters"
         :sync-with-url="filtersSyncedWithUrl"
+        :tag-context="props.tagContext"
         @apply="applyFilters"
         @clear="clearFilters"
       >

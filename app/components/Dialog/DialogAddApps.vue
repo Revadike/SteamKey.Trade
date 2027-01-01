@@ -228,11 +228,33 @@
       imports.set(Number(appId), entry);
     }
 
-    const tags = finalAppIds.flatMap(appId => [...(presetTags.value[appId] ?? []), ...getItemTags(imports.get(appId))].map(({ tagId, body }) => ({
-      appId,
-      tagId,
-      body: body ?? null
-    })));
+    const contextType = props.collection?.type ?? null;
+    const tags = finalAppIds.flatMap((appId) => {
+      const combined = [
+        ...(presetTags.value[appId] ?? []),
+        ...getItemTags(imports.get(appId), { contextType })
+      ];
+      const seen = new Set();
+      return combined.flatMap((tag) => {
+        if (!tag?.tagId || seen.has(tag.tagId)) {
+          return [];
+        }
+
+        seen.add(tag.tagId);
+        const target = contextType === Collection.enums.type.tradelist && (tag.target === 'stock' || tag.scope === 'stock')
+          ? 'stock'
+          : 'collection';
+        return [{
+          appId,
+          tagId: tag.tagId,
+          slug: tag.slug,
+          scope: tag.scope,
+          value: tag.value,
+          private: Boolean(tag.private),
+          target
+        }];
+      });
+    });
 
     emit('submit', { appIds: finalAppIds, tags });
     matchingDialogOpen.value = false;

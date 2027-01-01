@@ -1,10 +1,10 @@
 import { execSync } from 'node:child_process';
 import { createClient } from '@supabase/supabase-js';
-import { App, Collection, Trade, User } from './functions/_entities/index.js';
+import { App, Collection, Tag, Trade, User } from './functions/_entities/index.js';
 
 const LOCAL_USERS = [
-  { key: 'sender', steamId: '76561198000000001', displayName: 'Local Sender' },
-  { key: 'receiver', steamId: '76561198000000002', displayName: 'Local Receiver' }
+  { key: 'sender', steamId: '76561198000000001', displayName: 'Local Sender', region: 'US' },
+  { key: 'receiver', steamId: '76561198000000002', displayName: 'Local Receiver', region: 'DE' }
 ];
 
 const LOCAL_APPS = [
@@ -12,9 +12,19 @@ const LOCAL_APPS = [
   { id: 20, title: 'Test Game Beta', type: 'game', marketPrice: 4.99 }
 ];
 
-const LOCAL_TAGS = [
-  { title: 'Keep', types: ['tradelist'], color: 'green', icon: 'mdi-star' },
-  { title: 'Bundle', types: ['tradelist'], color: 'blue', icon: 'mdi-package-variant' }
+const REQUIRED_TAG_SLUGS = [
+  'quantity',
+  'steam_key',
+  'steam_gift',
+  'region_lock',
+  'expiry',
+  'package_id',
+  'edition',
+  'must_redeem',
+  'source',
+  'may_keep',
+  'no_offers',
+  'note'
 ];
 
 const TRADE_ID = '11111111-1111-4111-8111-111111111111';
@@ -77,20 +87,32 @@ const ensureAuthUser = async (supabase, { steamId }) => {
   return user;
 };
 
-const ensurePublicUser = async (supabase, authUser, { steamId, displayName }) => {
+const ensurePublicUser = async (supabase, authUser, { steamId, displayName, region = null }) => {
   const existing = await User.query(supabase, [
     { filter: 'eq', params: [User.fields.id, authUser.id] }
   ]);
 
-  if (existing.length) {
-    return existing[0];
-  }
-
-  return User.create(supabase, {
+  const user = existing.length ? existing[0] : await User.create(supabase, {
     id: authUser.id,
     steamId,
     displayName
   });
+
+  const update = {};
+
+  if (user.displayName !== displayName) {
+    update.displayName = displayName;
+  }
+  if (region && user.region !== region) {
+    update.region = region;
+  }
+
+  if (Object.keys(update).length) {
+    Object.assign(user, update);
+    await user.save();
+  }
+
+  return user;
 };
 
 const ensurePreferences = async (user) => {
@@ -138,24 +160,22 @@ const ensureApps = async (supabase) => {
 };
 
 const ensureTags = async (supabase) => {
-  const tags = {};
+  const data = await Tag.getAll(supabase);
+  const tags = Object.fromEntries(data.map(tag => [tag.slug, tag]));
 
-  for (const tag of LOCAL_TAGS) {
-    const { data, error } = await supabase
-      .from('tags')
-      .upsert(tag, { onConflict: 'title' })
-      .select()
-      .single();
-
-    if (error) {
-      throw error;
+  for (const slug of REQUIRED_TAG_SLUGS) {
+    if (!tags[slug]) {
+      throw new Error(`Missing canonical tag "${slug}". Apply database migrations before seeding.`);
     }
-
-    tags[tag.title] = data;
   }
 
   return tags;
 };
+
+const typedTag = (slug, value, options = {}) => ({
+  slug,
+  ...Tag.toTypedColumns(slug, value, options)
+});
 
 const ensureTrade = async (supabase, { sender, receiver, senderCollection, receiverCollection }) => {
   const existing = await Trade.query(supabase, [
@@ -258,11 +278,65 @@ const seed = async () => {
   await senderTradelist.addApps([apps[10].id]);
   await receiverTradelist.addApps([apps[20].id]);
 
-  await Collection.upsertTags(supabase, [
-    { collectionId: senderTradelist.id, appId: apps[10].id, tagId: tags.Keep.id, body: 'keep me' },
-    { collectionId: senderTradelist.id, appId: apps[10].id, tagId: tags.Bundle.id, body: null },
-    { collectionId: receiverTradelist.id, appId: apps[20].id, tagId: tags.Keep.id, body: null }
-  ]);
+  const collectionTags = [];
+  const stockTags = [];
+
+  for (const collectionTag of [
+    { collection: senderTradelist, appId: apps[10].id, slug: 'may_keep', value: true },
+    { collection: senderTradelist, appId: apps[10].id, slug: 'note', value: 'Starter note' },
+    { collection: receiverTradelist, appId: apps[20].id, slug: 'may_keep', value: true }
+  ]) {
+    const tag = tags[collectionTag.slug];
+
+    collectionTags.push({
+      collectionId: collectionTag.collection.id,
+      appId: collectionTag.appId,
+      tagId: tag.id,
+      private: collectionTag.slug === 'note',
+      ...typedTag(collectionTag.slug, collectionTag.value)
+    });
+  }
+
+  for (const stockTag of [
+    { user: users.sender, appId: apps[10].id, slug: 'steam_key', value: 2 },
+    { user: users.sender, appId: apps[10].id, slug: 'region_lock', value: ['US'] },
+    { user: users.sender, appId: apps[10].id, slug: 'expiry', value: '2027-02-01' },
+    { user: users.sender, appId: apps[10].id, slug: 'edition', value: 'Deluxe' },
+    { user: users.receiver, appId: apps[20].id, slug: 'region_lock', value: ['US'] }
+  ]) {
+    const tag = tags[stockTag.slug];
+
+    stockTags.push({
+      userId: stockTag.user.id,
+      appId: stockTag.appId,
+      tagId: tag.id,
+      private: false,
+      source: Tag.enums.stockSource.manual,
+      ...typedTag(stockTag.slug, stockTag.value, { isRollup: true })
+    });
+  }
+
+  await Collection.upsertTags(supabase, collectionTags);
+
+  const involvedUserIds = [...new Set(stockTags.map(tag => tag.userId))];
+  const involvedAppIds = [...new Set(stockTags.map(tag => tag.appId))];
+  const { data: vaultRows, error: vaultError } = await supabase
+    .from('vault_entries')
+    .select('user_id, app_id')
+    .in('user_id', involvedUserIds)
+    .in('app_id', involvedAppIds)
+    .is('trade_id', null);
+
+  if (vaultError) {
+    throw vaultError;
+  }
+
+  const vaultBacked = new Set((vaultRows || []).map(row => `${row.user_id}:${row.app_id}`));
+  const writableStockTags = stockTags.filter(tag => !vaultBacked.has(`${tag.userId}:${tag.appId}`));
+
+  if (writableStockTags.length > 0) {
+    await Collection.upsertStockTags(supabase, writableStockTags);
+  }
 
   const trade = await ensureTrade(supabase, {
     sender: users.sender,

@@ -5,7 +5,8 @@
   const snackbarStore = useSnackbarStore();
   const { user } = storeToRefs(useAuthStore());
   const { isUnlocked, decrypt, maskedValue } = useVaultSecurity();
-  const { App, VaultEntry, Trade } = useORM();
+  const { App, Tag, VaultEntry, Trade } = useORM();
+  const tagsStore = useTagsStore();
 
   const supabase = useSupabaseClient();
 
@@ -17,10 +18,20 @@
   const activeDialog = ref(false);
   const manageDialog = ref(false);
   const pageMounted = ref(false);
+  const activeEntryTag = ref(null);
+  const tagDialog = ref(null);
+  const tagDialogGroupIds = ref([]);
+  const tagDialogTag = ref(null);
 
   // Reset active app when tab changes
   watch(activeTab, () => {
     activeApp.value = null;
+  });
+
+  watch(activeEntryTag, () => {
+    if (activeApp.value) {
+      table.value?.refresh?.();
+    }
   });
 
   const { data: counts, refresh } = useSupabaseData('vault-counts');
@@ -29,12 +40,27 @@
     { title: VaultEntry.labels.createdAt, value: VaultEntry.fields.createdAt, sortable: true },
     { title: VaultEntry.labels.type, value: `${VaultEntry.table}.${VaultEntry.fields.type}`, sortable: false },
     { title: VaultEntry.labels.value, value: VaultEntry.values.fields.value, sortable: false },
+    { title: VaultEntry.labels.tags, value: 'tags', sortable: false },
     ...(activeTab.value === 'unsent' ? [] : [{
       title: activeTab.value === 'sent' ? VaultEntry.labels.to : VaultEntry.labels.from,
       value: `${VaultEntry.table}.${Trade.table}`
     }]),
     { title: VaultEntry.labels.actions, value: 'actions', sortable: false, align: 'end' }
   ]);
+
+  const entryTagDefinitions = computed(() => tagsStore.getDefinitionsForContext('vault')
+    .filter(tag => tag.slug && tag.id != null));
+  const entryTagFilters = computed(() => entryTagDefinitions.value.map(({
+    title,
+    slug,
+    color,
+    icon
+  }) => ({
+    title,
+    value: slug,
+    color,
+    icon
+  })));
 
   const groupApps = new Map();
   const pendingGroupIds = new Set();
@@ -89,6 +115,16 @@
   };
 
   const queryGetter = () => {
+    const filterTagId = activeEntryTag.value ? tagsStore.getIdBySlug(activeEntryTag.value) : null;
+    const tagFilterEmbed = filterTagId != null
+      ? `,
+          filter_group:${VaultEntry.groups.table}!inner(
+            filter_tags:${VaultEntry.tags.table}!inner(
+              ${VaultEntry.tags.fields.tagId}
+            )
+          )`
+      : '';
+
     let query = supabase
       .from(VaultEntry.values.table)
       .select(`*,
@@ -98,6 +134,18 @@
             ${Trade.fields.receiverId},
             ${Trade.fields.senderId}
           ),
+          group:${VaultEntry.groups.table}(
+            ${VaultEntry.groups.fields.id},
+            tags:${VaultEntry.tags.table}(
+              ${VaultEntry.tags.fields.tagId},
+              ${VaultEntry.tags.fields.valueNumber},
+              ${VaultEntry.tags.fields.valueDate},
+              ${VaultEntry.tags.fields.valueText},
+              ${VaultEntry.tags.fields.valueTexts},
+              ${VaultEntry.tags.fields.private},
+              ${VaultEntry.tags.fields.updatedAt}
+            )
+          )${tagFilterEmbed},
           is_sent
         )
       `)
@@ -116,16 +164,33 @@
         .eq(`${VaultEntry.table}.is_sent`, false);
     }
 
+    if (filterTagId != null) {
+      query = query.eq(
+        `${VaultEntry.table}.filter_group.filter_tags.${VaultEntry.tags.fields.tagId}`,
+        filterTagId
+      );
+    }
+
     return query;
   };
 
   const mapItem = async (item) => {
     const entry = item[VaultEntry.table];
+    const group = Array.isArray(entry.group) ? entry.group[0] : entry.group;
+    const entryTags = (group?.tags ?? []).map((tag) => {
+      const normalized = VaultEntry.fromDB(tag, VaultEntry.tags.fields);
+
+      return {
+        ...normalized,
+        slug: tagsStore.getById(normalized.tagId)?.slug ?? null
+      };
+    });
     const groupMembers = await getGroupApps(entry[VaultEntry.fields.groupId]);
     const value = isUnlocked.value ? await decrypt(item[VaultEntry.values.fields.value]) : maskedValue;
 
     return {
       ...item,
+      entryTags,
       groupApps: groupMembers.filter(({ appId }) => appId !== entry[VaultEntry.fields.appId]),
       [VaultEntry.values.fields.value]: isUnlocked.value ? value : maskedValue
     };
@@ -191,6 +256,14 @@
     activeDialog.value = false;
   };
 
+  const openTagDialog = (item, tag = null) => {
+    tagDialogGroupIds.value = [item[VaultEntry.table][VaultEntry.fields.groupId]];
+    tagDialogTag.value = tag;
+    nextTick(() => tagDialog.value?.open());
+  };
+
+  const onTagSubmit = () => table.value?.refresh?.();
+
   const onVaultReset = async () => {
     manageDialog.value = false;
     await Promise.all([
@@ -222,6 +295,8 @@
 
   // Close the add-entries dialog when the active app is cleared.
   watch(activeApp, (appid) => {
+    activeEntryTag.value = null;
+
     if (!appid && activeDialog.value) {
       activeDialog.value = false;
     }
@@ -279,6 +354,20 @@
     await table.value?.refresh?.();
   };
 
+  const formatExportTag = (tag) => {
+    const meta = tagsStore.resolveTag(tag);
+    if (!meta) {
+      return null;
+    }
+
+    if (!meta.slug) {
+      return meta.title;
+    }
+
+    const value = Tag.resolveValue(tag, meta);
+    return Tag.formatDisplay(meta.slug, value, { locale: 'en', compact: false }).tooltip || meta.title;
+  };
+
   const exporting = ref(false);
   const exportVault = async () => {
     if (!isUnlocked.value) {
@@ -288,20 +377,43 @@
 
     exporting.value = true;
 
-    const { data: rawData, error } = await supabase.rpc('get_vault_entries', {
-      p_user_id: user.value.id
-    });
-
-    if (error) {
+    let rawData;
+    try {
+      rawData = await VaultEntry.getExportEntries(supabase, user.value.id);
+    } catch (error) {
+      console.error(error);
       snackbarStore.set('error', 'Failed to export vault');
       exporting.value = false;
       return;
+    }
+
+    const groupIds = [...new Set(rawData.map(item => item[VaultEntry.fields.groupId]).filter(Boolean))];
+    let groupTags = [];
+
+    try {
+      groupTags = await VaultEntry.getGroupTags(supabase, groupIds);
+    } catch (error) {
+      console.error(error);
+    }
+
+    const tagsByGroup = new Map();
+    for (const tag of groupTags) {
+      const rows = tagsByGroup.get(tag.vaultGroupId);
+      if (rows) {
+        rows.push(tag);
+      } else {
+        tagsByGroup.set(tag.vaultGroupId, [tag]);
+      }
     }
 
     const delimiter = ';';
 
     const data = await Promise.all(rawData.map(async item => ({
       ...item,
+      tags: (tagsByGroup.get(item[VaultEntry.fields.groupId]) ?? [])
+        .map(formatExportTag)
+        .filter(Boolean)
+        .join(', '),
       [VaultEntry.values.fields.value]: await decrypt(item[VaultEntry.values.fields.value]),
       [VaultEntry.fields.tradeId]: item[VaultEntry.fields.tradeId]
         ? new URL(`/trade/${item[VaultEntry.fields.tradeId]}`, window.location.origin).href
@@ -316,6 +428,7 @@
       { key: VaultEntry.fields.tradeId, label: VaultEntry.labels.tradeId },
       { key: VaultEntry.fields.type, label: VaultEntry.labels.type },
       { key: VaultEntry.values.fields.value, label: VaultEntry.labels.value },
+      { key: 'tags', label: VaultEntry.labels.tags },
       { key: VaultEntry.fields.revealedAt, label: VaultEntry.labels.revealedAt },
       { key: VaultEntry.fields.updatedAt, label: VaultEntry.labels.updatedAt },
       { key: VaultEntry.fields.createdAt, label: VaultEntry.labels.createdAt }
@@ -522,6 +635,22 @@
 
             <v-divider />
 
+            <div
+              v-if="activeApp && entryTagDefinitions.length"
+              class="d-flex align-center ga-2 px-4 py-1"
+            >
+              <v-icon
+                icon="mdi-tag-outline"
+                size="small"
+              />
+              <s-chip-filters
+                v-model="activeEntryTag"
+                chip-size="small"
+                class="flex-grow-1"
+                :filters="entryTagFilters"
+              />
+            </div>
+
             <v-card-text
               class="flex-grow-1 d-flex flex-column align-center justify-center pa-0"
               style="min-height: 100px;"
@@ -610,6 +739,16 @@
                   </v-text-field>
                 </template>
 
+                <template #[`item.tags`]="{ item }">
+                  <app-tag-chips
+                    link
+                    show-add
+                    :tags="item.entryTags"
+                    @add="() => openTagDialog(item)"
+                    @tag-click="tag => openTagDialog(item, tag)"
+                  />
+                </template>
+
                 <template #[`item.${VaultEntry.table}.${Trade.table}`]="{ item }">
                   <rich-profile-link
                     v-if="item[VaultEntry.table][Trade.table]"
@@ -662,5 +801,12 @@
     </div>
 
     <dialog-vault-unlocker :suppressed="manageDialog" />
+    <dialog-tag
+      ref="tagDialog"
+      :group-ids="tagDialogGroupIds"
+      mode="vault"
+      :tag="tagDialogTag"
+      @submit="onTagSubmit"
+    />
   </s-page-content>
 </template>

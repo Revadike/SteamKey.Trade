@@ -50,7 +50,6 @@ export class User extends Entity {
         darkMode: 'dark_mode',
         dashboardWidgets: 'dashboard_widgets',
         enabledNotifications: 'enabled_notifications',
-        trackVaultCopies: 'track_vault_copies',
         automaticLibrarySync: 'automatic_library_sync',
         automaticWishlistSync: 'automatic_wishlist_sync',
         automaticTradeSync: 'automatic_trade_sync',
@@ -245,7 +244,6 @@ export class User extends Entity {
       totalVaultReceived: 'Total Vault Entries Received',
       totalWishlist: 'Total Apps in Wishlist',
 
-      trackVaultCopies: 'Track Vault Counts',
       automaticLibrarySync: 'Automatic Library Sync',
       automaticWishlistSync: 'Automatic Wishlist Sync',
       automaticTradeSync: 'Automatic Trade Sync',
@@ -275,7 +273,6 @@ export class User extends Entity {
       unreadMessages: 'You have unread messages',
       disputedTrade: 'Your trade has been disputed',
       resolvedTrade: 'Your trade dispute has been resolved',
-      trackVaultCopies: 'Automatically updates the \'Count\' tag in your tradelist to match the number of unspent copies you own in your vault.',
       automaticLibrarySync: 'Periodically synchronize your Steam library with your master collection',
       automaticWishlistSync: 'Periodically synchronize your Steam wishlist with your master collection',
       automaticTradeSync: 'Automatically update your collections after each trade. Received apps enter your library and leave your wishlist. Traded apps leave their tradelist unless a \'Count\' tag is decremented instead, dropping the app at zero.'

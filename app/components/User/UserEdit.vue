@@ -44,7 +44,6 @@
   const automaticLibrarySync = ref(preferences.automaticLibrarySync ?? true);
   const automaticWishlistSync = ref(preferences.automaticWishlistSync ?? true);
   const automaticTradeSync = ref(preferences.automaticTradeSync ?? false);
-  const trackVaultCopies = ref(preferences.trackVaultCopies ?? false);
   const { data: user, status, error } = useSupabaseData('user', { id: authUser.id });
 
   // Set avatar and background refs when user data loads
@@ -177,7 +176,6 @@
       // Update user preferences
       const savedPreferences = await instance.savePreferences({
         enabledNotifications: enabledNotifications.value,
-        trackVaultCopies: trackVaultCopies.value,
         automaticLibrarySync: automaticLibrarySync.value,
         automaticWishlistSync: automaticWishlistSync.value,
         automaticTradeSync: automaticTradeSync.value
@@ -436,14 +434,6 @@
               <div class="text-subtitle-1 mb-2 mt-4">
                 Vault
               </div>
-              <v-switch
-                v-model="trackVaultCopies"
-                color="primary"
-                density="compact"
-                :hint="User.descriptions.trackVaultCopies"
-                :label="User.labels.trackVaultCopies"
-                persistent-hint
-              />
               <nuxt-link
                 v-if="authUser.publicKey"
                 class="d-inline-flex align-center mt-4 text-decoration-none"

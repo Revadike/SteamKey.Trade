@@ -91,11 +91,50 @@ begin
     'updated_at', app_data->'updated_at'
   );
 
-  -- Store all collection tags as an array
-  select coalesce(jsonb_agg(to_jsonb(t)), '[]'::jsonb) into tag_data
-  from public.collection_tags t
-  where t.collection_id = new.collection_id
-  and t.app_id = new.app_id;
+  -- Store all public resolved stock and collection tags as typed objects
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'tag_id', x.tag_id,
+    'slug', x.slug,
+    'scope', x.scope,
+    'origin', x.origin,
+    'value_number', x.value_number,
+    'value_date', x.value_date,
+    'value_text', x.value_text,
+    'value_texts', x.value_texts
+  )), '[]'::jsonb) into tag_data
+  from (
+    select
+      st.tag_id,
+      t.slug,
+      t.scope::text as scope,
+      st.source::text as origin,
+      st.value_number,
+      st.value_date,
+      st.value_text,
+      st.value_texts
+    from public.stock_tags st
+    join public.tags t on t.id = st.tag_id
+    where st.user_id = new.user_id
+      and st.app_id = new.app_id
+      and not st.private
+
+    union all
+
+    select
+      ct.tag_id,
+      t.slug,
+      t.scope::text as scope,
+      'collection'::text as origin,
+      ct.value_number,
+      ct.value_date,
+      ct.value_text,
+      ct.value_texts
+    from public.collection_tags ct
+    join public.tags t on t.id = ct.tag_id
+    where ct.collection_id = new.collection_id
+      and ct.app_id = new.app_id
+      and not ct.private
+  ) x;
 
   -- Build the complete snapshot
   new.snapshot := jsonb_build_object(
@@ -107,7 +146,7 @@ begin
 end;
 $$ language plpgsql security invoker;
 
-comment on function trade_apps_store_snapshot() is 'Store an app and collection tag snapshot when a trade app is added';
+comment on function trade_apps_store_snapshot() is 'Store an app and resolved public tag snapshot when a trade app is added';
 
 -- Create trigger function to validate field updates
 create or replace function trade_apps_validate_updates()

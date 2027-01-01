@@ -9,6 +9,7 @@ create table collection_apps (
   collection_id text not null references collections(id) on delete cascade,
   app_id integer not null references apps(id) on delete cascade,
   source collection_apps_source not null default 'user',
+  added_at timestamptz default now(),
   primary key (collection_id, app_id)
 );
 
@@ -18,9 +19,11 @@ comment on table collection_apps is 'Apps included in collections';
 comment on column collection_apps.collection_id is 'Collection containing the app';
 comment on column collection_apps.app_id is 'App included in the collection';
 comment on column collection_apps.source is 'Whether the app was added by the user or by a sync';
+comment on column collection_apps.added_at is 'When the app was added to the collection';
 
 -- Add indexes
 create index collection_apps_collection_id_idx on public.collection_apps using btree (collection_id);
+create index collection_apps_collection_added_at_idx on public.collection_apps using btree (collection_id, added_at desc nulls last, app_id) where added_at is not null;
 
 -- Function to add collection app
 create or replace function add_collection_app(p_collection_id text, p_app_id integer, p_title text)
@@ -34,9 +37,9 @@ begin
     values (p_collection_id, false, null, 'app', p_title, 'Auto-generated');
   end if;
 
-  -- Insert into collection_apps
-  insert into public.collection_apps (collection_id, app_id, source)
-  values (p_collection_id, p_app_id, 'sync')
+  -- Insert into collection_apps (system collections do not track an added date)
+  insert into public.collection_apps (collection_id, app_id, source, added_at)
+  values (p_collection_id, p_app_id, 'sync', null)
   on conflict do nothing;
 end;
 $$ language plpgsql security invoker;
@@ -197,7 +200,10 @@ create or replace function get_collection_filtered_apps(
   p_include_app_ids integer[] default null,
   p_exclude_app_ids integer[] default null,
   p_only_app_ids integer[] default null,
-  p_base_collection_ids text[] default null
+  p_base_collection_ids text[] default null,
+  p_tag_filters jsonb default null,
+  p_sort_by text default null,
+  p_sort_order text default 'asc'
 )
 returns setof public.apps
 set search_path = ''
@@ -215,11 +221,32 @@ declare
   v_include_count integer;
   v_exclude_app_count integer;
   v_only_app_count integer;
+  v_base_user_id uuid;
+  v_is_tradelist boolean := false;
   v_any boolean := coalesce(p_any_collections, false);
   v_where text := '';
   v_from text;
   v_exists_chain text := '';
+  v_order text := '';
   v_sql text;
+  v_filter jsonb;
+  v_slug text;
+  v_op text;
+  v_tag_id integer;
+  v_tag_scope text;
+  v_tag_type public.tag_value_type;
+  v_use_stock boolean;
+  v_src text;
+  v_alias text;
+  v_value jsonb;
+  v_val_text text;
+  v_val_num numeric;
+  v_texts text[];
+  v_predicate text;
+  v_sort_dir text;
+  v_sort_slug text;
+  v_sort_join text := '';
+  v_sort_expr text;
 begin
   select coalesce(array_agg(distinct id order by id), array[]::integer[])
   into v_exclude_ids
@@ -292,12 +319,234 @@ begin
   v_exclude_app_count := coalesce(cardinality(v_exclude_ids), 0);
   v_only_app_count := coalesce(cardinality(v_only_app_ids), 0);
 
+  if v_base_count > 0 then
+    with recursive base_ancestors as (
+      select c.id as base_id, c.id, c.user_id, c.type, c.master
+      from public.collections c
+      where c.id = any(v_base_scope)
+
+      union
+
+      select ba.base_id, p.id, p.user_id, p.type, p.master
+      from base_ancestors ba
+      inner join public.collection_relations cr on cr.collection_id = ba.id
+      inner join public.collections p on p.id = cr.parent_id
+    )
+    select
+      coalesce(bool_and(exists (
+        select 1 from base_ancestors ba
+        where ba.base_id = c.id
+          and ba.user_id is not null
+          and ba.type = 'tradelist'
+          and ba.master = true
+      )), false),
+      case when count(distinct c.user_id) = 1 then (array_agg(distinct c.user_id))[1] end
+    into v_is_tradelist, v_base_user_id
+    from public.collections c
+    where c.id = any(v_base_scope);
+  end if;
+
+  -- Tag predicates are built before the driving query branches so every branch
+  -- can append v_where unchanged.
+  if p_tag_filters is not null and jsonb_typeof(p_tag_filters) = 'array' then
+    for v_filter in
+      select value from jsonb_array_elements(p_tag_filters)
+    loop
+      if jsonb_typeof(v_filter) <> 'object' then
+        continue;
+      end if;
+
+      v_slug := nullif(v_filter->>'slug', '');
+      v_op := lower(coalesce(nullif(v_filter->>'op', ''), 'has'));
+      if v_slug is null then
+        continue;
+      end if;
+
+      select t.id, t.scope::text, t.value_type
+      into v_tag_id, v_tag_scope, v_tag_type
+      from public.tags t
+      where t.slug = v_slug;
+
+      if v_tag_id is null then
+        continue;
+      end if;
+
+      v_use_stock := v_is_tradelist and v_base_user_id is not null and v_tag_scope = 'stock';
+      if v_use_stock then
+        v_alias := 'st';
+        v_src := format(
+          'public.stock_tags st where st.user_id = %L and st.app_id = a.id and st.tag_id = %s',
+          v_base_user_id::text,
+          v_tag_id
+        );
+      else
+        v_alias := 'ct';
+        v_src := format(
+          'public.collection_tags ct where ct.collection_id = any($6) and ct.app_id = a.id and ct.tag_id = %s',
+          v_tag_id
+        );
+      end if;
+
+      v_value := v_filter->'value';
+      v_predicate := null;
+
+      if v_op in ('has', 'not_has') then
+        v_predicate := format(
+          '%s exists (select 1 from %s)',
+          case when v_op = 'not_has' then 'not' else '' end,
+          v_src
+        );
+      elsif v_op in ('any_of', 'none_of') then
+        if v_value is null or jsonb_typeof(v_value) = 'null' then
+          continue;
+        end if;
+
+        if jsonb_typeof(v_value) = 'array' then
+          select coalesce(array_agg(value), array[]::text[])
+          into v_texts
+          from jsonb_array_elements_text(v_value) as value;
+        else
+          v_texts := array[v_value #>> '{}'];
+        end if;
+
+        if cardinality(v_texts) = 0 then
+          if v_op = 'any_of' then
+            v_predicate := 'false';
+          else
+            continue;
+          end if;
+        else
+          v_predicate := format(
+            '%s exists (select 1 from %s and (%s.value_text = any(%L::text[]) or coalesce(%s.value_texts, array[]::text[]) && %L::text[]))',
+            case when v_op = 'none_of' then 'not' else '' end,
+            v_src,
+            v_alias,
+            v_texts,
+            v_alias,
+            v_texts
+          );
+        end if;
+      elsif v_op = 'ilike' then
+        v_val_text := btrim(coalesce(v_value #>> '{}', ''));
+        if v_val_text = '' then
+          continue;
+        end if;
+
+        v_predicate := format(
+          'exists (select 1 from %s and (%s.value_text ilike %L or exists (select 1 from unnest(coalesce(%s.value_texts, array[]::text[])) as u(v) where u.v ilike %L)))',
+          v_src,
+          v_alias,
+          '%' || v_val_text || '%',
+          v_alias,
+          '%' || v_val_text || '%'
+        );
+      else
+        if v_tag_type = 'boolean' then
+          v_val_text := lower(btrim(coalesce(v_value #>> '{}', '')));
+          if v_val_text in ('true', '1', 'yes') then
+            v_val_num := 1;
+          elsif v_val_text in ('false', '0', 'no') then
+            v_val_num := 0;
+          else
+            continue;
+          end if;
+
+          if v_op not in ('eq', 'neq') then
+            continue;
+          end if;
+
+          v_predicate := format(
+            '%s exists (select 1 from %s and coalesce(%s.value_number, 1) > 0)',
+            case when (v_op = 'eq') = (v_val_num = 1) then '' else 'not' end,
+            v_src,
+            v_alias
+          );
+        elsif v_tag_type = 'number' then
+          v_val_text := coalesce(v_value #>> '{}', '');
+          if v_val_text !~ '^-?[0-9]+(\.[0-9]+)?$' then
+            continue;
+          end if;
+          v_val_num := v_val_text::numeric;
+
+          if v_op in ('eq', 'neq') then
+            v_predicate := format(
+              '%s exists (select 1 from %s and %s.value_number = %s)',
+              case when v_op = 'neq' then 'not' else '' end,
+              v_src,
+              v_alias,
+              v_val_num
+            );
+          elsif v_op in ('gt', 'gte', 'lt', 'lte') then
+            v_predicate := format(
+              'exists (select 1 from %s and %s.value_number %s %s)',
+              v_src,
+              v_alias,
+              case v_op when 'gt' then '>' when 'gte' then '>=' when 'lt' then '<' else '<=' end,
+              v_val_num
+            );
+          else
+            continue;
+          end if;
+        elsif v_tag_type = 'date' then
+          v_val_text := coalesce(v_value #>> '{}', '');
+          if v_val_text !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then
+            continue;
+          end if;
+
+          if v_op in ('eq', 'neq') then
+            v_predicate := format(
+              '%s exists (select 1 from %s and %s.value_date = %L::date)',
+              case when v_op = 'neq' then 'not' else '' end,
+              v_src,
+              v_alias,
+              v_val_text
+            );
+          elsif v_op in ('gt', 'gte', 'lt', 'lte') then
+            v_predicate := format(
+              'exists (select 1 from %s and %s.value_date %s %L::date)',
+              v_src,
+              v_alias,
+              case v_op when 'gt' then '>' when 'gte' then '>=' when 'lt' then '<' else '<=' end,
+              v_val_text
+            );
+          else
+            continue;
+          end if;
+        else
+          v_val_text := coalesce(v_value #>> '{}', '');
+          if v_val_text = '' then
+            continue;
+          end if;
+
+          if v_op in ('eq', 'neq') then
+            v_predicate := format(
+              '%s exists (select 1 from %s and (%s.value_text = %L or %L = any(coalesce(%s.value_texts, array[]::text[]))))',
+              case when v_op = 'neq' then 'not' else '' end,
+              v_src,
+              v_alias,
+              v_val_text,
+              v_val_text,
+              v_alias
+            );
+          else
+            continue;
+          end if;
+        end if;
+      end if;
+
+      if v_predicate is not null then
+        v_where := case when v_where = '' then v_predicate else v_where || ' and ' || v_predicate end;
+      end if;
+    end loop;
+  end if;
+
   -- Parameters passed via USING:
   -- $1 = v_only_scope, $2 = v_exclude_scope, $3 = v_include_ids,
   -- $4 = v_exclude_ids, $5 = v_only_app_ids, $6 = v_base_scope
 
   if v_exclude_count > 0 then
-    v_where := 'not exists (select 1 from public.collection_apps ex where ex.collection_id = any($2) and ex.app_id = a.id)';
+    v_where := case when v_where = '' then '' else v_where || ' and ' end
+      || 'not exists (select 1 from public.collection_apps ex where ex.collection_id = any($2) and ex.app_id = a.id)';
   end if;
 
   if v_exclude_app_count > 0 then
@@ -305,14 +554,84 @@ begin
       || 'not exists (select 1 from unnest($4) as exa(app_id) where exa.app_id = a.id)';
   end if;
 
+  v_sort_dir := case when lower(coalesce(p_sort_order, 'asc')) = 'desc' then 'desc' else 'asc' end;
+
+  -- Resolve optional collection/tag sort as a LEFT JOIN (never a per-row correlated subquery)
+  -- so sorting scales cleanly to 100k+ app collections.
+  if p_sort_by = 'added_at' and v_base_count > 0 then
+    if v_base_count = 1 and v_include_count = 0 then
+      v_sort_expr := 'c.added_at';
+    else
+      v_sort_join := ' left join (select ca_s.app_id, min(ca_s.added_at) as sort_val from public.collection_apps ca_s where ca_s.collection_id = any($6) group by ca_s.app_id) sort_t on sort_t.app_id = a.id';
+      v_sort_expr := 'sort_t.sort_val';
+    end if;
+    v_order := format(' order by %s %s nulls last, a.id asc', v_sort_expr, v_sort_dir);
+  elsif p_sort_by like 'tag:%' and v_base_count > 0 then
+    v_sort_slug := substr(p_sort_by, 5);
+    select t.id, t.scope::text, t.value_type
+    into v_tag_id, v_tag_scope, v_tag_type
+    from public.tags t
+    where t.slug = v_sort_slug;
+
+    if v_tag_id is not null then
+      v_use_stock := v_is_tradelist and v_base_user_id is not null and v_tag_scope = 'stock';
+      if v_use_stock then
+        -- PK (user_id, app_id, tag_id) guarantees at most one row per app.
+        v_sort_join := format(
+          ' left join public.stock_tags sort_t on sort_t.user_id = %L and sort_t.app_id = a.id and sort_t.tag_id = %s',
+          v_base_user_id::text,
+          v_tag_id
+        );
+        v_sort_expr := case
+          when v_tag_type = 'date' then 'sort_t.value_date'
+          when v_tag_type in ('number', 'boolean') then 'sort_t.value_number'
+          else 'coalesce(sort_t.value_text, array_to_string(sort_t.value_texts, '', ''))'
+        end;
+      elsif v_base_count = 1 then
+        -- PK (collection_id, app_id, tag_id) guarantees at most one row per app.
+        v_sort_join := format(
+          ' left join public.collection_tags sort_t on sort_t.collection_id = $6[1] and sort_t.app_id = a.id and sort_t.tag_id = %s',
+          v_tag_id
+        );
+        v_sort_expr := case
+          when v_tag_type = 'date' then 'sort_t.value_date'
+          when v_tag_type in ('number', 'boolean') then 'sort_t.value_number'
+          else 'coalesce(sort_t.value_text, array_to_string(sort_t.value_texts, '', ''))'
+        end;
+      else
+        v_sort_join := format(
+          ' left join (select ct_s.app_id, %s as sort_val from public.collection_tags ct_s where ct_s.collection_id = any($6) and ct_s.tag_id = %s group by ct_s.app_id) sort_t on sort_t.app_id = a.id',
+          case
+            when v_tag_type = 'date' then 'min(ct_s.value_date)'
+            when v_tag_type in ('number', 'boolean') then 'max(ct_s.value_number)'
+            else 'min(coalesce(ct_s.value_text, array_to_string(ct_s.value_texts, '', '')))'
+          end,
+          v_tag_id
+        );
+        v_sort_expr := 'sort_t.sort_val';
+      end if;
+
+      v_order := format(' order by %s %s nulls last, a.id asc', v_sort_expr, v_sort_dir);
+    end if;
+  end if;
+
   -- Build the driving candidate set without interpolating large arrays as SQL text.
   if v_base_count > 0 then
-    -- Base collection context (direct members plus staged include IDs), intersected with optional filter collections.
-    v_from := 'with candidate as ('
-      || 'select distinct ca.app_id from public.collection_apps ca where ca.collection_id = any($6)'
-      || case when v_include_count > 0 then ' union select inc.app_id from unnest($3) as inc(app_id)' else '' end
-      || ') select a.* from candidate c join public.apps a on a.id = c.app_id'
-      || case when v_only_app_count > 0 then ' inner join unnest($5) as oa(app_id) on oa.app_id = a.id' else '' end;
+    -- Single base collection without staged includes: drive directly from PK (collection_id, app_id)
+    -- without DISTINCT so added_at is available on c without an extra scan.
+    if v_base_count = 1 and v_include_count = 0 then
+      v_from := 'select a.* from public.collection_apps c join public.apps a on a.id = c.app_id'
+        || case when v_only_app_count > 0 then ' inner join unnest($5) as oa(app_id) on oa.app_id = a.id' else '' end
+        || v_sort_join;
+      v_where := 'c.collection_id = $6[1]' || case when v_where <> '' then ' and ' || v_where else '' end;
+    else
+      v_from := 'with candidate as ('
+        || 'select distinct ca.app_id from public.collection_apps ca where ca.collection_id = any($6)'
+        || case when v_include_count > 0 then ' union select inc.app_id from unnest($3) as inc(app_id)' else '' end
+        || ') select a.* from candidate c join public.apps a on a.id = c.app_id'
+        || case when v_only_app_count > 0 then ' inner join unnest($5) as oa(app_id) on oa.app_id = a.id' else '' end
+        || v_sort_join;
+    end if;
 
     if v_only_count > 0 then
       if v_any or v_only_count = 1 then
@@ -402,15 +721,17 @@ begin
     );
   end if;
 
+  v_sql := v_sql || v_order;
+
   return query execute v_sql
     using v_only_scope, v_exclude_scope, v_include_ids, v_exclude_ids, v_only_app_ids, v_base_scope;
 end;
 $$ language plpgsql stable security invoker;
 
-comment on function get_collection_filtered_apps(text[], text[], boolean, integer[], integer[], integer[], text[]) is 'Return apps filtered by base, included, and excluded collection hierarchies, with optional app ID filters';
+comment on function get_collection_filtered_apps(text[], text[], boolean, integer[], integer[], integer[], text[], jsonb, text, text) is 'Return apps filtered by base, included, and excluded collection hierarchies, typed tag predicates, and optional added/tag sorting';
 
-revoke execute on function public.get_collection_filtered_apps(text[], text[], boolean, integer[], integer[], integer[], text[]) from public, anon, authenticated;
-grant execute on function public.get_collection_filtered_apps(text[], text[], boolean, integer[], integer[], integer[], text[]) to anon, authenticated, service_role;
+revoke execute on function public.get_collection_filtered_apps(text[], text[], boolean, integer[], integer[], integer[], text[], jsonb, text, text) from public, anon, authenticated;
+grant execute on function public.get_collection_filtered_apps(text[], text[], boolean, integer[], integer[], integer[], text[], jsonb, text, text) to anon, authenticated, service_role;
 
 -- Create function to clean app collections
 create or replace function clean_app_collections(

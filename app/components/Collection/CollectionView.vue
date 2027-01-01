@@ -27,6 +27,7 @@
 
   const { data: collection, status, error } = useSupabaseData('collection', { id: props.id });
   const { data: fetchedSubcollections, status: subcollectionsStatus, error: subcollectionsError } = useSupabaseData('collection-subcollections', { id: props.id });
+  const { effectiveCollectionType } = useCollectionContext(collection, () => props.id);
 
   const subcollections = computed(() => (fetchedSubcollections.value || []).map(sc => sc.id));
 
@@ -365,6 +366,8 @@
           <table-apps
             ref="appTable"
             class="h-100 mt-4"
+            :collection-owner-id="collection.userId"
+            :collection-type="effectiveCollectionType"
             :only-collections="[collection.id]"
           />
         </v-window-item>

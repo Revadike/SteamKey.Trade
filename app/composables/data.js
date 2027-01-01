@@ -2,7 +2,7 @@
  * Unified data fetching composable for Supabase operations.
  * Provides automatic caching and consistent data fetching patterns across the application.
  *
- * @typedef {'user' | 'user-id' | 'user-stats' | 'user-trades-with-partner' | 'user-partners' | 'user-review' | 'trade' | 'trade-apps' | 'trade-views' | 'my-recent-trades' | 'vault-counts' | 'collection' | 'master-collections' | 'collection-subcollections' | 'messages' | 'steamdeck-compatibility' | 'app' | 'total-users' | 'leaderboard-top3' | 'active-bundles' | 'api-keys' | 'github-issues' | 'github-issue'} SupabaseDataSourceName
+ * @typedef {'user' | 'user-id' | 'user-stats' | 'user-trades-with-partner' | 'user-partners' | 'user-review' | 'trade' | 'trade-apps' | 'trade-views' | 'my-recent-trades' | 'vault-counts' | 'collection' | 'master-collections' | 'collection-subcollections' | 'tradelist-collection-ids' | 'messages' | 'steamdeck-compatibility' | 'app' | 'total-users' | 'leaderboard-top3' | 'active-bundles' | 'api-keys' | 'github-issues' | 'github-issue'} SupabaseDataSourceName
  */
 
 /**
@@ -337,6 +337,15 @@ const sources = {
       const subcollections = await instance.getSubcollections();
       return subcollections.map(instance => instance.toObject());
     },
+    cache: false,
+    defaultOptions: {
+      default: () => []
+    }
+  },
+
+  'tradelist-collection-ids': {
+    key: ({ userId }) => userId ? `tradelist-collection-ids-${userId}` : 'tradelist-collection-ids-unknown',
+    handler: ({ userId }, { Collection, supabase }) => Collection.getTradelistIds(supabase, userId),
     cache: false,
     defaultOptions: {
       default: () => []

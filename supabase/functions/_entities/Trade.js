@@ -1,6 +1,7 @@
 import { Entity } from './BaseEntity.js';
 import { App } from './App.js';
 import { Collection } from './Collection.js';
+import { Tag } from './Tag.js';
 import { User } from './User.js';
 
 export class Trade extends Entity {
@@ -480,8 +481,38 @@ export class Trade extends Entity {
       throw new Error('Missing required parameters');
     }
 
-    const tags = (await Collection.getTags(supabase, { collectionId, appIds: [appId] }))
-      .map(tag => Collection.toDB(tag, Collection.tags.fields));
+    const [rawStockRows, rawCollectionRows, tagData] = await Promise.all([
+      Collection.getStockTags(supabase, { userId, appIds: [appId] }),
+      Collection.getTags(supabase, { collectionId, appIds: [appId] }),
+      Tag.getAll(supabase)
+    ]);
+
+    const stockRows = rawStockRows.filter(tag => !tag.private);
+    const collectionRows = rawCollectionRows.filter(tag => !tag.private);
+
+    const tagMetaById = new Map(tagData.map(tag => [tag.id, tag]));
+    const buildSnapshotTag = (row, origin) => {
+      const meta = tagMetaById.get(row.tagId);
+      if (!meta) {
+        return null;
+      }
+
+      return {
+        tag_id: row.tagId,
+        slug: meta.slug,
+        scope: meta.scope,
+        origin,
+        value_number: row.valueNumber ?? null,
+        value_date: row.valueDate ?? null,
+        value_text: row.valueText ?? null,
+        value_texts: row.valueTexts ?? null
+      };
+    };
+
+    const tags = [
+      ...stockRows.map(row => buildSnapshotTag(row, row.source)),
+      ...collectionRows.map(row => buildSnapshotTag(row, 'collection'))
+    ].filter(Boolean);
 
     const { table, fields: appFields } = this.apps;
     const { data: tradeApp, error: tradeAppError } = await supabase

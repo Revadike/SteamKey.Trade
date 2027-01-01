@@ -218,17 +218,20 @@ export type Database = {
       }
       collection_apps: {
         Row: {
+          added_at: string | null
           app_id: number
           collection_id: string
           source: Database['public']['Enums']['collection_apps_source']
         }
         ComputedFields: never
         Insert: {
+          added_at?: string | null
           app_id: number
           collection_id: string
           source?: Database['public']['Enums']['collection_apps_source']
         }
         Update: {
+          added_at?: string | null
           app_id?: number
           collection_id?: string
           source?: Database['public']['Enums']['collection_apps_source']
@@ -284,22 +287,40 @@ export type Database = {
       collection_tags: {
         Row: {
           app_id: number
-          body: string | null
           collection_id: string
+          created_at: string | null
+          private: boolean
           tag_id: number
+          updated_at: string | null
+          value_date: string | null
+          value_number: number | null
+          value_text: string | null
+          value_texts: string[] | null
         }
         ComputedFields: never
         Insert: {
           app_id: number
-          body?: string | null
           collection_id: string
+          created_at?: string | null
+          private?: boolean
           tag_id: number
+          updated_at?: string | null
+          value_date?: string | null
+          value_number?: number | null
+          value_text?: string | null
+          value_texts?: string[] | null
         }
         Update: {
           app_id?: number
-          body?: string | null
           collection_id?: string
+          created_at?: string | null
+          private?: boolean
           tag_id?: number
+          updated_at?: string | null
+          value_date?: string | null
+          value_number?: number | null
+          value_text?: string | null
+          value_texts?: string[] | null
         }
         Relationships: [
           {
@@ -564,7 +585,6 @@ export type Database = {
           enabled_notifications: Database['public']['Enums']['notification'][] | null
           export_formats: Json | null
           incoming_criteria: Json | null
-          track_vault_copies: boolean | null
           tutorial_step: number | null
           updated_at: string | null
           user_id: string
@@ -582,7 +602,6 @@ export type Database = {
           enabled_notifications?: Database['public']['Enums']['notification'][] | null
           export_formats?: Json | null
           incoming_criteria?: Json | null
-          track_vault_copies?: boolean | null
           tutorial_step?: number | null
           updated_at?: string | null
           user_id: string
@@ -599,7 +618,6 @@ export type Database = {
           enabled_notifications?: Database['public']['Enums']['notification'][] | null
           export_formats?: Json | null
           incoming_criteria?: Json | null
-          track_vault_copies?: boolean | null
           tutorial_step?: number | null
           updated_at?: string | null
           user_id?: string
@@ -690,34 +708,118 @@ export type Database = {
           }
         ]
       }
+      stock_tags: {
+        Row: {
+          app_id: number
+          private: boolean
+          source: Database['public']['Enums']['stock_tag_source']
+          tag_id: number
+          updated_at: string | null
+          user_id: string
+          value_date: string | null
+          value_number: number | null
+          value_text: string | null
+          value_texts: string[] | null
+        }
+        ComputedFields: never
+        Insert: {
+          app_id: number
+          private?: boolean
+          source?: Database['public']['Enums']['stock_tag_source']
+          tag_id: number
+          updated_at?: string | null
+          user_id: string
+          value_date?: string | null
+          value_number?: number | null
+          value_text?: string | null
+          value_texts?: string[] | null
+        }
+        Update: {
+          app_id?: number
+          private?: boolean
+          source?: Database['public']['Enums']['stock_tag_source']
+          tag_id?: number
+          updated_at?: string | null
+          user_id?: string
+          value_date?: string | null
+          value_number?: number | null
+          value_text?: string | null
+          value_texts?: string[] | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'stock_tags_app_id_fkey'
+            columns: ['app_id']
+            isOneToOne: false
+            referencedRelation: 'apps'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'stock_tags_tag_id_fkey'
+            columns: ['tag_id']
+            isOneToOne: false
+            referencedRelation: 'tags'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'stock_tags_user_id_fkey'
+            columns: ['user_id']
+            isOneToOne: false
+            referencedRelation: 'user_statistics'
+            referencedColumns: ['user_id']
+          },
+          {
+            foreignKeyName: 'stock_tags_user_id_fkey'
+            columns: ['user_id']
+            isOneToOne: false
+            referencedRelation: 'users'
+            referencedColumns: ['id']
+          }
+        ]
+      }
       tags: {
         Row: {
           color: string | null
           created_at: string | null
+          default_private: boolean
           icon: string | null
           id: number
+          scope: Database['public']['Enums']['tag_scope']
+          slug: string
+          sort_order: number
           title: string
           types: Database['public']['Enums']['tag_type'][]
           updated_at: string | null
+          value_type: Database['public']['Enums']['tag_value_type']
         }
         ComputedFields: never
         Insert: {
           color?: string | null
           created_at?: string | null
+          default_private?: boolean
           icon?: string | null
           id?: number
+          scope?: Database['public']['Enums']['tag_scope']
+          slug: string
+          sort_order?: number
           title: string
           types?: Database['public']['Enums']['tag_type'][]
           updated_at?: string | null
+          value_type?: Database['public']['Enums']['tag_value_type']
         }
         Update: {
           color?: string | null
           created_at?: string | null
+          default_private?: boolean
           icon?: string | null
           id?: number
+          scope?: Database['public']['Enums']['tag_scope']
+          slug?: string
+          sort_order?: number
           title?: string
           types?: Database['public']['Enums']['tag_type'][]
           updated_at?: string | null
+          value_type?: Database['public']['Enums']['tag_value_type']
         }
         Relationships: []
       }
@@ -1145,6 +1247,13 @@ export type Database = {
             referencedColumns: ['id']
           },
           {
+            foreignKeyName: 'vault_entries_group_id_user_id_fkey'
+            columns: ['group_id', 'user_id']
+            isOneToOne: false
+            referencedRelation: 'vault_groups'
+            referencedColumns: ['id', 'user_id']
+          },
+          {
             foreignKeyName: 'vault_entries_trade_id_fkey'
             columns: ['trade_id']
             isOneToOne: false
@@ -1167,25 +1276,74 @@ export type Database = {
           }
         ]
       }
-      vault_tags: {
+      vault_groups: {
         Row: {
-          body: string | null
           created_at: string | null
-          tag_id: number
-          vault_entry_id: string
+          id: string
+          user_id: string
         }
         ComputedFields: never
         Insert: {
-          body?: string | null
           created_at?: string | null
-          tag_id: number
-          vault_entry_id: string
+          id?: string
+          user_id: string
         }
         Update: {
-          body?: string | null
           created_at?: string | null
+          id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'vault_groups_user_id_fkey'
+            columns: ['user_id']
+            isOneToOne: false
+            referencedRelation: 'user_statistics'
+            referencedColumns: ['user_id']
+          },
+          {
+            foreignKeyName: 'vault_groups_user_id_fkey'
+            columns: ['user_id']
+            isOneToOne: false
+            referencedRelation: 'users'
+            referencedColumns: ['id']
+          }
+        ]
+      }
+      vault_tags: {
+        Row: {
+          created_at: string | null
+          private: boolean
+          tag_id: number
+          updated_at: string | null
+          value_date: string | null
+          value_number: number | null
+          value_text: string | null
+          value_texts: string[] | null
+          vault_group_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string | null
+          private?: boolean
+          tag_id: number
+          updated_at?: string | null
+          value_date?: string | null
+          value_number?: number | null
+          value_text?: string | null
+          value_texts?: string[] | null
+          vault_group_id: string
+        }
+        Update: {
+          created_at?: string | null
+          private?: boolean
           tag_id?: number
-          vault_entry_id?: string
+          updated_at?: string | null
+          value_date?: string | null
+          value_number?: number | null
+          value_text?: string | null
+          value_texts?: string[] | null
+          vault_group_id?: string
         }
         Relationships: [
           {
@@ -1196,10 +1354,10 @@ export type Database = {
             referencedColumns: ['id']
           },
           {
-            foreignKeyName: 'vault_tags_vault_entry_id_fkey'
-            columns: ['vault_entry_id']
+            foreignKeyName: 'vault_tags_vault_group_id_fkey'
+            columns: ['vault_group_id']
             isOneToOne: false
-            referencedRelation: 'vault_entries'
+            referencedRelation: 'vault_groups'
             referencedColumns: ['id']
           }
         ]
@@ -1425,6 +1583,9 @@ export type Database = {
           p_include_app_ids?: number[]
           p_only_app_ids?: number[]
           p_only_collection_ids?: string[]
+          p_sort_by?: string
+          p_sort_order?: string
+          p_tag_filters?: Json
         }
         Returns: {
           achievements: number | null
@@ -1478,6 +1639,15 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      get_combined_tradelist_apps: {
+        Args: { p_app_ids: number[], p_user_id: string }
+        Returns: {
+          app_id: number
+          group_key: string
+          has_standalone: boolean
+          sibling_app_ids: number[]
+        }[]
+      }
       get_master_collections_apps: {
         Args: {
           p_app_ids?: number[]
@@ -1498,6 +1668,7 @@ export type Database = {
         Returns: {
           app_id: number
           created_at: string
+          group_id: string
           revealed_at: string
           trade_id: string
           type: Database['public']['Enums']['vault_entry_type']
@@ -1582,7 +1753,7 @@ export type Database = {
         Returns: undefined
       }
       slugify: { Args: { v: string }, Returns: string }
-      sync_vault_count: { Args: { p_app_id: number, p_user_id: string }, Returns: undefined }
+      sync_user_app_stock: { Args: { p_app_ids: number[], p_user_id: string }, Returns: undefined }
       touch_master_collections: { Args: { p_collection_ids: string[] }, Returns: undefined }
       trades_sync_collections: { Args: { p_trade_id: string }, Returns: undefined }
       updater_dequeue: { Args: { p_count: number }, Returns: number[] }
@@ -1888,6 +2059,8 @@ export type Database = {
         | 'unread_messages'
         | 'disputed_trade'
         | 'resolved_trade'
+      stock_tag_source: 'vault' | 'manual'
+      tag_scope: 'stock' | 'collection'
       tag_type:
         | 'vault'
         | 'blacklist'
@@ -1899,6 +2072,15 @@ export type Database = {
         | 'steam_package'
         | 'tradelist'
         | 'wishlist'
+      tag_value_type:
+        | 'boolean'
+        | 'number'
+        | 'date'
+        | 'text'
+        | 'select'
+        | 'multi_select'
+        | 'region_list'
+        | 'package_id'
       trade_activity_type:
         | 'edited'
         | 'created'
@@ -2341,6 +2523,8 @@ export const Constants = {
         'disputed_trade',
         'resolved_trade'
       ],
+      stock_tag_source: ['vault', 'manual'],
+      tag_scope: ['stock', 'collection'],
       tag_type: [
         'vault',
         'blacklist',
@@ -2352,6 +2536,16 @@ export const Constants = {
         'steam_package',
         'tradelist',
         'wishlist'
+      ],
+      tag_value_type: [
+        'boolean',
+        'number',
+        'date',
+        'text',
+        'select',
+        'multi_select',
+        'region_list',
+        'package_id'
       ],
       trade_activity_type: [
         'edited',

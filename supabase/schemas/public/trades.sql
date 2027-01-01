@@ -529,12 +529,17 @@ declare
   v_user_id uuid;
   v_partner_id uuid;
   v_update_collections boolean;
-  v_track_copies boolean;
+  v_vaultless boolean;
   v_master_tradelist_id text;
   v_app_id integer;
   v_app record;
-  v_count_tag_id integer;
-  v_count integer;
+  v_remaining integer;
+  v_quantity_tag_id integer;
+  v_to_remove numeric;
+  v_had_delivery boolean;
+  v_take numeric;
+  v_new_quantity numeric;
+  v_stock record;
 begin
   select * into v_trade from public.trades where id = p_trade_id;
 
@@ -542,16 +547,53 @@ begin
     return;
   end if;
 
+  v_vaultless := coalesce(v_trade.sender_vaultless, false);
+
   for v_user_id, v_partner_id in
     select v_trade.sender_id, v_trade.receiver_id
     union all
     select v_trade.receiver_id, v_trade.sender_id
   loop
-    select automatic_trade_sync, track_vault_copies into v_update_collections, v_track_copies
+    select automatic_trade_sync into v_update_collections
     from public.preferences
     where user_id = v_user_id;
 
-    -- Skip users that did not opt in to automatic collection updates
+    -- Vault-backed offers are removed from every tradelist once the last
+    -- unspent copy is gone, independent of the collection sync preference.
+    if not v_vaultless then
+      for v_app_id in
+        select distinct ta.app_id
+        from public.trade_apps ta
+        where ta.trade_id = p_trade_id
+          and ta.user_id = v_user_id
+          and ta.selected = true
+      loop
+        select count(*) into v_remaining
+        from public.vault_entries ve
+        where ve.user_id = v_user_id
+          and ve.app_id = v_app_id
+          and ve.trade_id is null;
+
+        if v_remaining = 0 then
+          delete from public.collection_apps ca
+          where ca.app_id = v_app_id
+            and (
+              ca.collection_id in (select public.get_tradelist_collection_ids(v_user_id))
+              or ca.collection_id in (
+                select ta.collection_id
+                from public.trade_apps ta
+                where ta.trade_id = p_trade_id
+                  and ta.user_id = v_user_id
+                  and ta.selected = true
+                  and ta.app_id = v_app_id
+                  and ta.collection_id is not null
+              )
+            );
+        end if;
+      end loop;
+    end if;
+
+    -- Skip optional collection updates for users that did not opt in
     if not coalesce(v_update_collections, false) then
       continue;
     end if;
@@ -583,73 +625,133 @@ begin
         and ca.app_id = v_app_id;
     end loop;
 
-    -- Apps handed over leave the tradelist they were offered from
-    for v_app in
-      select
-        ta.app_id,
-        coalesce(ta.total, 1) as total,
-        case
-          when exists (
-            select 1 from public.collections c
-            where c.id = ta.collection_id and c.user_id = v_user_id
-          ) then ta.collection_id
-          else v_master_tradelist_id
-        end as collection_id
-      from public.trade_apps ta
-      where ta.trade_id = p_trade_id
-        and ta.user_id = v_user_id
-        and ta.selected = true
-    loop
-      if v_app.collection_id is null then
-        continue;
-      end if;
+    if v_vaultless then
+      select id into v_quantity_tag_id from public.tags where slug = 'quantity';
 
-      -- The 'Count' tag tracks how many copies are still available
-      select
-        t.id,
-        case when trim(ct.body) ~ '^[0-9]+$' then trim(ct.body)::integer end
-      into v_count_tag_id, v_count
-      from public.tags t
-      left join public.collection_tags ct
-        on ct.tag_id = t.id
-        and ct.collection_id = v_app.collection_id
-        and ct.app_id = v_app.app_id
-      where t.title = 'Count';
-
-      -- Vault count tracking already updated the tag in every tradelist collection
-      if not (
-        not coalesce(v_trade.sender_vaultless, false)
-        and coalesce(v_track_copies, false)
-        and v_app.collection_id in (select public.get_tradelist_collection_ids(v_user_id))
-      ) and v_count is not null then
-        v_count := v_count - v_app.total;
-
-        if v_count > 0 then
-          update public.collection_tags
-          set body = v_count::text
-          where collection_id = v_app.collection_id
-            and app_id = v_app.app_id
-            and tag_id = v_count_tag_id;
-        else
-          delete from public.collection_tags
-          where collection_id = v_app.collection_id
-            and app_id = v_app.app_id
-            and tag_id = v_count_tag_id;
+      for v_app in
+        select
+          ta.app_id,
+          coalesce(ta.total, 1) as total,
+          case
+            when exists (
+              select 1 from public.collections c
+              where c.id = ta.collection_id and c.user_id = v_user_id
+            ) then ta.collection_id
+            else v_master_tradelist_id
+          end as collection_id
+        from public.trade_apps ta
+        where ta.trade_id = p_trade_id
+          and ta.user_id = v_user_id
+          and ta.selected = true
+      loop
+        if v_app.collection_id is null then
+          continue;
         end if;
-      end if;
 
-      -- Drop the app once the last copy is gone
-      if coalesce(v_count, 0) <= 0 then
-        delete from public.collection_apps
-        where collection_id = v_app.collection_id
-          and app_id = v_app.app_id;
-      end if;
-    end loop;
+        if v_quantity_tag_id is null or not exists (
+          select 1 from public.stock_tags st
+          where st.user_id = v_user_id
+            and st.app_id = v_app.app_id
+            and st.source = 'manual'
+            and st.tag_id = v_quantity_tag_id
+        ) then
+          delete from public.stock_tags st
+          where st.user_id = v_user_id
+            and st.app_id = v_app.app_id
+            and st.source = 'manual';
+
+          delete from public.collection_apps ca
+          where ca.app_id = v_app.app_id
+            and (
+              ca.collection_id in (select public.get_tradelist_collection_ids(v_user_id))
+              or ca.collection_id = v_app.collection_id
+            );
+          continue;
+        end if;
+
+        v_to_remove := greatest(coalesce(v_app.total, 1), 0);
+        v_had_delivery := false;
+
+        -- Consume traded copies across manual delivery counts first, then recompute quantity.
+        for v_stock in
+          select st.tag_id, coalesce(st.value_number, 0) as value_number
+          from public.stock_tags st
+          join public.tags t on t.id = st.tag_id
+          where st.user_id = v_user_id
+            and st.app_id = v_app.app_id
+            and st.source = 'manual'
+            and t.slug = any(array['steam_key', 'steam_gift', 'bundle_link', 'curator'])
+            and coalesce(st.value_number, 0) > 0
+          order by array_position(array['steam_key', 'steam_gift', 'bundle_link', 'curator'], t.slug)
+        loop
+          v_had_delivery := true;
+          exit when v_to_remove <= 0;
+
+          v_take := least(v_stock.value_number, v_to_remove);
+          if v_stock.value_number - v_take <= 0 then
+            delete from public.stock_tags st
+            where st.user_id = v_user_id
+              and st.app_id = v_app.app_id
+              and st.tag_id = v_stock.tag_id;
+          else
+            update public.stock_tags st
+            set value_number = st.value_number - v_take,
+                updated_at = now()
+            where st.user_id = v_user_id
+              and st.app_id = v_app.app_id
+              and st.tag_id = v_stock.tag_id;
+          end if;
+
+          v_to_remove := v_to_remove - v_take;
+        end loop;
+
+        if v_had_delivery then
+          select coalesce(sum(greatest(coalesce(st.value_number, 0), 0)), 0)
+          into v_new_quantity
+          from public.stock_tags st
+          join public.tags t on t.id = st.tag_id
+          where st.user_id = v_user_id
+            and st.app_id = v_app.app_id
+            and st.source = 'manual'
+            and t.slug = any(array['steam_key', 'steam_gift', 'bundle_link', 'curator']);
+        else
+          select coalesce(st.value_number, 0) - v_to_remove
+          into v_new_quantity
+          from public.stock_tags st
+          where st.user_id = v_user_id
+            and st.app_id = v_app.app_id
+            and st.tag_id = v_quantity_tag_id
+            and st.source = 'manual';
+        end if;
+
+        if coalesce(v_new_quantity, 0) > 0 then
+          update public.stock_tags st
+          set value_number = v_new_quantity,
+              updated_at = now()
+          where st.user_id = v_user_id
+            and st.app_id = v_app.app_id
+            and st.tag_id = v_quantity_tag_id
+            and st.source = 'manual';
+        else
+          delete from public.stock_tags st
+          where st.user_id = v_user_id
+            and st.app_id = v_app.app_id
+            and st.source = 'manual';
+
+          delete from public.collection_apps ca
+          where ca.app_id = v_app.app_id
+            and (
+              ca.collection_id in (select public.get_tradelist_collection_ids(v_user_id))
+              or ca.collection_id = v_app.collection_id
+            );
+        end if;
+      end loop;
+    end if;
   end loop;
 end;
 $$ language plpgsql security definer;
 
-comment on function trades_sync_collections(uuid) is 'Sync participants'' master collections after a completed trade';
+comment on function trades_sync_collections(uuid) is 'Sync participants'' collections and shared stock after a completed trade';
 
 -- Only the trade completion trigger should run this, clients must not call it
 revoke execute on function public.trades_sync_collections(uuid) from public;
@@ -666,11 +768,10 @@ declare
   v_vault_entry public.vault_entries%rowtype;
   v_user_id uuid;
   v_app_id integer;
-  v_master_tradelist_id text;
-  v_count integer;
   v_selected_apps integer[];
   v_group_ids uuid[];
   v_group_id uuid;
+  v_group_owner_id uuid;
   v_new_group_id uuid;
   v_entry_ids uuid[];
   v_entry_id uuid;
@@ -705,8 +806,43 @@ begin
         continue;
       end if;
 
-      -- The received entries of a key share a new group
+      -- The received entries of a key share a new group owned by the receiver
       v_new_group_id := gen_random_uuid();
+
+      select user_id into v_group_owner_id
+      from public.vault_entries
+      where id = v_entry_ids[1];
+
+      insert into public.vault_groups (id, user_id)
+      values (
+        v_new_group_id,
+        case
+          when v_group_owner_id = new.sender_id then new.receiver_id
+          else new.sender_id
+        end
+      );
+
+      -- Only public copy facts travel with the traded key
+      insert into public.vault_tags (
+        vault_group_id,
+        tag_id,
+        value_number,
+        value_date,
+        value_text,
+        value_texts,
+        private
+      )
+      select
+        v_new_group_id,
+        vt.tag_id,
+        vt.value_number,
+        vt.value_date,
+        vt.value_text,
+        vt.value_texts,
+        false
+      from public.vault_tags vt
+      where vt.vault_group_id = v_group_id
+        and not vt.private;
 
       foreach v_entry_id in array v_entry_ids loop
         select * into v_vault_entry from public.vault_entries where id = v_entry_id;
@@ -750,45 +886,6 @@ begin
         set trade_id = new.id
         where id = v_vault_entry.id;
       end loop;
-    end loop;
-
-    -- Sync master tradelists for both users
-    for v_user_id in select unnest(array[new.sender_id, new.receiver_id]) loop
-      -- Get all apps of the keys this user traded away in this trade
-      select array_agg(distinct ve.app_id) into v_selected_apps
-      from public.trade_apps ta
-      join public.vault_entries assigned on assigned.id = any(ta.vault_entries)
-      join public.vault_entries ve on ve.group_id = assigned.group_id
-      where ta.trade_id = new.id
-        and ta.selected = true
-        and ta.user_id = v_user_id
-        and ve.user_id = v_user_id;
-
-      if v_selected_apps is not null then
-        -- Find the user's master tradelist
-        select id into v_master_tradelist_id
-        from public.collections
-        where user_id = v_user_id and master = true and type = 'tradelist';
-
-        if v_master_tradelist_id is not null then
-          -- For each app, check if user has any more available in their vault
-          foreach v_app_id in array v_selected_apps loop
-            select count(*) into v_count
-            from public.vault_entries
-            where user_id = v_user_id
-              and app_id = v_app_id
-              and trade_id is null;
-
-            if v_count = 0 then
-              -- Remove from master tradelist if collection_apps entry is of type 'sync'
-              delete from public.collection_apps
-              where collection_id = v_master_tradelist_id
-                and app_id = v_app_id
-                and source = 'sync';
-            end if;
-          end loop;
-        end if;
-      end if;
     end loop;
   end if;
 

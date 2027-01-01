@@ -1,3 +1,11 @@
+## January 1, 2027
+
+* Add tags to vault items and collections, with filtering, sorting, and export support
+* Tradelists now share stock and tags, synced with your vault
+* Import tags from Barter.vg and titles
+* Trade offers warn about region locks and include all apps for combined keys
+* Wishlist dates added now sync with Steam
+
 ## December 31, 2026
 
 * Fixed Select all duplicating preselected apps in trades

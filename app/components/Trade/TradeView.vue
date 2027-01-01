@@ -1,6 +1,7 @@
 <script setup>
   import { validate } from 'uuid';
   import { relativeDate } from '~/assets/js/date';
+  import { getErrorMessage } from '~/assets/js/errors';
 
   const props = defineProps({
     id: {
@@ -19,7 +20,8 @@
   }
 
   const { user, isLoggedIn } = useAuthStore();
-  const { Collection, Trade, Review } = useORM();
+  const { Collection, Tag, Trade, Review } = useORM();
+  const { getRegionWarning } = useRegions();
   const snackbarStore = useSnackbarStore();
   const supabase = useSupabaseClient();
 
@@ -39,6 +41,10 @@
   ]);
 
   const { data: tradeViews } = useSupabaseData('trade-views', { id: props.id });
+  const { data: senderProfile } = useSupabaseData('user', { id: () => trade.value?.senderId });
+  const { data: receiverProfile } = useSupabaseData('user', { id: () => trade.value?.receiverId });
+  const senderRegion = computed(() => senderProfile.value?.region || null);
+  const receiverRegion = computed(() => receiverProfile.value?.region || null);
 
   const avatarGroupItems = computed(() => {
     if (!tradeViews.value) {
@@ -64,6 +70,37 @@
   const apps = ref({ sender: [], receiver: [] });
   const selectedApps = ref({ sender: [], receiver: [] });
   const mandatoryApps = ref({ sender: [], receiver: [] });
+
+  const getSnapshotRegionTokens = app => (app.snapshot?.tags ?? [])
+    .filter(tag => tag?.slug === 'region_lock')
+    .flatMap(tag => Tag.resolveValue(tag, 'region_lock') || [])
+    .filter(Boolean);
+
+  const regionWarnings = computed(() => {
+    const warnings = { sender: [], receiver: [] };
+    for (const side of ['sender', 'receiver']) {
+      const targetRegion = side === 'sender' ? receiverRegion.value : senderRegion.value;
+      if (!targetRegion) {
+        continue;
+      }
+
+      for (const app of apps.value[side] || []) {
+        const warning = getRegionWarning(getSnapshotRegionTokens(app), targetRegion);
+        if (warning) {
+          warnings[side].push({
+            appId: app.id,
+            title: app.title || `App ${app.id}`,
+            ...warning
+          });
+        }
+      }
+    }
+
+    return warnings;
+  });
+
+  const getRegionWarningType = warnings => (warnings.some(({ status }) => status === 'mismatch') ? 'error' : 'warning');
+  const getRegionWarningText = warnings => warnings.map(({ title, message }) => `${title}: ${message}`).join('; ');
 
   watch(() => tradeApps.value, (newTradeApps, oldTradeApps) => {
     // If `newTradeApps` is valid and contains both sender and receiver
@@ -136,7 +173,7 @@
 
   const onTagsChanged = async (items) => {
     try {
-      const updated = await Promise.all(items.map(async (item) => {
+      const updated = await Promise.all((Array.isArray(items) ? items : []).map(async (item) => {
         const collection = item.collection?.[0];
         if (!collection) {
           return null;
@@ -153,15 +190,17 @@
 
       const matches = updated.filter(Boolean);
       for (const side of ['sender', 'receiver']) {
-        for (const app of apps.value[side]) {
-          const match = matches.find(({ appId }) => appId === app.id);
-          if (match) {
-            app.snapshot = { ...app.snapshot, tags: match.tags };
+        for (const list of [apps.value[side], selectedApps.value[side], mandatoryApps.value[side]]) {
+          for (const app of list || []) {
+            const match = matches.find(({ appId }) => appId === app.id);
+            if (match) {
+              app.snapshot = { ...app.snapshot, tags: match.tags };
+            }
           }
         }
       }
     } catch (error) {
-      snackbarStore.set('error', error.message);
+      snackbarStore.set('error', await getErrorMessage(error, 'Failed to update tags'));
     }
   };
 
@@ -593,6 +632,15 @@
                 </template>:
               </div>
 
+              <v-alert
+                v-if="regionWarnings.sender.length"
+                class="mb-2"
+                density="compact"
+                :text="getRegionWarningText(regionWarnings.sender)"
+                :type="getRegionWarningType(regionWarnings.sender)"
+                variant="tonal"
+              />
+
               <table-apps
                 v-model="selectedApps.sender"
                 v-model:mandatory="mandatoryApps.sender"
@@ -627,6 +675,15 @@
                 </template>
                 from <rich-profile-link :user-id="trade.receiverId" />:
               </div>
+
+              <v-alert
+                v-if="regionWarnings.receiver.length"
+                class="mb-2"
+                density="compact"
+                :text="getRegionWarningText(regionWarnings.receiver)"
+                :type="getRegionWarningType(regionWarnings.receiver)"
+                variant="tonal"
+              />
 
               <table-apps
                 v-model="selectedApps.receiver"

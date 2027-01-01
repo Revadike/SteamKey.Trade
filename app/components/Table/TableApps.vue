@@ -8,13 +8,18 @@
   const {
     DEFAULT_APP_COLUMNS,
     DEFAULT_APP_LINKS,
+    TAG_APP_FIELDS,
+    VIRTUAL_APP_FIELDS,
+    getAppColumn,
+    getAppFieldLabel,
     getAppFieldProperty,
     getVisibleAppLinks,
     resolveAppLink
   } = useAppTable();
   const { createEmptyFilters } = useFilters();
-  const { App, Collection, VaultEntry } = useORM();
+  const { App, Collection, Tag, VaultEntry } = useORM();
   const supabase = useSupabaseClient();
+  const tagsStore = useTagsStore();
   const { preferences, isLoggedIn, user } = storeToRefs(useAuthStore());
   const collectionsStore = useCollectionsStore();
   const { inLibrary, inWishlist, inBlacklist, inTradelist } = collectionsStore;
@@ -99,8 +104,23 @@
     tagEditing: {
       type: Object,
       default: null
+    },
+    collectionOwnerId: {
+      type: String,
+      default: null
+    },
+    collectionType: {
+      type: String,
+      default: null
     }
   });
+
+  const ownerId = computed(() => props.collectionOwnerId || user.value?.id || null);
+  const hasCollectionContext = computed(() => Boolean(props.onlyCollections?.length || props.collectionType));
+  const includeStockTags = computed(() => props.collectionType === Collection.enums.type.tradelist && Boolean(ownerId.value));
+  const tagDefinitionSlugs = computed(() => new Set(
+    props.collectionType ? Tag.forType(props.collectionType).map(definition => definition.slug) : []
+  ));
 
   const refresh = () => {
     return table.value?.refresh?.();
@@ -172,42 +192,84 @@
     }
   };
 
-  const getTags = (item) => {
-    const { fields } = Collection.tags;
-    // Snapshots freeze the tags of a traded app; live rows embed the tags of
-    // this collection membership.
-    const tags = Array.isArray(item.snapshot?.tags)
-      ? item.snapshot.tags
-      : (item.collection?.[0]?.tags ?? []);
-    const mapped = tags.map(tag => Collection.fromDB(tag, fields));
+  const normalizeTagRow = (tag, fields = null) => {
+    const mapped = fields ? Collection.fromDB(tag, fields) : tag;
+    return {
+      ...mapped,
+      slug: mapped.slug || tagsStore.resolveTag(mapped)?.slug || null
+    };
+  };
 
-    if (!props.tagEditing) {
-      return mapped;
+  // Snapshots freeze the tags of a traded app; live rows embed the tags of
+  // this collection membership and shared tradelist stock.
+  const buildBaseTags = (item) => {
+    if (Array.isArray(item.snapshot?.tags)) {
+      return item.snapshot.tags.map(tag => ({
+        ...normalizeTagRow(tag, Collection.tags.fields),
+        target: tag.target || (tag.scope === Tag.enums.scope.collection ? 'collection' : 'stock'),
+        source: tag.source || (tag.scope === Tag.enums.scope.stock ? tag.origin : undefined)
+      }));
     }
 
-    const staged = new Map((props.tagEditing.stagedTags ?? [])
-      .filter(tag => tag.appId === item.id)
-      .map(tag => [tag.tagId, tag]));
-    const merged = mapped
-      .filter(tag => !staged.get(tag.tagId)?.remove)
-      .map((tag) => {
-        const stagedTag = staged.get(tag.tagId);
-        if (!stagedTag || stagedTag.overwrite === false) {
-          return tag;
-        }
+    const collectionTags = (item.collection?.[0]?.tags ?? []).map(tag => ({
+      ...normalizeTagRow(tag, Collection.tags.fields),
+      target: 'collection'
+    }));
+    const stockTags = includeStockTags.value
+      ? (item[Collection.stockTags.table] ?? []).map(tag => ({
+        ...normalizeTagRow(tag, Collection.stockTags.fields),
+        target: 'stock'
+      }))
+      : [];
 
-        return { ...tag, ...stagedTag, staged: true };
-      });
+    return [...stockTags, ...collectionTags];
+  };
 
-    for (const [tagId, tag] of staged) {
-      if (tag.remove || merged.some(existing => existing.tagId === tagId)) {
+  const stagedTagsByAppId = computed(() => {
+    const map = new Map();
+    for (const tag of props.tagEditing?.stagedTags ?? []) {
+      const list = map.get(tag.appId);
+      const entry = { ...tag, target: tag.target || 'collection' };
+      if (list) {
+        list.push(entry);
+      } else {
+        map.set(tag.appId, [entry]);
+      }
+    }
+
+    return map;
+  });
+
+  const getTags = (item) => {
+    const baseTags = item._baseTags ?? buildBaseTags(item);
+    const stagedForItem = stagedTagsByAppId.value.get(item.id);
+    if (!stagedForItem?.length) {
+      return baseTags;
+    }
+
+    const touchedKeys = new Set(stagedForItem.map(tag => `${tag.target}:${tag.tagId}`));
+    const mapped = baseTags.filter(tag => !touchedKeys.has(`${tag.target || 'collection'}:${tag.tagId}`));
+
+    for (const staged of stagedForItem) {
+      if (staged.remove) {
         continue;
       }
 
-      merged.push({ ...tag, staged: true });
+      const columns = staged.slug && staged.value !== undefined
+        ? Collection.fromDB(Tag.toTypedColumns(staged.slug, staged.value, { isRollup: staged.target === 'stock' }), Collection.tags.fields)
+        : {};
+      mapped.push({
+        tagId: staged.tagId,
+        slug: staged.slug,
+        target: staged.target,
+        source: staged.target === 'stock' ? Tag.enums.stockSource.manual : undefined,
+        private: Boolean(staged.private),
+        ...columns,
+        staged: true
+      });
     }
 
-    return merged;
+    return mapped;
   };
 
   const isOwner = item => Boolean(props.tagEditing) || item.collection?.[0]?.[Collection.fields.userId] === user.value?.id;
@@ -216,6 +278,7 @@
   const tagDialogApps = ref([]);
   const tagDialogTag = ref(null);
   const tagDialogCollectionType = ref(null);
+  const tagDialogOwnerId = ref(null);
 
   const onTagDialogSubmit = (payload) => {
     if (props.tagEditing?.defer) {
@@ -235,7 +298,8 @@
   const openTagDialog = (item, tag = null) => {
     tagDialogApps.value = [item];
     tagDialogTag.value = tag;
-    tagDialogCollectionType.value = item.collection?.[0]?.[Collection.fields.type] ?? props.tagEditing?.collectionType ?? null;
+    tagDialogCollectionType.value = props.collectionType ?? item.collection?.[0]?.[Collection.fields.type] ?? null;
+    tagDialogOwnerId.value = props.collectionOwnerId || item.collection?.[0]?.[Collection.fields.userId] || user.value?.id || null;
 
     nextTick(() => tagDialog.value?.open());
   };
@@ -352,7 +416,7 @@
     }
 
     return stagedTags
-      .map(tag => `${tag.appId}:${tag.tagId}:${tag.remove}:${tag.overwrite}:${tag.body ?? ''}`)
+      .map(tag => `${tag.appId}:${tag.target}:${tag.tagId}:${tag.remove}:${tag.private}:${JSON.stringify(tag.value ?? null)}`)
       .join('|');
   });
 
@@ -378,20 +442,40 @@
     memoDeps: getRowMemoDeps
   };
 
-  const getCollectionSelect = (allowIncludeApps = Boolean(props.includeApps?.length)) => `*,
+  const getCollectionSelect = (allowIncludeApps = Boolean(props.includeApps?.length), includeStock = false) => `*,
     collection:${Collection.apps.table}${allowIncludeApps ? '' : '!inner'}(
       ${Collection.apps.fields.collectionId},
+      ${Collection.apps.fields.appId},
+      ${Collection.apps.fields.addedAt},
       tags:${Collection.tags.table}(
         ${Collection.tags.fields.collectionId},
         ${Collection.tags.fields.appId},
         ${Collection.tags.fields.tagId},
-        ${Collection.tags.fields.body}
+        ${Collection.tags.fields.valueNumber},
+        ${Collection.tags.fields.valueDate},
+        ${Collection.tags.fields.valueText},
+        ${Collection.tags.fields.valueTexts},
+        ${Collection.tags.fields.private},
+        ${Collection.tags.fields.updatedAt},
+        ${Collection.tags.fields.createdAt}
       ),
       ...${Collection.table}(
         ${Collection.fields.type},
         ${Collection.fields.userId}
       )
-    )
+    )${includeStock ? `,
+    stock_tags:${Collection.stockTags.table}(
+      ${Collection.stockTags.fields.userId},
+      ${Collection.stockTags.fields.appId},
+      ${Collection.stockTags.fields.tagId},
+      ${Collection.stockTags.fields.private},
+      ${Collection.stockTags.fields.source},
+      ${Collection.stockTags.fields.valueNumber},
+      ${Collection.stockTags.fields.valueDate},
+      ${Collection.stockTags.fields.valueText},
+      ${Collection.stockTags.fields.valueTexts},
+      ${Collection.stockTags.fields.updatedAt}
+    )` : ''}
   `;
 
   // Shared so collection-filter queries keep the active vault tab's scope.
@@ -468,7 +552,42 @@
     };
   };
 
-  const queryGetter = async (selectedOnly, activeFilters) => {
+  const normalizeTagFilters = (tagFilters = []) => (tagFilters || [])
+    .filter(filter => filter?.slug && filter?.op)
+    .map((filter) => {
+      let value = filter.value;
+      if (value instanceof Date) {
+        value = Tag.toDateString(value);
+      } else if (Array.isArray(value)) {
+        value = value.map(item => (item instanceof Date ? Tag.toDateString(item) : item));
+      }
+
+      const normalized = { slug: filter.slug, op: filter.op };
+      if (value !== undefined && value !== null && !(Array.isArray(value) && value.length === 0)) {
+        normalized.value = value;
+      }
+
+      return normalized;
+    });
+
+  const getRpcSort = (sortValues) => {
+    const primary = sortValues?.[0];
+    if (!primary?.key) {
+      return null;
+    }
+
+    const sortOrder = primary.order === 'desc' ? 'desc' : 'asc';
+    if (primary.key === Collection.apps.fields.addedAt) {
+      return { sortBy: Collection.apps.fields.addedAt, sortOrder };
+    }
+    if (primary.key === 'quantity' || TAG_APP_FIELDS.includes(primary.key)) {
+      return { sortBy: `tag:${primary.key}`, sortOrder };
+    }
+
+    return null;
+  };
+
+  const queryGetter = async (selectedOnly, activeFilters, sortValues = []) => {
     const collectionFilterConstraints = resolveCollectionFilterConstraints(activeFilters);
     const selectedAppIds = selectedOnly ? selected.value.map(({ id }) => id) : null;
     let onlyAppIds = null;
@@ -498,8 +617,11 @@
       let select = vaultSelect ? `*,\n${vaultSelect}` : '*';
 
       if (hasBaseCollections) {
-        select = `${getCollectionSelect(Boolean(includeAppIds?.length))}${vaultSelect ? `,\n${vaultSelect}` : ''}`;
+        select = `${getCollectionSelect(Boolean(includeAppIds?.length), includeStockTags.value)}${vaultSelect ? `,\n${vaultSelect}` : ''}`;
       }
+
+      const tagFilters = hasBaseCollections ? normalizeTagFilters(activeFilters?.tags) : [];
+      const rpcSort = hasBaseCollections ? getRpcSort(sortValues) : null;
 
       let query = Collection.getCollectionFilteredApps(supabase, {
         baseCollectionIds: hasBaseCollections ? baseOnlyCollectionIds : null,
@@ -508,7 +630,10 @@
         anyCollections,
         includeAppIds: hasBaseCollections ? includeAppIds : null,
         excludeAppIds,
-        onlyAppIds
+        onlyAppIds,
+        tagFilters: tagFilters.length ? tagFilters : null,
+        sortBy: rpcSort?.sortBy || null,
+        sortOrder: rpcSort?.sortOrder || 'asc'
       }).select(select);
 
       // Keep embedded collection tags scoped to the base collection context when provided.
@@ -520,13 +645,17 @@
         query = query.not(`collection.${Collection.apps.fields.collectionId}`, 'in', `(${excludeCollectionIds.join(',')})`);
       }
 
+      if (hasBaseCollections && includeStockTags.value) {
+        query = query.eq(`${Collection.stockTags.table}.${Collection.stockTags.fields.userId}`, ownerId.value);
+      }
+
       if (props.onlyParents?.length) {
         query = query.in(App.fields.parentId, props.onlyParents);
       }
 
       query = applyVaultFilters(query);
 
-      return { query };
+      return { query, sortApplied: Boolean(rpcSort) };
     }
 
     let query;
@@ -548,7 +677,7 @@
       }
     }
 
-    return { query };
+    return { query, sortApplied: false };
   };
 
   const masterCollectionOptions = computed(() => {
@@ -567,13 +696,83 @@
       App.fields.marketPrice
     ]
     : preferences.value?.appColumns || DEFAULT_APP_COLUMNS);
-  const visibleAppFields = computed(() => visibleAppColumnKeys.value.map(getAppFieldProperty));
+  const isVisibleAppField = (field) => {
+    if (VIRTUAL_APP_FIELDS.includes(field)) {
+      if (!hasCollectionContext.value) {
+        return false;
+      }
+
+      return field !== 'quantity' || props.collectionType === Collection.enums.type.tradelist;
+    }
+
+    if (TAG_APP_FIELDS.includes(field)) {
+      return hasCollectionContext.value && tagDefinitionSlugs.value.has(field);
+    }
+
+    return true;
+  };
+  const visibleAppFields = computed(() => visibleAppColumnKeys.value
+    .map(getAppFieldProperty)
+    .filter(isVisibleAppField));
+
+  const mapAppItem = (item) => {
+    if (!item) {
+      return item;
+    }
+
+    const stockTable = Collection.stockTags.table;
+    const stockFields = Collection.stockTags.fields;
+    const addedAtField = Collection.apps.fields.addedAt;
+
+    const collection = (item.collection ?? []).map(entry => ({
+      ...entry,
+      tags: (entry.tags ?? []).map(tag => normalizeTagRow(tag, Collection.tags.fields))
+    }));
+    const stockTags = (item[stockTable] ?? [])
+      .map(tag => normalizeTagRow(tag, stockFields))
+      .filter(tag => String(tag.userId) === String(ownerId.value));
+    const quantityTag = includeStockTags.value ? stockTags.find(tag => tag.slug === 'quantity') : null;
+    const quantity = quantityTag?.valueNumber != null && Number.isFinite(Number(quantityTag.valueNumber))
+      ? Number(quantityTag.valueNumber)
+      : null;
+
+    const mapped = {
+      ...item,
+      collection,
+      [stockTable]: stockTags,
+      [addedAtField]: collection[0]?.[addedAtField] ?? item[addedAtField] ?? null,
+      quantity
+    };
+    const baseTags = buildBaseTags(mapped);
+    mapped._baseTags = baseTags;
+
+    for (const field of TAG_APP_FIELDS) {
+      const match = baseTags.find(tag => tag.slug === field);
+      mapped[field] = match ? Tag.resolveValue(match, tagsStore.resolveTag(field) || field) : null;
+    }
+
+    return mapped;
+  };
+
+  const formatTagColumnValue = (slug, value) => {
+    const display = Tag.formatDisplay(slug, value);
+    if (display.chipText) {
+      return display.chipText;
+    }
+
+    if (typeof value === 'number') {
+      return Tag.formatNumber(value);
+    }
+
+    return Array.isArray(value) ? value.join(', ') : String(value ?? '');
+  };
 
   // Create headers based on visible app properties
   const headers = computed(() => ([
     ...visibleAppFields.value.map(field => ({
-      title: App.labels[field] || field,
-      key: App.fields[field]
+      title: getAppFieldLabel(field),
+      key: getAppColumn(field).key,
+      sortable: true
     })),
     {
       title: 'Links',
@@ -628,6 +827,20 @@
 
   const hasTotals = computed(() => Array.isArray(props.items) && props.items.some(i => i.total != null && i.total !== undefined && i.total > 1));
 
+  const defaultTradelistQuickFilters = [
+    { title: Tag.labels.curator, value: { tags: [{ slug: Tag.enums.slug.curator, op: 'has' }] } },
+    { title: Tag.labels.expiry, value: { tags: [{ slug: Tag.enums.slug.expiry, op: 'has' }] } },
+    { title: Tag.labels.note, value: { tags: [{ slug: Tag.enums.slug.note, op: 'has' }] } }
+  ];
+
+  const resolvedQuickFilters = computed(() => {
+    if (props.quickFilters.length) {
+      return props.quickFilters;
+    }
+
+    return props.collectionType === Collection.enums.type.tradelist ? defaultTradelistQuickFilters : [];
+  });
+
   // Determine which table component to use based on the presence of items
   const component = computed(() =>
     Array.isArray(props.items) ? VDataTable : TableData
@@ -663,13 +876,14 @@
       // Regular table
       return {
         ...baseProps,
-        items: [...props.items].map(item => ({
+        items: [...props.items].map(item => mapAppItem({
           ...App.toDB(item),
           snapshot: {
             ...item.snapshot,
             app: App.toDB(item.snapshot?.app)
           },
           collection: item.collection,
+          stock_tags: item.stock_tags,
           total: item.total
         })),
         itemsPerPage: 10,
@@ -681,9 +895,11 @@
       return {
         ...baseProps,
         queryGetter,
-        quickFilters: props.quickFilters,
+        mapItem: mapAppItem,
+        quickFilters: resolvedQuickFilters.value,
         defaultSortBy: props.defaultSortBy,
         filtersInUrl: props.filtersInUrl,
+        tagContext: props.collectionType,
         // mapItem: (item) => item.apps || item,
         // mapKey: (key) => `apps(${key})`,
         collectionFilters: masterCollectionOptions.value,
@@ -712,12 +928,13 @@
     let state;
 
     if (Array.isArray(props.items)) {
-      rows = props.items.map(item => ({
+      rows = props.items.map(item => mapAppItem({
         ...App.toDB(item),
         snapshot: item.snapshot
           ? { ...item.snapshot, app: App.toDB(item.snapshot.app) }
           : undefined,
         collection: item.collection,
+        stock_tags: item.stock_tags,
         total: item.total
       }));
       state = {
@@ -735,10 +952,11 @@
 
     return {
       rows,
-      columns: [...visibleAppColumnKeys.value],
+      columns: visibleAppFields.value.map(field => getAppColumn(field).key),
       state,
       fieldFilters: filters.value,
-      collectionFilters: masterCollectionOptions.value
+      collectionFilters: masterCollectionOptions.value,
+      tagContext: props.collectionType
     };
   };
 
@@ -1195,6 +1413,47 @@
                 </span>
               </template>
 
+              <!-- Added date virtual column -->
+              <template v-else-if="header.key === Collection.apps.fields.addedAt">
+                <rich-date
+                  v-if="item[Collection.apps.fields.addedAt]"
+                  :date="item[Collection.apps.fields.addedAt]"
+                  icon
+                />
+                <span
+                  v-else
+                  class="text-disabled font-italic"
+                >
+                  Unknown
+                </span>
+              </template>
+
+              <!-- Quantity virtual column -->
+              <template v-else-if="header.key === Tag.enums.slug.quantity">
+                <template v-if="item[Tag.enums.slug.quantity] !== null && item[Tag.enums.slug.quantity] !== undefined">
+                  <h2>{{ formatNumber(item[Tag.enums.slug.quantity]) }}</h2>
+                </template>
+                <span
+                  v-else
+                  class="text-disabled font-italic"
+                >
+                  Unknown
+                </span>
+              </template>
+
+              <!-- Tag-backed columns -->
+              <template v-else-if="TAG_APP_FIELDS.includes(header.key)">
+                <span v-if="item[header.key] !== null && item[header.key] !== undefined">
+                  {{ formatTagColumnValue(header.key, item[header.key]) }}
+                </span>
+                <span
+                  v-else
+                  class="text-disabled font-italic"
+                >
+                  Unknown
+                </span>
+              </template>
+
               <!-- Date fields -->
               <template v-else-if="[App.fields.removedAt, App.fields.releasedAt, App.fields.updatedAt, App.fields.createdAt].includes(header.key)">
                 <rich-date
@@ -1286,6 +1545,7 @@
             <app-tag-chips
               v-if="isOwner(item) || getTags(item).length"
               class="app-tags"
+              hover-add
               :link="isOwner(item)"
               :show-add="isOwner(item)"
               :tags="getTags(item)"
@@ -1309,6 +1569,7 @@
     :apps="tagDialogApps"
     :collection-type="tagDialogCollectionType"
     :defer="Boolean(tagEditing?.defer)"
+    :owner-id="tagDialogOwnerId"
     :tag="tagDialogTag"
     @submit="onTagDialogSubmit"
   />

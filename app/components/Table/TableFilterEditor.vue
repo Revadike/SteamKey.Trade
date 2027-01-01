@@ -1,9 +1,13 @@
 <script setup>
+  const { Tag } = useORM();
   const {
     createEmptyFilters,
     getFilterValueKind,
     getOperationOptions,
-    isFilterComplete
+    getTagOperationOptions,
+    getTagValueKind,
+    isFilterComplete,
+    isTagFilterComplete
   } = useFilters();
 
   const props = defineProps({
@@ -13,6 +17,10 @@
     },
     collectionFilters: {
       type: [Array, Boolean],
+      default: null
+    },
+    tagContext: {
+      type: String,
       default: null
     }
   });
@@ -33,7 +41,6 @@
       value: option.value
     })));
 
-  const fieldFiltersList = computed(() => filters.value?.fields || []);
   const collectionState = computed(() => filters.value?.collections || createEmptyFilters().collections);
   const collectionMatchAny = computed({
     get: () => Boolean(collectionState.value.any),
@@ -51,17 +58,6 @@
     { mode: newCollectionMode.value, collectionId: null, index: null, isNew: true }
   ]);
 
-  const newFilter = ref({
-    field: null,
-    operation: null,
-    value: null
-  });
-
-  const fieldRows = computed(() => [
-    ...fieldFiltersList.value.map((filter, index) => ({ ...filter, index, isNew: false })),
-    { ...newFilter.value, index: null, isNew: true }
-  ]);
-
   const updateCollections = (patch) => {
     filters.value = {
       ...filters.value,
@@ -72,12 +68,112 @@
     };
   };
 
-  const updateFields = (fields) => {
-    filters.value = {
-      ...filters.value,
-      fields
+  /**
+   * Shared row state & mutation helpers for both field filters and tag filters.
+   */
+  const createFilterList = ({ listKey, keyProp, opProp, getOps, getKind, isComplete }) => {
+    const emptyDraft = () => ({ [keyProp]: null, [opProp]: null, value: null });
+    const draft = ref(emptyDraft());
+    const items = computed(() => filters.value?.[listKey] || []);
+    const rows = computed(() => [
+      ...items.value.map((filter, index) => ({ ...filter, index, isNew: false })),
+      { ...draft.value, index: null, isNew: true }
+    ]);
+
+    const write = (next) => {
+      filters.value = { ...filters.value, [listKey]: next };
     };
+
+    const add = () => {
+      if (!isComplete(draft.value)) {
+        return;
+      }
+
+      const entry = { ...draft.value };
+      const next = [...items.value];
+      const existingIndex = next.findIndex(item => item[keyProp] === entry[keyProp] && item[opProp] === entry[opProp]);
+      if (existingIndex !== -1) {
+        next.splice(existingIndex, 1, entry);
+      } else {
+        next.push(entry);
+      }
+
+      write(next);
+      draft.value = emptyDraft();
+    };
+
+    const remove = index => write(items.value.filter((_, itemIndex) => itemIndex !== index));
+
+    const update = (index, patch) => {
+      const next = [...items.value];
+      if (!next[index]) {
+        return;
+      }
+
+      next.splice(index, 1, { ...next[index], ...patch });
+      write(next);
+    };
+
+    const setKey = (row, key) => {
+      const op = getOps(key)[0]?.value || null;
+      if (row.isNew) {
+        draft.value = { [keyProp]: key, [opProp]: op, value: null };
+      } else {
+        update(row.index, { [keyProp]: key, [opProp]: op, value: null });
+      }
+    };
+
+    const setOp = (row, op) => {
+      if (row.isNew) {
+        draft.value[opProp] = op;
+        draft.value.value = null;
+        if (draft.value[keyProp] && getKind(draft.value[keyProp], op) === 'none') {
+          add();
+        }
+      } else {
+        update(row.index, { [opProp]: op, value: null });
+      }
+    };
+
+    const setValue = (row, value) => {
+      if (row.isNew) {
+        draft.value.value = value;
+        const kind = getKind(draft.value[keyProp], draft.value[opProp]);
+        if (!['text', 'number', 'multiple'].includes(kind)) {
+          add();
+        }
+      } else {
+        update(row.index, { value });
+      }
+    };
+
+    return { items, rows, draft, add, remove, setKey, setOp, setValue, isComplete };
   };
+
+  const fieldList = createFilterList({
+    listKey: 'fields',
+    keyProp: 'field',
+    opProp: 'operation',
+    getOps: field => getOperationOptions(props.fieldFilters, field),
+    getKind: (field, op) => getFilterValueKind(props.fieldFilters, field, op),
+    isComplete: isFilterComplete
+  });
+
+  const tagOptions = computed(() => (props.tagContext ? Tag.forType(props.tagContext) : [])
+    .slice()
+    .sort((a, b) => ((a.sortOrder ?? 0) - (b.sortOrder ?? 0)) || a.title.localeCompare(b.title))
+    .map(tag => ({ title: tag.title, value: tag.slug })));
+
+  const tagList = createFilterList({
+    listKey: 'tags',
+    keyProp: 'slug',
+    opProp: 'op',
+    getOps: getTagOperationOptions,
+    getKind: getTagValueKind,
+    isComplete: isTagFilterComplete
+  });
+
+  const tagValueDisabled = row => !row.slug || !row.op || getTagValueKind(row.slug, row.op) === 'none';
 
   const getCollectionTitle = collectionId => (
     collectionOptions.value.find(option => option.value === collectionId)?.title || collectionId
@@ -213,85 +309,6 @@
 
     closeCollectionPicker();
   };
-
-  const isValidNewFilter = computed(() => isFilterComplete(newFilter.value));
-
-  const resetNewFilter = () => {
-    newFilter.value = {
-      field: null,
-      operation: null,
-      value: null
-    };
-  };
-
-  const addFilter = () => {
-    if (!isValidNewFilter.value) {
-      return;
-    }
-
-    const fields = [...fieldFiltersList.value];
-    const existingIndex = fields.findIndex(filter => (
-      filter.field === newFilter.value.field && filter.operation === newFilter.value.operation
-    ));
-
-    if (existingIndex !== -1) {
-      fields.splice(existingIndex, 1, { ...newFilter.value });
-    } else {
-      fields.push({ ...newFilter.value });
-    }
-
-    updateFields(fields);
-    resetNewFilter();
-  };
-
-  const removeFilter = (index) => {
-    updateFields(fieldFiltersList.value.filter((_, filterIndex) => filterIndex !== index));
-  };
-
-  const updateFilter = (index, field, value) => {
-    const updatedFilter = { ...fieldFiltersList.value[index], [field]: value };
-    if (field === 'operation') {
-      updatedFilter.value = null;
-    }
-
-    const fields = [...fieldFiltersList.value];
-    fields.splice(index, 1, updatedFilter);
-    updateFields(fields);
-  };
-
-  const setFilterField = (index, field) => {
-    const updatedFilter = {
-      ...fieldFiltersList.value[index],
-      field,
-      operation: getOperationOptions(props.fieldFilters, field)[0]?.value || null,
-      value: null
-    };
-
-    const fields = [...fieldFiltersList.value];
-    fields.splice(index, 1, updatedFilter);
-    updateFields(fields);
-  };
-
-  const setNewField = (field) => {
-    newFilter.value = {
-      field,
-      operation: getOperationOptions(props.fieldFilters, field)[0]?.value || null,
-      value: null
-    };
-  };
-
-  const setNewOperation = (operation) => {
-    newFilter.value.operation = operation;
-    newFilter.value.value = null;
-  };
-
-  const setNewValue = (value) => {
-    newFilter.value.value = value;
-    const kind = getFilterValueKind(props.fieldFilters, newFilter.value.field, newFilter.value.operation);
-    if (!['text', 'number', 'multiple'].includes(kind)) {
-      addFilter();
-    }
-  };
 </script>
 
 <template>
@@ -373,20 +390,95 @@
     </s-panel>
 
     <s-panel
+      v-if="tagOptions.length"
+      body-class="d-flex flex-column ga-1"
+      icon="mdi-tag"
+      title="Tags"
+    >
+      <template
+        v-if="tagList.items.value.length"
+        #actions
+      >
+        <span class="text-caption text-medium-emphasis">
+          {{ tagList.items.value.length }} applied
+        </span>
+      </template>
+      <s-list-row
+        v-for="row in tagList.rows.value"
+        :key="row.isNew ? 'new' : `tag-${row.index}`"
+        class="filter-row--field"
+        :is-new="row.isNew"
+      >
+        <v-autocomplete
+          density="compact"
+          hide-details
+          item-title="title"
+          item-value="value"
+          :items="tagOptions"
+          label="Tag"
+          :model-value="row.slug"
+          @update:model-value="value => tagList.setKey(row, value)"
+        />
+        <v-select
+          density="compact"
+          :disabled="!row.slug"
+          hide-details
+          item-title="title"
+          item-value="value"
+          :items="getTagOperationOptions(row.slug)"
+          label="Operation"
+          :model-value="row.op"
+          @update:model-value="value => tagList.setOp(row, value)"
+        />
+        <table-filter-value
+          :disabled="tagValueDisabled(row)"
+          :model-value="row.value"
+          :operation="row.op"
+          :tag="row.slug"
+          @submit="row.isNew && tagList.add()"
+          @update:model-value="value => tagList.setValue(row, value)"
+        />
+        <v-btn
+          v-if="!row.isNew"
+          v-tooltip:top="'Remove'"
+          aria-label="Remove tag filter"
+          color="error"
+          icon="mdi-close"
+          rounded="lg"
+          size="small"
+          variant="text"
+          @click="tagList.remove(row.index)"
+        />
+        <v-btn
+          v-else
+          v-tooltip:top="'Add filter'"
+          aria-label="Add tag filter"
+          color="success"
+          :disabled="!tagList.isComplete(row)"
+          icon="mdi-plus"
+          rounded="lg"
+          size="small"
+          variant="text"
+          @click="tagList.add"
+        />
+      </s-list-row>
+    </s-panel>
+
+    <s-panel
       body-class="d-flex flex-column ga-1"
       icon="mdi-filter"
       :title="showCollectionFilters ? 'Fields' : 'Filters'"
     >
       <template
-        v-if="fieldFiltersList.length"
+        v-if="fieldList.items.value.length"
         #actions
       >
         <span class="text-caption text-medium-emphasis">
-          {{ fieldFiltersList.length }} applied
+          {{ fieldList.items.value.length }} applied
         </span>
       </template>
       <s-list-row
-        v-for="row in fieldRows"
+        v-for="row in fieldList.rows.value"
         :key="row.isNew ? 'new' : row.index"
         class="filter-row--field"
         :is-new="row.isNew"
@@ -399,7 +491,7 @@
           :items="fieldFilters"
           label="Field"
           :model-value="row.field"
-          @update:model-value="value => row.isNew ? setNewField(value) : setFilterField(row.index, value)"
+          @update:model-value="value => fieldList.setKey(row, value)"
         />
         <v-select
           density="compact"
@@ -410,7 +502,7 @@
           :items="getOperationOptions(fieldFilters, row.field)"
           label="Operation"
           :model-value="row.operation"
-          @update:model-value="value => row.isNew ? setNewOperation(value) : updateFilter(row.index, 'operation', value)"
+          @update:model-value="value => fieldList.setOp(row, value)"
         />
         <table-filter-value
           :disabled="!row.field || !row.operation"
@@ -418,8 +510,8 @@
           :field-filters="fieldFilters"
           :model-value="row.value"
           :operation="row.operation"
-          @submit="row.isNew && addFilter()"
-          @update:model-value="value => row.isNew ? setNewValue(value) : updateFilter(row.index, 'value', value)"
+          @submit="row.isNew && fieldList.add()"
+          @update:model-value="value => fieldList.setValue(row, value)"
         />
         <v-btn
           v-if="!row.isNew"
@@ -430,19 +522,19 @@
           rounded="lg"
           size="small"
           variant="text"
-          @click="removeFilter(row.index)"
+          @click="fieldList.remove(row.index)"
         />
         <v-btn
           v-else
           v-tooltip:top="'Add filter'"
           aria-label="Add filter"
           color="success"
-          :disabled="!isValidNewFilter"
+          :disabled="!fieldList.isComplete(fieldList.draft.value)"
           icon="mdi-plus"
           rounded="lg"
           size="small"
           variant="text"
-          @click="addFilter"
+          @click="fieldList.add"
         />
       </s-list-row>
     </s-panel>

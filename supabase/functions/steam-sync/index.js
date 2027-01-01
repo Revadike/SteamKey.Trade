@@ -2,24 +2,77 @@ import EResult from 'npm:steam-user/enums/EResult.js';
 import { serve } from '../_helpers/edge.js';
 import { supabaseAdmin } from '../_helpers/supabase.js';
 import { steamApiRequest, getSteamProfile } from '../_helpers/steamAPI.js';
-import { User, Collection } from '../_entities/index.js';
+import { User, Collection, Tag } from '../_entities/index.js';
+
+/**
+ * Sync a single numeric Steam-derived collection tag (`priority` or `playtime`),
+ * writing only non-zero changes and preserving each row's existing privacy flag.
+ *
+ * @param {import('@supabase/supabase-js').SupabaseClient} supabase - Supabase client.
+ * @param {Collection} collection - Target master collection.
+ * @param {string} tagSlug - Canonical tag slug (`priority` or `playtime`).
+ * @param {Map<number, number>} valuesByApp - AppID to positive numeric value (or 0 to clear).
+ * @returns {Promise<void>}
+ */
+const syncCollectionTag = async (supabase, collection, tagSlug, valuesByApp) => {
+  const [tag] = await Tag.query(supabase, [
+    { filter: 'eq', params: [Tag.fields.slug, tagSlug] },
+    { filter: 'limit', params: [1] }
+  ]);
+  if (!tag) {
+    return;
+  }
+
+  const existingRows = await Collection.getTags(supabase, {
+    collectionId: collection.id,
+    tagId: tag.id,
+    appIds: [...valuesByApp.keys()]
+  });
+  const existingByApp = new Map(existingRows.map(row => [Number(row.appId), row]));
+
+  const upserts = [];
+  const deleteAppIds = [];
+  for (const [appId, newVal] of valuesByApp) {
+    const existing = existingByApp.get(appId);
+    if (newVal > 0) {
+      if (Number(existing?.valueNumber ?? 0) !== newVal) {
+        upserts.push({
+          collectionId: collection.id,
+          appId,
+          tagId: tag.id,
+          ...Tag.toTypedColumns(tagSlug, newVal),
+          private: Boolean(existing?.private)
+        });
+      }
+    } else if (existing) {
+      deleteAppIds.push(appId);
+    }
+  }
+
+  if (upserts.length > 0) {
+    await Collection.upsertTags(supabase, upserts, { overwrite: true });
+  }
+
+  if (deleteAppIds.length > 0) {
+    await Collection.deleteTags(supabase, {
+      collectionId: collection.id,
+      tagId: tag.id,
+      appIds: deleteAppIds
+    });
+  }
+};
 
 /**
  * Generic function to sync a collection with Steam data
  * @param {import('@supabase/supabase-js').SupabaseClient} supabase - Supabase client
  * @param {User} user - User object
  * @param {string} collectionType - Type of collection to sync (wishlist or library)
- * @param {Function} fetchApps - Function to fetch apps from Steam API
+ * @param {Function} fetchApps - Function to fetch apps (`{ appId, addedAt?, tagValue? }`) from Steam API
+ * @param {string} [tagSlug] - Optional Steam-derived tag slug (`priority` or `playtime`)
  * @returns {Promise<Collection>} - Updated collection object
  */
-const syncCollection = async (supabase, user, collectionType, fetchApps) => {
-  // Get the appropriate collection based on type
-  let collection;
-  if (collectionType === Collection.enums.type.wishlist) {
-    collection = await Collection.getMasterWishlist(supabase, user.id);
-  } else if (collectionType === Collection.enums.type.library) {
-    collection = await Collection.getMasterLibrary(supabase, user.id);
-  }
+const syncCollection = async (supabase, user, collectionType, fetchApps, tagSlug = null) => {
+  const collection = await Collection.getMasterCollection(supabase, user.id, collectionType);
 
   if (!collection) {
     throw new Error(`Could not find your master ${collectionType} collection. Please refresh and try again.`);
@@ -45,19 +98,12 @@ const syncCollection = async (supabase, user, collectionType, fetchApps) => {
   }
 
   const newAppIds = newApps.map(({ appId }) => Number(appId));
+  const addedAtByAppId = new Map(newApps.filter(app => app.addedAt).map(app => [Number(app.appId), app.addedAt]));
 
-  const syncedCollectionsApps = await Collection.getMasterCollectionsApps(
-    supabase,
-    user.id,
-    Collection.enums.source.sync,
-    [collectionType]
-  );
-  const collectionsApps = await Collection.getMasterCollectionsApps(
-    supabase,
-    user.id,
-    null,
-    [collectionType]
-  );
+  const [syncedCollectionsApps, collectionsApps] = await Promise.all([
+    Collection.getMasterCollectionsApps(supabase, user.id, Collection.enums.source.sync, [collectionType]),
+    Collection.getMasterCollectionsApps(supabase, user.id, null, [collectionType])
+  ]);
   const existingSyncedApps = syncedCollectionsApps?.[collectionType] || [];
   const existingApps = collectionsApps?.[collectionType] || [];
 
@@ -67,48 +113,42 @@ const syncCollection = async (supabase, user, collectionType, fetchApps) => {
   const appsToRemove = existingSyncedApps.filter(appId => !newAppIdSet.has(appId));
   const appsToAdd = newAppIds.filter(appId => !existingAppSet.has(appId));
 
-  if (appsToRemove.length > 0) {
-    const batchSize = 500;
+  try {
+    if (appsToRemove.length > 0) {
+      const batchSize = 500;
 
-    // Split into batches for better performance
-    for (let i = 0; i < appsToRemove.length; i += batchSize) {
-      const batchApps = appsToRemove.slice(i, i + batchSize);
-      const { error: deleteError } = await supabase
-        .from(table)
-        .delete()
-        .eq(fields.collectionId, collection.id)
-        .in(fields.appId, batchApps)
-        // Avoid deleting apps manually added by users (only delete synced apps)
-        .eq(fields.source, Collection.enums.source.sync);
+      // Split into batches for better performance
+      for (let i = 0; i < appsToRemove.length; i += batchSize) {
+        const batchApps = appsToRemove.slice(i, i + batchSize);
+        const { error: deleteError } = await supabase
+          .from(table)
+          .delete()
+          .eq(fields.collectionId, collection.id)
+          .in(fields.appId, batchApps)
+          // Avoid deleting apps manually added by users (only delete synced apps)
+          .eq(fields.source, Collection.enums.source.sync);
 
-      if (deleteError) {
-        console.error(deleteError);
-        throw new Error(`Could not update your Steam ${collectionType}. Please try again later.`);
+        if (deleteError) {
+          throw deleteError;
+        }
       }
     }
-  }
 
-  if (appsToAdd.length > 0) {
-    const batchSize = 500;
-
-    // Split into batches for better performance
-    for (let i = 0; i < appsToAdd.length; i += batchSize) {
-      const batchApps = appsToAdd.slice(i, i + batchSize);
-      const appsToInsert = batchApps.map(appId => ({
-        [fields.collectionId]: collection.id,
-        [fields.appId]: appId,
-        [fields.source]: Collection.enums.source.sync
-      }));
-
-      const { error: insertError } = await supabase
-        .from(Collection.apps.table)
-        .insert(appsToInsert);
-
-      if (insertError) {
-        console.error(insertError);
-        throw new Error(`Could not update your Steam ${collectionType}. Please try again later.`);
-      }
+    if (appsToAdd.length > 0) {
+      await collection.addApps(appsToAdd, Collection.enums.source.sync, { addedAtByAppId });
     }
+
+    if (addedAtByAppId.size > 0) {
+      await collection.backfillAddedAt(addedAtByAppId);
+    }
+
+    if (tagSlug) {
+      const valuesByApp = new Map(newApps.map(app => [Number(app.appId), Number(app.tagValue) || 0]));
+      await syncCollectionTag(supabase, collection, tagSlug, valuesByApp);
+    }
+  } catch (error) {
+    console.error(error);
+    throw new Error(`Could not update your Steam ${collectionType}. Please try again later.`, { cause: error });
   }
 
   collection.syncedAt = new Date();
@@ -124,10 +164,10 @@ const fetchWishlist = async (steamId) => {
     params: { steamid: steamId }
   });
 
-  // TODO: Save date_added and priority as tag
-  return items.map(({ appid, date_added }) => ({
+  return items.map(({ appid, date_added, priority }) => ({
     appId: Number(appid),
-    createdAt: new Date(date_added * 1000)
+    addedAt: date_added ? new Date(date_added * 1000).toISOString() : null,
+    tagValue: Number(priority) || 0
   }));
 };
 
@@ -146,33 +186,33 @@ const fetchLibrary = async (steamId) => {
     }
   });
 
-  // TODO: Save playtime as tag
-  return games.map(({ appid }) => ({ appId: Number(appid) }));
+  return games.map(({ appid, playtime_forever }) => ({
+    appId: Number(appid),
+    tagValue: Math.round(((Number(playtime_forever) || 0) / 60) * 100) / 100
+  }));
 };
 
 /**
  * Sync user's wishlist with Steam
  */
-const syncMyWishlist = (supabase, user) => {
-  return syncCollection(
-    supabase,
-    user,
-    Collection.enums.type.wishlist,
-    () => fetchWishlist(user.steamId)
-  );
-};
+const syncMyWishlist = (supabase, user) => syncCollection(
+  supabase,
+  user,
+  Collection.enums.type.wishlist,
+  () => fetchWishlist(user.steamId),
+  'priority'
+);
 
 /**
  * Sync user's library with Steam
  */
-const syncMyLibrary = (supabase, user) => {
-  return syncCollection(
-    supabase,
-    user,
-    Collection.enums.type.library,
-    () => fetchLibrary(user.steamId)
-  );
-};
+const syncMyLibrary = (supabase, user) => syncCollection(
+  supabase,
+  user,
+  Collection.enums.type.library,
+  () => fetchLibrary(user.steamId),
+  'playtime'
+);
 
 /**
  * Main handler for Steam sync endpoints

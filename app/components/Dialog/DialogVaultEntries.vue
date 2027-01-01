@@ -15,6 +15,7 @@
     appid: Number(props.appid),
     appids: [Number(props.appid)],
     type: VaultEntry.enums.type.key,
+    tags: [],
     values: ['']
   });
   const { close, loading, onSubmit } = useDialog('dialog');
@@ -26,6 +27,8 @@
   const appSearch = ref(null);
   const searchExpanded = ref(false);
   const searchedApp = ref(null);
+  const tagDialog = ref(null);
+  const tagDialogTag = ref(null);
 
   const closeSearch = () => {
     searchExpanded.value = false;
@@ -57,6 +60,37 @@
     }
   });
 
+  const openTagDialog = (tag = null) => {
+    tagDialogTag.value = tag;
+    nextTick(() => tagDialog.value?.open());
+  };
+
+  const onTagSubmit = (payload) => {
+    const tagId = payload?.tagId ?? payload?.previous?.tagId;
+
+    if (tagId == null) {
+      return;
+    }
+
+    const existing = Array.isArray(item.value.tags) ? item.value.tags : [];
+    const remaining = existing.filter(tag => tag.tagId !== tagId);
+
+    if (payload.remove) {
+      item.value.tags = remaining;
+      return;
+    }
+
+    item.value.tags = [
+      ...remaining,
+      {
+        tagId,
+        slug: payload.slug,
+        value: payload.value,
+        private: Boolean(payload.private)
+      }
+    ];
+  };
+
   const encryptAll = async () => {
     closeSearch();
     loading.value = true;
@@ -77,10 +111,12 @@
     // Reset
     encrypted.value = false;
     item.value.appids = [Number(props.appid)];
+    item.value.tags = [];
     item.value.type = VaultEntry.enums.type.key;
     item.value.values = [''];
 
     appTitles.value = {};
+    tagDialogTag.value = null;
 
     emit('import');
   }, {
@@ -142,6 +178,14 @@
                 :encrypted="encrypted"
                 @update:encrypted="val => encrypted = val"
               />
+
+              <app-tag-chips
+                link
+                :show-add="!loading && !encrypted"
+                :tags="item.tags"
+                @add="openTagDialog()"
+                @tag-click="tag => openTagDialog(tag)"
+              />
             </div>
           </v-sheet>
         </v-card-text>
@@ -176,4 +220,12 @@
       </v-card>
     </template>
   </s-dialog>
+  <dialog-tag
+    ref="tagDialog"
+    context="vault"
+    defer
+    mode="import"
+    :tag="tagDialogTag"
+    @submit="onTagSubmit"
+  />
 </template>

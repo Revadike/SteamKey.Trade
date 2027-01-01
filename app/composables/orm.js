@@ -44,6 +44,8 @@ export const useORM = () => {
   const IssueVote = wrapEntity(entity.IssueVote, supabase);
   /** @type {typeof entity.Review} */
   const Review = wrapEntity(entity.Review, supabase);
+  /** @type {typeof entity.Tag} */
+  const Tag = wrapEntity(entity.Tag, supabase);
   /** @type {typeof entity.Trade} */
   const Trade = wrapEntity(entity.Trade, supabase);
   /** @type {typeof entity.TradeMessage} */
@@ -53,5 +55,5 @@ export const useORM = () => {
   /** @type {typeof entity.VaultEntry} */
   const VaultEntry = wrapEntity(entity.VaultEntry, supabase);
 
-  return { ApiKey, App, Collection, IssueVote, Review, Trade, TradeMessage, User, VaultEntry };
+  return { ApiKey, App, Collection, IssueVote, Review, Tag, Trade, TradeMessage, User, VaultEntry };
 };

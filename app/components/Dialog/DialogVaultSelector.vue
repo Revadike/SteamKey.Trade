@@ -23,7 +23,9 @@
   const hasVault = computed(() => !!authUser.value?.publicKey);
   const snackbarStore = useSnackbarStore();
   const supabase = useSupabaseClient();
-  const { VaultEntry } = useORM();
+  const { Tag, VaultEntry } = useORM();
+  const { getRegionWarning } = useRegions();
+  const tagsStore = useTagsStore();
   const { close, isOpen, loading } = useDialog('dialog');
   const vaultChosen = ref(hasVault.value);
   const showOffPlatformConfirm = ref(false);
@@ -116,6 +118,10 @@
     vaultEntries.value = await VaultEntry.getValues(supabase, authUser.value.id, true, onlyAppIds.value, authUser.value.id);
     vaultEntries.value = await Promise.all(vaultEntries.value.map(async entry => ({
       ...entry,
+      tags: (entry.tags ?? []).map(tag => ({
+        ...tag,
+        slug: tag.slug ?? tagsStore.getById(tag.tagId)?.slug ?? null
+      })),
       value: isUnlocked.value ? await decrypt(entry.value) : maskedValue
     })));
   };
@@ -134,6 +140,30 @@
   });
 
   const rowEntryId = (appId, index) => model.value.find(item => item.appId === appId)?.vaultEntries?.[index - 1] || null;
+  const getRowEntry = (appId, index) => entriesById.value.get(rowEntryId(appId, index)) ?? null;
+
+  const getRegionTokens = entry => (entry?.tags ?? [])
+    .filter(tag => (tagsStore.resolveTag(tag)?.slug ?? tag.slug) === 'region_lock')
+    .flatMap(tag => Tag.resolveValue(tag, 'region_lock') || [])
+    .filter(Boolean);
+
+  const regionWarnings = computed(() => {
+    const warnings = new Map();
+
+    for (const entry of vaultEntries.value) {
+      const warning = getRegionWarning(getRegionTokens(entry), user.value?.region);
+      if (warning) {
+        warnings.set(entry.id, warning);
+      }
+    }
+
+    return warnings;
+  });
+
+  const getRowRegionWarning = (appId, index) => {
+    const entry = getRowEntry(appId, index);
+    return entry ? regionWarnings.value.get(entry.id) ?? null : null;
+  };
 
   const setRowEntryId = (appId, index, entryId) => {
     const item = model.value.find(row => row.appId === appId);
@@ -571,33 +601,85 @@
                   <div
                     v-else-if="!isRowDone(item.appId, idx) && vaultEntries.some(entry => entry.appId === item.appId)"
                     key="select"
-                    class="d-flex align-center ga-1"
+                    class="d-flex flex-column ga-1 w-100"
                   >
-                    <v-select
-                      clearable
-                      density="compact"
-                      :disabled="missingPartnerVault || isRowBusy(item.appId, idx)"
-                      hide-details
-                      item-title="value"
-                      item-value="id"
-                      :items="vaultEntries.filter(entry => entry.appId === item.appId)"
-                      :label="`${getOnlyAppTitle(item.appId)}${item.total > 1 ? ' #' + idx : ''}`"
-                      :model-value="item.vaultEntries[idx-1]"
-                      variant="outlined"
-                      @update:model-value="entryId => applyVaultEntry(item.appId, idx, entryId)"
-                    />
-                    <v-btn
-                      v-tooltip:left="'Add vault entry'"
-                      color="primary"
-                      :disabled="isRowBusy(item.appId, idx)"
-                      icon="mdi-plus"
-                      rel="noopener"
-                      rounded
-                      size="small"
-                      target="_blank"
-                      :to="`/vault?tab=unsent&appid=${item.appId}&action=add`"
-                      variant="tonal"
-                    />
+                    <div class="d-flex align-center ga-1">
+                      <v-select
+                        clearable
+                        density="compact"
+                        :disabled="missingPartnerVault || isRowBusy(item.appId, idx)"
+                        hide-details
+                        item-title="value"
+                        item-value="id"
+                        :items="vaultEntries.filter(entry => entry.appId === item.appId)"
+                        :label="`${getOnlyAppTitle(item.appId)}${item.total > 1 ? ' #' + idx : ''}`"
+                        :model-value="item.vaultEntries[idx-1]"
+                        variant="outlined"
+                        @update:model-value="entryId => applyVaultEntry(item.appId, idx, entryId)"
+                      >
+                        <template #item="{ item: entry, props: itemProps }">
+                          <v-list-item
+                            v-bind="itemProps"
+                            :title="entry.raw.value"
+                          >
+                            <template #append>
+                              <v-icon
+                                v-if="regionWarnings.get(entry.raw.id)"
+                                v-tooltip:top="regionWarnings.get(entry.raw.id).message"
+                                :color="regionWarnings.get(entry.raw.id).color"
+                                :icon="regionWarnings.get(entry.raw.id).icon"
+                                size="small"
+                              />
+                            </template>
+                            <div
+                              v-if="entry.raw.tags?.length"
+                              class="vault-selector-tags"
+                            >
+                              <app-tag-chips
+                                :max="3"
+                                :tags="entry.raw.tags"
+                              />
+                            </div>
+                          </v-list-item>
+                        </template>
+                      </v-select>
+                      <v-btn
+                        v-tooltip:left="'Add vault entry'"
+                        color="primary"
+                        :disabled="isRowBusy(item.appId, idx)"
+                        icon="mdi-plus"
+                        rel="noopener"
+                        rounded
+                        size="small"
+                        target="_blank"
+                        :to="`/vault?tab=unsent&appid=${item.appId}&action=add`"
+                        variant="tonal"
+                      />
+                    </div>
+                    <div
+                      v-if="getRowEntry(item.appId, idx)"
+                      class="d-flex flex-wrap align-center ga-1"
+                    >
+                      <app-tag-chips
+                        v-if="getRowEntry(item.appId, idx).tags?.length"
+                        :max="4"
+                        :tags="getRowEntry(item.appId, idx).tags"
+                      />
+                      <template v-if="getRowRegionWarning(item.appId, idx)">
+                        <v-icon
+                          v-tooltip:top="getRowRegionWarning(item.appId, idx).message"
+                          :color="getRowRegionWarning(item.appId, idx).color"
+                          :icon="getRowRegionWarning(item.appId, idx).icon"
+                          size="small"
+                        />
+                        <span
+                          class="text-caption"
+                          :class="`text-${getRowRegionWarning(item.appId, idx).color}`"
+                        >
+                          {{ getRowRegionWarning(item.appId, idx).message }}
+                        </span>
+                      </template>
+                    </div>
                   </div>
                   <div
                     v-else-if="!isRowDone(item.appId, idx)"
@@ -744,6 +826,10 @@
 </template>
 
 <style lang="scss" scoped>
+  .vault-selector-tags {
+    margin-top: 4px;
+  }
+
   .app-logo {
     position: relative;
 

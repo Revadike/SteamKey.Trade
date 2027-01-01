@@ -19,6 +19,7 @@ comment on column vault_values.created_at is 'When the vault value was created';
 create or replace function get_vault_entries(p_user_id uuid)
 returns table (
   app_id integer,
+  group_id uuid,
   trade_id uuid,
   type public.vault_entry_type,
   value text,
@@ -32,6 +33,7 @@ begin
   return query
   select
     ve.app_id,
+    ve.group_id,
     ve.trade_id,
     ve.type,
     vv.value,

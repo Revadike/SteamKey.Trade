@@ -20,6 +20,10 @@
       type: [Array, Boolean],
       default: null
     },
+    tagContext: {
+      type: String,
+      default: null
+    },
     syncWithUrl: {
       type: Boolean,
       default: false
@@ -37,7 +41,8 @@
 
   const normalizePayload = payload => normalizeFilters(payload, {
     fieldFilters: props.fieldFilters,
-    includeCollections: showCollectionFilters.value
+    includeCollections: showCollectionFilters.value,
+    tagContext: props.tagContext
   });
 
   const localFilters = ref(normalizePayload(props.activeFilters));
@@ -100,6 +105,10 @@
     }
   });
 
+  watch(() => props.tagContext, () => {
+    localFilters.value = normalizePayload(localFilters.value);
+  });
+
   const applyFilters = () => {
     const filters = normalizePayload(localFilters.value);
 
@@ -143,6 +152,7 @@
           v-model="localFilters"
           :collection-filters="collectionFilters"
           :field-filters="fieldFilters"
+          :tag-context="tagContext"
         />
       </v-card-text>
       <v-divider />

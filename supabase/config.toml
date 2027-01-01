@@ -335,7 +335,10 @@ schema_paths = [
   "./schemas/public/trade_messages.sql",
   "./schemas/public/trade_views.sql",
 
-  # Depends on users, trades, apps and common
+  # Depends on users and common
+  "./schemas/public/vault_groups.sql",
+
+  # Depends on users, trades, apps, vault_groups and common
   "./schemas/public/vault_entries.sql",
 
   # Depends on users, vault_entries and common
@@ -344,10 +347,13 @@ schema_paths = [
   # Depends on collections, apps, tags and common
   "./schemas/public/collection_tags.sql",
 
-  # Depends on vault_entries, tags and common
+  # Depends on vault_groups, tags and common
   "./schemas/public/vault_tags.sql",
-  
-  # Depends on trades, collections, apps, vault_entries and common
+
+  # Depends on users, apps, tags, collections, vault_entries, vault_tags and common
+  "./schemas/public/stock_tags.sql",
+
+  # Depends on trades, collections, apps, vault_entries, collection_tags, stock_tags and common
   "./schemas/public/trade_apps.sql",
 
   # Depends on all tables

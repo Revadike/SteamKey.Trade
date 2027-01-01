@@ -33,8 +33,10 @@
   });
 
   const { user } = useAuthStore();
-  const { App, Trade, Collection } = useORM();
+  const { App, Trade, Collection, Tag } = useORM();
+  const { getRegionWarning } = useRegions();
   const snackbarStore = useSnackbarStore();
+  const tagsStore = useTagsStore();
   const { notify } = useTutorial();
   const router = useRouter();
   const supabase = useSupabaseClient();
@@ -158,7 +160,100 @@
   const users = ref({ sender: props.sender || user.id, receiver: props.receiver });
   const selectedCollections = ref({ sender: null, receiver: null });
   const selectedApps = ref({ sender: [], receiver: [] });
+  const selectedAppIds = computed(() => ({
+    sender: [...new Set((selectedApps.value.sender || []).map(app => Number(app.id)))].sort((a, b) => a - b),
+    receiver: [...new Set((selectedApps.value.receiver || []).map(app => Number(app.id)))].sort((a, b) => a - b)
+  }));
   const mandatoryApps = ref({ sender: [], receiver: [] });
+  const combinedSiblings = ref({
+    sender: {},
+    receiver: {}
+  });
+  const previousSelectedIds = {
+    sender: new Set(),
+    receiver: new Set()
+  };
+  const updatePreviousSelectedIds = (side, apps = []) => {
+    previousSelectedIds[side] = new Set((apps || []).map(app => Number(app.id)));
+  };
+
+  const { data: senderProfile } = useSupabaseData('user', { id: () => users.value.sender });
+  const { data: receiverProfile } = useSupabaseData('user', { id: () => users.value.receiver });
+  const senderRegion = computed(() => senderProfile.value?.region || null);
+  const receiverRegion = computed(() => receiverProfile.value?.region || null);
+
+  const getRegionLockTokens = app => [...(app[Collection.stockTags.table] ?? []), ...(app.collection?.[0]?.tags ?? [])]
+    .filter(tag => (tag?.slug || tagsStore.resolveTag(tag)?.slug) === 'region_lock')
+    .flatMap(tag => Tag.resolveValue(tag, 'region_lock') || [])
+    .filter(Boolean);
+
+  const regionTokensBySide = ref({
+    sender: {},
+    receiver: {}
+  });
+  let regionTokensRequestId = 0;
+
+  const loadRegionTokens = async () => {
+    const requestId = ++regionTokensRequestId;
+    await tagsStore.refreshTags();
+    const regionLockTagId = tagsStore.getIdBySlug('region_lock');
+    if (regionLockTagId == null) {
+      return;
+    }
+
+    const entries = await Promise.all(sides.map(async (side) => {
+      const userId = users.value[side];
+      const appIds = selectedAppIds.value[side];
+      if (!userId || !appIds.length) {
+        return [side, {}];
+      }
+
+      const byApp = {};
+      try {
+        const rows = await Collection.getStockTags(supabase, { userId, appIds, tagId: regionLockTagId });
+        for (const row of rows) {
+          const tokens = Tag.resolveValue(row, 'region_lock') || [];
+          if (tokens.length) {
+            byApp[row.appId] = [...(byApp[row.appId] ?? []), ...tokens];
+          }
+        }
+      } catch (error) {
+        console.error(error);
+      }
+
+      return [side, byApp];
+    }));
+
+    if (requestId === regionTokensRequestId) {
+      regionTokensBySide.value = Object.fromEntries(entries);
+    }
+  };
+
+  watch(
+    () => sides.map(side => `${side}:${users.value[side] || ''}:${selectedAppIds.value[side].join(',')}`).join('|'),
+    loadRegionTokens,
+    { immediate: true }
+  );
+
+  const regionWarnings = computed(() => {
+    const warnings = { sender: {}, receiver: {} };
+    for (const side of sides) {
+      const targetRegion = side === 'sender' ? receiverRegion.value : senderRegion.value;
+      if (!targetRegion) {
+        continue;
+      }
+
+      for (const app of selectedApps.value[side] || []) {
+        const tokens = regionTokensBySide.value[side]?.[app.id] ?? getRegionLockTokens(app);
+        const warning = getRegionWarning(tokens, targetRegion);
+        if (warning) {
+          warnings[side][app.id] = warning;
+        }
+      }
+    }
+
+    return warnings;
+  });
 
   const { data: senderMasterCollections } = useSupabaseData('master-collections', { userId: () => users.value.sender });
   const { data: receiverMasterCollections } = useSupabaseData('master-collections', { userId: () => users.value.receiver });
@@ -351,6 +446,301 @@
   };
 
   const getMandatoryIdSet = side => new Set(mandatoryApps.value[side].map(({ id }) => Number(id)));
+  const getSelectedAppMap = side => new Map((selectedApps.value[side] || []).map(app => [Number(app.id), app]));
+
+  const getCombinedGroupMemberIds = (side, appId) => [...new Set([
+    Number(appId),
+    ...(combinedSiblings.value[side]?.[appId] || []).map(member => Number(member.id))
+  ])];
+
+  const fetchCombinedRows = async (userId, appIds) => {
+    const rows = await Collection.getCombinedTradelistApps(supabase, userId, appIds);
+    return (rows || []).filter(row => !row.hasStandalone && row.siblingAppIds?.length);
+  };
+
+  const buildCombinedGroups = (side, rows) => {
+    const appById = getSelectedAppMap(side);
+    return rows
+      .map(row => ({
+        row,
+        members: [...new Set([row.appId, ...row.siblingAppIds])]
+          .filter(id => appById.has(id))
+          .map(id => ({ id, title: appById.get(id)?.title || `App ${id}` }))
+      }))
+      .filter(({ members }) => members.length > 1);
+  };
+
+  const syncTradeAppsMandatory = (side) => {
+    const mandatoryIds = new Set((mandatoryApps.value[side] || []).map(app => Number(app.id)));
+    for (const tradeApp of tradeAppsForm[side] || []) {
+      tradeApp.mandatory = mandatoryIds.has(Number(tradeApp.appId));
+    }
+  };
+
+  let syncingMandatory = false;
+  const previousMandatoryIds = { sender: new Set(), receiver: new Set() };
+
+  const syncMandatoryState = (side, { propagateExisting = false } = {}) => {
+    if (syncingMandatory) {
+      return;
+    }
+
+    syncingMandatory = true;
+    try {
+      const selectedById = getSelectedAppMap(side);
+      const seen = new Set();
+      const valid = (mandatoryApps.value[side] || []).filter((app) => {
+        const id = Number(app.id);
+        if (!selectedById.has(id) || seen.has(id)) {
+          return false;
+        }
+
+        seen.add(id);
+        return true;
+      });
+
+      const validIds = new Set(valid.map(app => Number(app.id)));
+      const previousIds = previousMandatoryIds[side];
+      const removalIds = new Set();
+      const additionIds = new Set();
+
+      for (const id of previousIds) {
+        if (!validIds.has(id)) {
+          getCombinedGroupMemberIds(side, id).forEach(member => removalIds.add(member));
+        }
+      }
+
+      const seedAdditions = propagateExisting
+        ? [...validIds]
+        : [...validIds].filter(id => !previousIds.has(id));
+      for (const id of seedAdditions) {
+        const members = getCombinedGroupMemberIds(side, id);
+        if (!members.some(member => removalIds.has(member))) {
+          members.forEach(member => additionIds.add(member));
+        }
+      }
+
+      let next = removalIds.size ? valid.filter(app => !removalIds.has(Number(app.id))) : valid;
+      const nextIds = new Set(next.map(app => Number(app.id)));
+      const additions = [...additionIds]
+        .filter(id => !nextIds.has(id))
+        .map(id => selectedById.get(id))
+        .filter(Boolean);
+
+      if (additions.length) {
+        next = [...next, ...additions];
+      }
+
+      if (next.length !== (mandatoryApps.value[side]?.length || 0) || next.some((app, i) => Number(app.id) !== Number(mandatoryApps.value[side][i]?.id))) {
+        mandatoryApps.value[side] = next;
+      }
+
+      previousMandatoryIds[side] = new Set(next.map(app => Number(app.id)));
+      syncTradeAppsMandatory(side);
+      syncTotal(side);
+    } finally {
+      syncingMandatory = false;
+    }
+  };
+
+  watch(
+    () => sides
+      .map(side => (mandatoryApps.value[side] || [])
+        .map(app => Number(app.id))
+        .sort((a, b) => a - b)
+        .join(','))
+      .join('|'),
+    () => {
+      for (const side of sides) {
+        syncMandatoryState(side);
+      }
+    },
+    { flush: 'sync' }
+  );
+
+  const setCombinedSiblings = (side, groups = []) => {
+    const selectedById = getSelectedAppMap(side);
+    const merged = { ...(combinedSiblings.value[side] || {}) };
+    for (const { members } of groups) {
+      for (const member of members) {
+        merged[member.id] = members.filter(other => other.id !== member.id);
+      }
+    }
+
+    const next = {};
+    for (const [key, members] of Object.entries(merged)) {
+      const id = Number(key);
+      if (!selectedById.has(id)) {
+        continue;
+      }
+
+      const siblingIds = (members || [])
+        .map(member => Number(member.id))
+        .filter(memberId => selectedById.has(memberId) && memberId !== id);
+      if (!siblingIds.length) {
+        continue;
+      }
+
+      const memberIds = [...new Set([id, ...siblingIds])];
+      for (const memberId of memberIds) {
+        next[memberId] = memberIds
+          .filter(otherId => otherId !== memberId)
+          .map(otherId => ({
+            id: otherId,
+            title: selectedById.get(otherId)?.title || `App ${otherId}`
+          }));
+      }
+    }
+
+    combinedSiblings.value[side] = next;
+    syncMandatoryState(side, { propagateExisting: true });
+  };
+
+  const resolveCombinedSiblings = async (side, newIds) => {
+    const userId = users.value[side];
+    if (!userId || !selectedCollections.value?.[side]?.length || !newIds.length) {
+      return;
+    }
+
+    const requestedIds = new Set(newIds.map(Number));
+    const stillSelected = () => Boolean(selectedCollections.value?.[side]?.length)
+      && (selectedApps.value[side] || []).some(app => requestedIds.has(Number(app.id)));
+
+    let combinedRows;
+    try {
+      combinedRows = await fetchCombinedRows(userId, newIds);
+    } catch (error) {
+      console.error(error);
+      return;
+    }
+
+    if (!stillSelected() || !combinedRows.length) {
+      return;
+    }
+
+    const selectedSet = new Set((selectedApps.value[side] || []).map(app => Number(app.id)));
+    const missingIds = [...new Set(combinedRows.flatMap(row => row.siblingAppIds))]
+      .filter(id => !selectedSet.has(id));
+
+    const addedIds = new Set();
+    if (missingIds.length) {
+      try {
+        const instances = await App.get(supabase, missingIds);
+        if (!stillSelected()) {
+          return;
+        }
+
+        const currentSet = new Set((selectedApps.value[side] || []).map(app => Number(app.id)));
+        const additions = instances
+          .map(instance => App.toDB(instance.toObject()))
+          .filter(app => !currentSet.has(Number(app.id)));
+        if (additions.length) {
+          selectedApps.value[side] = selectedApps.value[side].concat(additions);
+          for (const app of additions) {
+            addedIds.add(Number(app.id));
+            previousSelectedIds[side].add(Number(app.id));
+          }
+        }
+      } catch (error) {
+        console.error(error);
+      }
+    }
+
+    const groups = buildCombinedGroups(side, combinedRows);
+    const addedTitles = new Map();
+    for (const { row, members } of groups) {
+      const groupKey = row.groupKey || `group:${members.map(({ id }) => id).join(',')}`;
+      for (const { id, title } of members) {
+        if (!addedIds.has(id)) {
+          continue;
+        }
+
+        const titles = addedTitles.get(groupKey) || new Set();
+        titles.add(title);
+        addedTitles.set(groupKey, titles);
+      }
+    }
+
+    for (const titles of addedTitles.values()) {
+      snackbarStore.set('info', `Also selected ${[...titles].join(', ')} (combined key)`);
+    }
+
+    setCombinedSiblings(side, groups);
+  };
+
+  const loadedCombinedKeys = { sender: null, receiver: null };
+  const resolveLoadedCombinedSiblings = async () => {
+    for (const side of sides) {
+      const userId = users.value[side];
+      const appIds = selectedAppIds.value[side];
+      if (!userId || !appIds.length) {
+        continue;
+      }
+
+      const key = `${userId}:${appIds.join(',')}`;
+      if (loadedCombinedKeys[side] === key) {
+        continue;
+      }
+
+      loadedCombinedKeys[side] = key;
+      try {
+        const combinedRows = await fetchCombinedRows(userId, appIds);
+        if (combinedRows.length) {
+          setCombinedSiblings(side, buildCombinedGroups(side, combinedRows));
+        }
+      } catch (error) {
+        console.error(error);
+        loadedCombinedKeys[side] = null;
+      }
+    }
+  };
+
+  let combinedProcessing = false;
+  let combinedPending = false;
+
+  const processCombinedSelection = async () => {
+    for (const side of sides) {
+      const previousIds = previousSelectedIds[side];
+      let currentIds = (selectedApps.value[side] || []).map(app => Number(app.id));
+      let currentSet = new Set(currentIds);
+      const removedIds = [...previousIds].filter(id => !currentSet.has(id));
+
+      if (removedIds.length) {
+        const linkedRemovalIds = new Set(removedIds);
+        for (const id of removedIds) {
+          for (const member of getCombinedGroupMemberIds(side, id)) {
+            linkedRemovalIds.add(member);
+          }
+        }
+
+        const selectedLinkedIds = [...linkedRemovalIds]
+          .filter(id => currentSet.has(id) && !removedIds.includes(id));
+        if (selectedLinkedIds.length) {
+          selectedApps.value[side] = (selectedApps.value[side] || [])
+            .filter(app => !linkedRemovalIds.has(Number(app.id)));
+          mandatoryApps.value[side] = (mandatoryApps.value[side] || [])
+            .filter(app => !linkedRemovalIds.has(Number(app.id)));
+          currentIds = (selectedApps.value[side] || []).map(app => Number(app.id));
+          currentSet = new Set(currentIds);
+        }
+
+        for (const id of linkedRemovalIds) {
+          previousIds.delete(id);
+        }
+      }
+
+      const newIds = currentIds.filter(id => !previousIds.has(id));
+      for (const id of newIds) {
+        previousIds.add(id);
+      }
+
+      if (newIds.length) {
+        await resolveCombinedSiblings(side, newIds);
+      }
+
+      setCombinedSiblings(side);
+    }
+  };
 
   // Everything the offer shape card needs to render both sides
   const tradeAppTotalMaps = computed(() => ({
@@ -362,8 +752,10 @@
     key: side,
     apps: selectedApps.value[side],
     blacklisted: partnerBlacklist.value[side],
+    combined: combinedSiblings.value[side],
     mandatory: getMandatoryIdSet(side),
     copies: tradeAppTotalMaps.value[side],
+    regionWarnings: regionWarnings.value[side],
     total: tradeForm[`${side}Total`],
     ...totalRanges.value[side]
   })));
@@ -436,6 +828,8 @@
         mandatoryApps.value.receiver = allApps.filter(app =>
           value.receiver.some(({ appId, mandatory }) => appId === app.id && mandatory)
         );
+        updatePreviousSelectedIds('sender', selectedApps.value.sender);
+        updatePreviousSelectedIds('receiver', selectedApps.value.receiver);
       }
     },
     { immediate: true }
@@ -497,7 +891,7 @@
 
       if (existingTradeApp) {
         existingTradeApp.appId = appId;
-        existingTradeApp.collectionId = existingTradeApp.collectionId || app.collection?.collectionId || selectedCollections.value?.[side]?.[0] || null;
+        existingTradeApp.collectionId = existingTradeApp.collectionId || app.collection?.[0]?.[Collection.apps.fields.collectionId] || app.collection?.[0]?.collectionId || selectedCollections.value?.[side]?.[0] || null;
         existingTradeApp.vaultEntries = existingTradeApp.vaultEntries || [];
         existingTradeApp.userId = userId;
         existingTradeApp.mandatory = mandatoryIds.has(appId);
@@ -507,7 +901,7 @@
 
       return {
         appId,
-        collectionId: app.collection?.collectionId || selectedCollections.value?.[side]?.[0] || null,
+        collectionId: app.collection?.[0]?.[Collection.apps.fields.collectionId] || app.collection?.[0]?.collectionId || selectedCollections.value?.[side]?.[0] || null,
         vaultEntries: [],
         userId,
         mandatory: mandatoryIds.has(appId),
@@ -523,6 +917,7 @@
     [() => selectedApps.value.sender, () => selectedApps.value.receiver],
     () => {
       for (const side of sides) {
+        syncMandatoryState(side);
         reconcileTradeApps(side);
       }
     }
@@ -543,6 +938,41 @@
     }
   );
 
+  watch(
+    () => sides.map(side => (selectedApps.value[side] || []).map(app => Number(app.id)).join(',')),
+    () => {
+      if (combinedProcessing) {
+        combinedPending = true;
+        return;
+      }
+
+      combinedProcessing = true;
+      (async () => {
+        try {
+          do {
+            combinedPending = false;
+            await processCombinedSelection();
+          } while (combinedPending);
+        } finally {
+          combinedProcessing = false;
+        }
+      })();
+    },
+    { immediate: true }
+  );
+
+  watch(
+    () => [trade.value, tradeApps.value, users.value.sender, users.value.receiver],
+    () => {
+      if (isNew && !isCounter && !isCopy) {
+        return;
+      }
+
+      resolveLoadedCombinedSiblings();
+    },
+    { immediate: true }
+  );
+
   watch(() => users.value, async () => {
     if (users.value.sender === users.value.receiver) {
       snackbarStore.set('warning', 'You cannot trade with yourself');
@@ -551,20 +981,14 @@
     }
 
     if (isNew && !isCounter && !isCopy) {
-      if (users.value.sender) {
-        // Set default sender collection to the user's master tradelist
-        const masterTradelist = await Collection.getMasterTradelist(supabase, users.value.sender);
-        selectedCollections.value.sender = [masterTradelist.id];
-      } else {
-        selectedCollections.value.sender = null;
-      }
-
-      if (users.value.receiver) {
-        // Set default receiver collection to the user's master tradelist
-        const masterTradelist = await Collection.getMasterTradelist(supabase, users.value.receiver);
-        selectedCollections.value.receiver = [masterTradelist.id];
-      } else {
-        selectedCollections.value.receiver = null;
+      // Set default collection for each side to the user's master tradelist
+      for (const side of sides) {
+        if (users.value[side]) {
+          const masterTradelist = await Collection.getMasterTradelist(supabase, users.value[side]);
+          selectedCollections.value[side] = masterTradelist?.id ? [masterTradelist.id] : null;
+        } else {
+          selectedCollections.value[side] = null;
+        }
       }
     }
 
@@ -655,7 +1079,11 @@
   };
 
   const removeApp = (side, appId) => {
-    selectedApps.value[side] = selectedApps.value[side].filter(app => app.id !== appId);
+    const removedIds = new Set(getCombinedGroupMemberIds(side, appId));
+    removedIds.add(Number(appId));
+    selectedApps.value[side] = (selectedApps.value[side] || []).filter(app => !removedIds.has(Number(app.id)));
+    mandatoryApps.value[side] = (mandatoryApps.value[side] || []).filter(app => !removedIds.has(Number(app.id)));
+    setCombinedSiblings(side);
   };
 
   // Calculate total apps count (including quantities) for each side
@@ -828,6 +1256,8 @@
                     v-model="selectedApps[tab]"
                     v-model:mandatory="mandatoryApps[tab]"
                     class="flex-grow-1"
+                    :collection-owner-id="users[tab]"
+                    :collection-type="Collection.enums.type.tradelist"
                     :exclude-collections="partnerBlacklistCollections[tab]"
                     :only-collections="selectedCollections[tab]"
                     :quick-filters="quickFilters[tab]"

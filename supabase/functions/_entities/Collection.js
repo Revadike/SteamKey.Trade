@@ -1,6 +1,7 @@
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import { Entity } from './BaseEntity.js';
 import { App } from './App.js';
+import { Tag } from './Tag.js';
 import { User } from './User.js';
 
 export class Collection extends Entity {
@@ -43,6 +44,7 @@ export class Collection extends Entity {
         collectionId: 'collection_id',
         appId: 'app_id',
         source: 'source',
+        addedAt: 'added_at',
         createdAt: 'created_at'
       })
     });
@@ -55,8 +57,31 @@ export class Collection extends Entity {
         collectionId: 'collection_id',
         appId: 'app_id',
         tagId: 'tag_id',
-        body: 'body',
+        valueNumber: 'value_number',
+        valueDate: 'value_date',
+        valueText: 'value_text',
+        valueTexts: 'value_texts',
+        private: 'private',
+        updatedAt: 'updated_at',
         createdAt: 'created_at'
+      })
+    });
+  }
+
+  static get stockTags() {
+    return Object.freeze({
+      table: 'stock_tags',
+      fields: Object.freeze({
+        userId: 'user_id',
+        appId: 'app_id',
+        tagId: 'tag_id',
+        private: 'private',
+        source: 'source',
+        valueNumber: 'value_number',
+        valueDate: 'value_date',
+        valueText: 'value_text',
+        valueTexts: 'value_texts',
+        updatedAt: 'updated_at'
       })
     });
   }
@@ -391,10 +416,12 @@ export class Collection extends Entity {
    * Add apps to this collection. Apps already in the collection are ignored.
    * @param {Number[]|String[]} appIds - The collection app IDs to add.
    * @param {string} [source='user'] - The source of the apps.
+   * @param {Object} [options] - Optional metadata.
+   * @param {Map<number, string>} [options.addedAtByAppId] - Optional `added_at` ISO timestamp per app ID.
    * @returns {Promise<boolean>} Whether the apps were added
    * @throws Will throw an error if the apps cannot be added.
    */
-  async addApps(appIds, source = Collection.enums.source.user) {
+  async addApps(appIds, source = Collection.enums.source.user, { addedAtByAppId = null } = {}) {
     if (!appIds || !Array.isArray(appIds)) {
       throw new Error('No apps to add');
     }
@@ -407,11 +434,16 @@ export class Collection extends Entity {
       throw new Error('Invalid source');
     }
 
-    const records = appIds.map(appId => (this.constructor.toDB({
-      collectionId: this.id,
-      appId: Number(appId),
-      source
-    }, Collection.apps.fields)));
+    const records = appIds.map((rawAppId) => {
+      const appId = Number(rawAppId);
+      const addedAt = addedAtByAppId?.get(appId);
+      return this.constructor.toDB({
+        collectionId: this.id,
+        appId,
+        source,
+        ...(addedAt ? { addedAt } : {})
+      }, Collection.apps.fields);
+    });
 
     const batchSize = 1000;
 
@@ -431,6 +463,56 @@ export class Collection extends Entity {
 
     await this.refreshUpdatedAt();
     return true;
+  }
+
+  /**
+   * Backfill missing `added_at` timestamps on existing members of this collection.
+   * @param {Map<number, string>} addedAtByAppId - Map of app ID to ISO timestamp.
+   * @returns {Promise<number>} Number of updated rows.
+   */
+  async backfillAddedAt(addedAtByAppId) {
+    if (!addedAtByAppId?.size) {
+      return 0;
+    }
+
+    const { table, fields } = Collection.apps;
+    const candidates = [...addedAtByAppId.keys()];
+    const updates = [];
+    const batchSize = 500;
+
+    for (let i = 0; i < candidates.length; i += batchSize) {
+      const { data, error } = await this._client
+        .from(table)
+        .select(fields.appId)
+        .eq(fields.collectionId, this.id)
+        .is(fields.addedAt, null)
+        .in(fields.appId, candidates.slice(i, i + batchSize));
+
+      if (error) {
+        throw error;
+      }
+
+      for (const row of data || []) {
+        const appId = Number(row[fields.appId]);
+        const addedAt = addedAtByAppId.get(appId);
+        if (addedAt) {
+          updates.push(this.constructor.toDB({ collectionId: this.id, appId, addedAt }, fields));
+        }
+      }
+    }
+
+    const onConflict = [fields.collectionId, fields.appId].join(',');
+    for (let i = 0; i < updates.length; i += batchSize) {
+      const { error } = await this._client
+        .from(table)
+        .upsert(updates.slice(i, i + batchSize), { onConflict });
+
+      if (error) {
+        throw error;
+      }
+    }
+
+    return updates.length;
   }
 
   /**
@@ -618,6 +700,9 @@ export class Collection extends Entity {
    * @param {number[]} [options.excludeAppIds] - Exclude these app IDs.
    * @param {number[]} [options.onlyAppIds] - Only include these app IDs.
    * @param {string[]} [options.baseCollectionIds] - Restrict results to direct members of these collections (plus `includeAppIds`).
+   * @param {Object[]} [options.tagFilters] - Tag filter descriptors passed to the RPC.
+   * @param {string} [options.sortBy] - Sort field.
+   * @param {string} [options.sortOrder='asc'] - Sort direction.
    * @returns {Promise<Object[]>} The filtered app IDs list.
    */
   static getCollectionFilteredApps(supabase, {
@@ -627,7 +712,10 @@ export class Collection extends Entity {
     includeAppIds = null,
     excludeAppIds = null,
     onlyAppIds = null,
-    baseCollectionIds = null
+    baseCollectionIds = null,
+    tagFilters = null,
+    sortBy = null,
+    sortOrder = 'asc'
   } = {}) {
     if (!supabase) {
       throw new Error('Missing required parameters');
@@ -637,6 +725,10 @@ export class Collection extends Entity {
       throw new Error('Invalid collection IDs');
     }
 
+    if (tagFilters != null && !Array.isArray(tagFilters)) {
+      throw new Error('Invalid tag filters');
+    }
+
     return supabase.rpc('get_collection_filtered_apps', {
       p_only_collection_ids: onlyCollectionIds,
       p_exclude_collection_ids: excludeCollectionIds,
@@ -644,7 +736,10 @@ export class Collection extends Entity {
       p_include_app_ids: includeAppIds,
       p_exclude_app_ids: excludeAppIds,
       p_only_app_ids: onlyAppIds,
-      p_base_collection_ids: baseCollectionIds
+      p_base_collection_ids: baseCollectionIds,
+      p_tag_filters: tagFilters,
+      p_sort_by: sortBy,
+      p_sort_order: sortOrder
     });
   }
 
@@ -818,6 +913,72 @@ export class Collection extends Entity {
     }
   }
 
+  static async #fetchBatched(buildQuery, { appIds = null, appIdField, batchSize = 500, orderFields = [] }) {
+    const rows = [];
+
+    if (appIds) {
+      const uniqueAppIds = [...new Set(appIds)];
+
+      // Split into batches to stay within PostgREST URL limits
+      for (let i = 0; i < uniqueAppIds.length; i += batchSize) {
+        const { data, error } = await buildQuery().in(appIdField, uniqueAppIds.slice(i, i + batchSize));
+        if (error) {
+          throw error;
+        }
+
+        rows.push(...data);
+      }
+
+      return rows;
+    }
+
+    const pageSize = 1000;
+    for (let rangeStart = 0; ; rangeStart += pageSize) {
+      let query = buildQuery();
+      for (const field of orderFields) {
+        query = query.order(field);
+      }
+
+      const { data, error } = await query.range(rangeStart, rangeStart + pageSize - 1);
+      if (error) {
+        throw error;
+      }
+
+      if (!data?.length) {
+        break;
+      }
+
+      rows.push(...data);
+
+      if (data.length < pageSize) {
+        break;
+      }
+    }
+
+    return rows;
+  }
+
+  static async #upsertBatched(supabase, { table, fields }, data, onConflictFields, { overwrite = true, batchSize = 1000 } = {}) {
+    const onConflict = onConflictFields.join(',');
+    const records = (Array.isArray(data) ? data : [data]).map(record => Collection.toDB(record, fields));
+    const upsertedRows = [];
+
+    for (let i = 0; i < records.length; i += batchSize) {
+      const { data: upserted, error } = await supabase
+        .from(table)
+        .upsert(records.slice(i, i + batchSize), { onConflict, ignoreDuplicates: !overwrite })
+        .select();
+
+      if (error) {
+        throw error;
+      }
+
+      upsertedRows.push(...upserted);
+    }
+
+    return upsertedRows.map(record => Collection.fromDB(record, fields));
+  }
+
   /**
    * Get tags for a collection.
    * @param {import('@supabase/supabase-js').SupabaseClient} supabase - The Supabase client.
@@ -836,60 +997,16 @@ export class Collection extends Entity {
       return [];
     }
 
-    const { fields } = Collection.tags;
-    const buildQuery = () => {
-      const query = supabase
-        .from(Collection.tags.table)
-        .select('*')
+    const { fields, table } = Collection.tags;
+    const rows = await Collection.#fetchBatched(() => {
+      const query = supabase.from(table).select('*')
         .eq(fields.collectionId, collectionId);
-
       return tagId != null ? query.eq(fields.tagId, tagId) : query;
-    };
-
-    const rows = [];
-
-    if (appIds) {
-      const uniqueAppIds = [...new Set(appIds)];
-      const batchSize = 500;
-
-      // Split into batches to stay within PostgREST URL limits
-      for (let i = 0; i < uniqueAppIds.length; i += batchSize) {
-        const batchAppIds = uniqueAppIds.slice(i, i + batchSize);
-        const { data, error } = await buildQuery().in(fields.appId, batchAppIds);
-
-        if (error) {
-          throw error;
-        }
-
-        rows.push(...data);
-      }
-    } else {
-      const batchSize = 1000;
-      let rangeStart = 0;
-
-      while (true) {
-        const { data, error } = await buildQuery()
-          .order(fields.appId)
-          .order(fields.tagId)
-          .range(rangeStart, rangeStart + batchSize - 1);
-
-        if (error) {
-          throw error;
-        }
-
-        if (!data?.length) {
-          break;
-        }
-
-        rows.push(...data);
-
-        if (data.length < batchSize) {
-          break;
-        }
-
-        rangeStart += batchSize;
-      }
-    }
+    }, {
+      appIds,
+      appIdField: fields.appId,
+      orderFields: [fields.appId, fields.tagId]
+    });
 
     return rows.map(record => Collection.fromDB(record, fields));
   }
@@ -897,9 +1014,9 @@ export class Collection extends Entity {
   /**
    * Attach tags to apps in a collection, optionally overwriting the value of tags that already exist.
    * @param {import('@supabase/supabase-js').SupabaseClient} supabase - The Supabase client.
-   * @param {Object|Object[]} data - Tag row data (`collectionId`, `appId`, `tagId`, `body`), or an array of rows.
+   * @param {Object|Object[]} data - Tag row data (`collectionId`, `appId`, `tagId` and typed value columns), or an array of rows.
    * @param {Object} [options] - Options.
-   * @param {boolean} [options.overwrite=true] - Whether an existing tag body is replaced.
+   * @param {boolean} [options.overwrite=true] - Whether an existing tag value is replaced.
    * @returns {Promise<Object[]>} The created (or updated) tag rows.
    */
   static async upsertTags(supabase, data, { overwrite = true } = {}) {
@@ -908,44 +1025,24 @@ export class Collection extends Entity {
     }
 
     const { fields } = Collection.tags;
-    const onConflict = [fields.collectionId, fields.appId, fields.tagId].join(',');
-    const records = (Array.isArray(data) ? data : [data]).map(record => Collection.toDB(record, fields));
-    const batchSize = 1000;
-    const upsertedRows = [];
-
-    // Split into batches for better performance
-    for (let i = 0; i < records.length; i += batchSize) {
-      const batchRecords = records.slice(i, i + batchSize);
-      const { data: upserted, error } = await supabase
-        .from(Collection.tags.table)
-        .upsert(batchRecords, { onConflict, ignoreDuplicates: !overwrite })
-        .select();
-
-      if (error) {
-        throw error;
-      }
-
-      upsertedRows.push(...upserted);
-    }
-
-    return upsertedRows.map(record => Collection.fromDB(record, fields));
+    return Collection.#upsertBatched(supabase, Collection.tags, data, [fields.collectionId, fields.appId, fields.tagId], { overwrite });
   }
 
   /**
    * Update the value of a tag attached to an app in a collection.
    * @param {import('@supabase/supabase-js').SupabaseClient} supabase - The Supabase client.
    * @param {Object} key - The tag row identity (`collectionId`, `appId`, `tagId`).
-   * @param {string|null} body - The new value.
+   * @param {Object} patch - The camelCase fields to update (e.g. `{ valueNumber: 2, private: true }`).
    * @returns {Promise<Object[]>} The updated tag rows.
    */
-  static async updateTag(supabase, { collectionId, appId, tagId }, body) {
-    if (!supabase || !collectionId || !appId || !tagId) {
+  static async updateTag(supabase, { collectionId, appId, tagId }, patch) {
+    if (!supabase || !collectionId || !appId || !tagId || !patch) {
       throw new Error('Missing required parameters');
     }
 
     const { data: updated, error } = await supabase
       .from(Collection.tags.table)
-      .update({ [Collection.tags.fields.body]: body })
+      .update(Collection.toDB(patch, Collection.tags.fields))
       .match(Collection.toDB({ collectionId, appId, tagId }, Collection.tags.fields))
       .select();
 
@@ -978,5 +1075,278 @@ export class Collection extends Entity {
     }
 
     return deleted.map(record => Collection.fromDB(record, Collection.tags.fields));
+  }
+
+  /**
+   * Remove a tag from several apps in a collection.
+   * @param {import('@supabase/supabase-js').SupabaseClient} supabase - The Supabase client.
+   * @param {Object} key - The tag filter.
+   * @param {string} key.collectionId - The collection ID.
+   * @param {number} key.tagId - The tag ID.
+   * @param {number[]} key.appIds - The app IDs.
+   * @returns {Promise<boolean>} Whether the tags were removed.
+   */
+  static async deleteTags(supabase, { collectionId, tagId, appIds }) {
+    if (!supabase || !collectionId || !tagId || !Array.isArray(appIds)) {
+      throw new Error('Missing required parameters');
+    }
+
+    const uniqueAppIds = [...new Set(appIds)];
+    if (uniqueAppIds.length === 0) {
+      return true;
+    }
+
+    const { fields } = Collection.tags;
+    const batchSize = 500;
+
+    for (let i = 0; i < uniqueAppIds.length; i += batchSize) {
+      const batchAppIds = uniqueAppIds.slice(i, i + batchSize);
+      const { error } = await supabase
+        .from(Collection.tags.table)
+        .delete()
+        .eq(fields.collectionId, collectionId)
+        .eq(fields.tagId, tagId)
+        .in(fields.appId, batchAppIds);
+
+      if (error) {
+        throw error;
+      }
+    }
+
+    return true;
+  }
+
+  /**
+   * Get stock tags.
+   * @param {import('@supabase/supabase-js').SupabaseClient} supabase - The Supabase client.
+   * @param {Object} [filter] - The filter options.
+   * @param {string} [filter.userId] - Only include this user's stock tags.
+   * @param {number[]} [filter.appIds] - Only include these app IDs.
+   * @param {number} [filter.tagId] - Only include this tag ID.
+   * @returns {Promise<Object[]>} The stock tag rows.
+   */
+  static async getStockTags(supabase, { userId = null, appIds = null, tagId = null } = {}) {
+    if (!supabase) {
+      throw new Error('Missing required parameters');
+    }
+
+    if (appIds && !Array.isArray(appIds)) {
+      throw new Error('Invalid app IDs');
+    }
+
+    if (appIds?.length === 0) {
+      return [];
+    }
+
+    const { fields, table } = Collection.stockTags;
+    const rows = await Collection.#fetchBatched(() => {
+      let query = supabase.from(table).select('*');
+      if (userId) {
+        query = query.eq(fields.userId, userId);
+      }
+      if (tagId != null) {
+        query = query.eq(fields.tagId, tagId);
+      }
+
+      return query;
+    }, {
+      appIds,
+      appIdField: fields.appId,
+      batchSize: 200,
+      orderFields: [fields.appId, fields.tagId]
+    });
+
+    return rows.map(record => Collection.fromDB(record, fields));
+  }
+
+  /**
+   * Create or update stock tags.
+   * @param {import('@supabase/supabase-js').SupabaseClient} supabase - The Supabase client.
+   * @param {Object|Object[]} data - The stock tag rows.
+   * @param {Object} [options] - Options.
+   * @param {boolean} [options.overwrite=true] - Whether existing stock tags are replaced.
+   * @returns {Promise<Object[]>} The upserted stock tag rows.
+   */
+  static async upsertStockTags(supabase, data, { overwrite = true } = {}) {
+    if (!supabase || !data) {
+      throw new Error('Missing required parameters');
+    }
+
+    const { fields } = Collection.stockTags;
+    return Collection.#upsertBatched(supabase, Collection.stockTags, data, [fields.userId, fields.appId, fields.tagId], { overwrite });
+  }
+
+  /**
+   * Update a stock tag.
+   * @param {import('@supabase/supabase-js').SupabaseClient} supabase - The Supabase client.
+   * @param {Object} key - The stock tag identity (`userId`, `appId`, `tagId`).
+   * @param {Object} patch - The camelCase fields to update.
+   * @returns {Promise<Object[]>} The updated stock tag rows.
+   */
+  static async updateStockTag(supabase, { userId, appId, tagId }, patch) {
+    if (!supabase || !userId || !appId || !tagId || !patch) {
+      throw new Error('Missing required parameters');
+    }
+
+    const { fields, table } = Collection.stockTags;
+    const { data: updated, error } = await supabase
+      .from(table)
+      .update(Collection.toDB(patch, fields))
+      .match(Collection.toDB({ userId, appId, tagId }, fields))
+      .select();
+
+    if (error) {
+      throw error;
+    }
+
+    return updated.map(record => Collection.fromDB(record, fields));
+  }
+
+  /**
+   * Delete a stock tag.
+   * @param {import('@supabase/supabase-js').SupabaseClient} supabase - The Supabase client.
+   * @param {Object} key - The stock tag identity (`userId`, `appId`, `tagId`).
+   * @returns {Promise<Object[]>} The deleted stock tag rows.
+   */
+  static async deleteStockTag(supabase, { userId, appId, tagId }) {
+    if (!supabase || !userId || !appId || !tagId) {
+      throw new Error('Missing required parameters');
+    }
+
+    const { fields, table } = Collection.stockTags;
+    const { data: deleted, error } = await supabase
+      .from(table)
+      .delete()
+      .match(Collection.toDB({ userId, appId, tagId }, fields))
+      .select();
+
+    if (error) {
+      throw error;
+    }
+
+    return deleted.map(record => Collection.fromDB(record, fields));
+  }
+
+  /**
+   * Save a mixed batch of collection-scoped and manual stock-scoped app tags,
+   * automatically skipping vault-backed apps for manual stock writes.
+   *
+   * @param {import('@supabase/supabase-js').SupabaseClient} supabase - The Supabase client.
+   * @param {Object} options - Save options.
+   * @param {string} [options.collectionId] - Default collection ID for collection-scoped rows.
+   * @param {string} [options.userId] - Owner user ID for stock-scoped rows.
+   * @param {Object[]} options.rows - Tag rows (`appId`, `tagId`, `slug`, `value`, `private`, `target`, `remove`).
+   * @param {boolean} [options.overwrite=true] - Whether existing collection tag values are replaced.
+   * @returns {Promise<void>}
+   */
+  static async saveAppTags(supabase, { collectionId = null, userId = null, rows = [], overwrite = true } = {}) {
+    if (!supabase || !rows.length) {
+      return;
+    }
+
+    const removals = rows.filter(row => row.remove);
+    const upserts = rows.filter(row => !row.remove);
+
+    if (removals.length > 0) {
+      await Promise.all(removals.map(row => (
+        row.target === 'stock' && userId
+          ? Collection.deleteStockTag(supabase, { userId, appId: row.appId, tagId: row.tagId })
+          : Collection.deleteTag(supabase, { collectionId: row.collectionId ?? collectionId, appId: row.appId, tagId: row.tagId })
+      )));
+    }
+
+    const collectionRows = upserts.filter(row => row.target !== 'stock');
+    if (collectionRows.length > 0) {
+      await Collection.upsertTags(supabase, collectionRows.map(row => ({
+        collectionId: row.collectionId ?? collectionId,
+        appId: row.appId,
+        tagId: row.tagId,
+        private: Boolean(row.private),
+        ...Tag.toTypedColumns(row.slug, row.value)
+      })), { overwrite });
+    }
+
+    const stockRows = upserts.filter(row => row.target === 'stock' && userId);
+    if (stockRows.length > 0) {
+      const existingStock = await Collection.getStockTags(supabase, {
+        userId,
+        appIds: [...new Set(stockRows.map(row => row.appId))]
+      });
+      const vaultBacked = new Set(existingStock
+        .filter(row => row.source === Tag.enums.stockSource.vault)
+        .map(row => String(row.appId)));
+      const writable = stockRows.filter(row => !vaultBacked.has(String(row.appId)));
+
+      if (writable.length > 0) {
+        await Collection.upsertStockTags(supabase, writable.map(row => ({
+          userId,
+          appId: row.appId,
+          tagId: row.tagId,
+          private: Boolean(row.private),
+          source: Tag.enums.stockSource.manual,
+          ...Tag.toTypedColumns(row.slug, row.value, { isRollup: true })
+        })));
+      }
+    }
+  }
+
+  /**
+   * Get all collection IDs in a user's master tradelist hierarchy.
+   *
+   * @param {import('@supabase/supabase-js').SupabaseClient} supabase - The Supabase client.
+   * @param {string} userId - The user ID.
+   * @returns {Promise<string[]>} Collection IDs in the tradelist hierarchy.
+   */
+  static async getTradelistIds(supabase, userId) {
+    if (!supabase || !userId) {
+      return [];
+    }
+
+    const { data, error } = await supabase.rpc('get_tradelist_collection_ids', {
+      p_user_id: userId
+    });
+
+    if (error) {
+      throw error;
+    }
+
+    return data || [];
+  }
+
+  /**
+   * Get combined tradelist apps for a user.
+   * @param {import('@supabase/supabase-js').SupabaseClient} supabase - The Supabase client.
+   * @param {string} userId - The user ID.
+   * @param {number[]} appIds - The app IDs.
+   * @returns {Promise<Array<{ appId: number, groupKey: string, siblingAppIds: number[], hasStandalone: boolean }>>} The combined tradelist app rows.
+   */
+  static async getCombinedTradelistApps(supabase, userId, appIds) {
+    if (!supabase || !userId) {
+      throw new Error('Missing required parameters');
+    }
+
+    if (appIds != null && !Array.isArray(appIds)) {
+      throw new Error('Invalid app IDs');
+    }
+
+    if (!appIds?.length) {
+      return [];
+    }
+
+    const { data, error } = await supabase.rpc('get_combined_tradelist_apps', {
+      p_user_id: userId,
+      p_app_ids: appIds
+    });
+
+    if (error) {
+      throw error;
+    }
+
+    return (data || []).map(row => ({
+      appId: Number(row.app_id),
+      groupKey: row.group_key,
+      siblingAppIds: (row.sibling_app_ids || []).map(Number),
+      hasStandalone: Boolean(row.has_standalone)
+    }));
   }
 }

@@ -16,7 +16,8 @@ create table vault_entries (
   type vault_entry_type not null,
   revealed_at timestamptz default null,
   updated_at timestamptz default null,
-  created_at timestamptz default now()
+  created_at timestamptz default now(),
+  foreign key (group_id, user_id) references vault_groups (id, user_id) on delete cascade
 );
 
 -- Add table comment
@@ -51,7 +52,8 @@ $$ language plpgsql security invoker;
 comment on function vault_entries_prevent_changes() is 'Prevent changing protected vault entry fields';
 
 -- Create trigger function to delete a key entirely: removing any entry of a
--- group removes the entries of the other apps it activates.
+-- group removes the entries of the other apps it activates and the parent
+-- key group, values and tags.
 create or replace function vault_entries_delete_group()
 returns trigger
 set search_path = ''
@@ -66,11 +68,33 @@ begin
     and user_id = old.user_id
     and id <> old.id;
 
+  -- The parent may already be gone when this delete was initiated by a
+  -- vault_groups cascade.
+  delete from public.vault_groups
+  where id = old.group_id
+    and user_id = old.user_id;
+
   return null;
 end;
 $$ language plpgsql security invoker;
 
-comment on function vault_entries_delete_group() is 'Delete the other entries of a key group when one entry is removed';
+comment on function vault_entries_delete_group() is 'Delete the other entries and parent group when a vault entry is removed';
+
+-- Create trigger function to ensure a key group exists before an entry references it
+create or replace function vault_entries_ensure_group()
+returns trigger
+set search_path = ''
+as $$
+begin
+  insert into public.vault_groups (id, user_id)
+  values (new.group_id, new.user_id)
+  on conflict (id) do nothing;
+
+  return new;
+end;
+$$ language plpgsql security invoker;
+
+comment on function vault_entries_ensure_group() is 'Create the parent vault group when a vault entry is inserted without one';
 
 -- Create trigger function to handle notifications when vault entries are created
 create or replace function vault_entries_handle_notifications()
@@ -135,80 +159,6 @@ $$ language plpgsql security invoker;
 
 comment on function vault_entries_sync_tradelist_on_delete() is 'Remove a synced master tradelist entry when its last vault copy is deleted';
 
--- Function: sync_vault_count(p_user_id uuid, p_app_id integer)
--- Point the 'Count' tag of every tradelist collection holding the app at the
--- number of unspent copies in the user's vault. While vault copies are tracked
--- the tag is database-owned, so this is the only writer.
-create or replace function sync_vault_count(p_user_id uuid, p_app_id integer)
-returns void
-set search_path = ''
-as $$
-declare
-  v_tag_id integer;
-  v_count integer;
-begin
-  if p_user_id is null or p_app_id is null then
-    return;
-  end if;
-
-  if not exists (
-    select 1 from public.preferences
-    where user_id = p_user_id and track_vault_copies = true
-  ) then
-    return;
-  end if;
-
-  select id into v_tag_id from public.tags where title = 'Count';
-  if v_tag_id is null then
-    return;
-  end if;
-
-  select count(*) into v_count
-  from public.vault_entries
-  where user_id = p_user_id
-    and app_id = p_app_id
-    and trade_id is null;
-
-  if v_count = 0 then
-    delete from public.collection_tags
-    where tag_id = v_tag_id
-      and app_id = p_app_id
-      and collection_id in (select public.get_tradelist_collection_ids(p_user_id));
-    return;
-  end if;
-
-  insert into public.collection_tags (collection_id, app_id, tag_id, body)
-  select ca.collection_id, p_app_id, v_tag_id, v_count::text
-  from public.collection_apps ca
-  where ca.app_id = p_app_id
-    and ca.collection_id in (select public.get_tradelist_collection_ids(p_user_id))
-  on conflict (collection_id, app_id, tag_id) do update set body = excluded.body;
-end;
-$$ language plpgsql security invoker;
-
-comment on function sync_vault_count(uuid, integer) is 'Point Count tags in a user''s tradelist collections at their unspent vault copies';
-
--- Create trigger function to handle vault count tracking on insert/update/delete
-create or replace function vault_entries_handle_vault_count()
-returns trigger
-set search_path = ''
-as $$
-begin
-  -- Only unspent copies count towards the tag
-  if tg_op = 'INSERT' and new.trade_id is null then
-    perform public.sync_vault_count(new.user_id, new.app_id);
-  elsif tg_op = 'DELETE' and old.trade_id is null then
-    perform public.sync_vault_count(old.user_id, old.app_id);
-  elsif tg_op = 'UPDATE' and old.trade_id is distinct from new.trade_id then
-    perform public.sync_vault_count(new.user_id, new.app_id);
-  end if;
-
-  return null;
-end;
-$$ language plpgsql security invoker;
-
-comment on function vault_entries_handle_vault_count() is 'Update tracked vault counts when vault entries change';
-
 -- Create computed column showing if vault entry is sent by me
 create or replace function is_sent(ve vault_entries)
 returns boolean
@@ -254,25 +204,15 @@ after delete on vault_entries
 for each row
 execute function vault_entries_sync_tradelist_on_delete();
 
-create trigger vault_entries_handle_vault_count_insert
-after insert on vault_entries
-for each row
-execute function vault_entries_handle_vault_count();
-
-create trigger vault_entries_handle_vault_count_update
-after update on vault_entries
-for each row
-execute function vault_entries_handle_vault_count();
-
-create trigger vault_entries_handle_vault_count_delete
-after delete on vault_entries
-for each row
-execute function vault_entries_handle_vault_count();
-
 create trigger vault_entries_delete_group_trigger
 after delete on vault_entries
 for each row
 execute function vault_entries_delete_group();
+
+create trigger vault_entries_ensure_group_trigger
+before insert on vault_entries
+for each row
+execute function vault_entries_ensure_group();
 
 -- Add date management triggers
 create trigger vault_entries_update_dates
@@ -333,12 +273,17 @@ begin
   delete from public.credentials
   where user_id = v_user_id;
 
-  -- Destroy every vault entry owned by the user. This removes their unsent,
-  -- sent and received entries. Values already delivered to other vaults live
-  -- on vault entries owned by the receiving users (created when a trade is
-  -- completed), so they are left untouched.
-  delete from public.vault_entries
+  -- Destroy every vault key group owned by the user. This cascades to their
+  -- unsent, sent and received entries, values and tags. Values already
+  -- delivered to other vaults live on vault entries owned by the receiving
+  -- users (created when a trade is completed), so they are left untouched.
+  delete from public.vault_groups
   where user_id = v_user_id;
+
+  -- Remove any vault-derived stock tags left with zero unspent copies.
+  delete from public.stock_tags
+  where user_id = v_user_id
+    and source = 'vault';
 
   -- Reset the user's public key so the vault can be set up again from scratch.
   update public.users

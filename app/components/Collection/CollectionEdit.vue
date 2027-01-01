@@ -5,7 +5,6 @@
   const { Collection } = useORM();
   const { user } = useAuthStore();
   const { notify } = useTutorial();
-  const { countTagId, saveImportTags } = useImportTags();
   const supabase = useSupabaseClient();
   const router = useRouter();
 
@@ -85,6 +84,7 @@
   const selectedCollections = ref([]);
 
   const collection = computed(() => isNew ? newCollectionData() : fetchedCollection.value);
+  const { effectiveCollectionType } = useCollectionContext(collection, () => props.id);
   const subcollections = computed(() => (isNew ? [] : (fetchedSubcollections.value || []).map(({ id }) => id))
     .filter(id => !subcollectionsToRemove.value.includes(id))
     .concat(subcollectionsToAdd.value)
@@ -175,10 +175,15 @@
       appidsToAdd.value = [...appidsToAdd.value, ...addedAppIds];
     }
 
-    const tagKeys = new Set(tags.map(tag => `${tag.appId}:${tag.tagId}`));
+    const tagKeys = new Set(tags.map(tag => `${tag.appId}:${tag.target || (effectiveCollectionType.value === Collection.enums.type.tradelist && tag.scope === 'stock' ? 'stock' : 'collection')}:${tag.tagId}`));
     stagedTags.value = stagedTags.value
-      .filter(tag => !tagKeys.has(`${tag.appId}:${tag.tagId}`))
-      .concat(tags.map(tag => ({ ...tag, overwrite: false })));
+      .filter(tag => !tagKeys.has(`${tag.appId}:${tag.target || 'collection'}:${tag.tagId}`))
+      .concat(tags.map(tag => ({
+        ...tag,
+        target: tag.target || (effectiveCollectionType.value === Collection.enums.type.tradelist && tag.scope === 'stock' ? 'stock' : 'collection'),
+        private: Boolean(tag.private),
+        overwrite: tag.overwrite ?? false
+      })));
     newApp.value = null;
     selectedApps.value = [];
 
@@ -202,13 +207,25 @@
     }
   }, { immediate: true });
 
-  const addTag = ({ appIds, tagId, body, previousTagId = null, remove = false }) => {
+  const addTag = (payload) => {
+    const { appIds = [], ...rest } = payload;
+    const target = rest.target || 'collection';
+    const tagId = rest.tagId;
     newApp.value = null;
-    const keys = new Set(appIds.map(appId => `${appId}:${tagId}`));
-    stagedTags.value = stagedTags.value.filter(tag => !keys.has(`${tag.appId}:${tag.tagId}`));
+    const keys = new Set(appIds.map(appId => `${appId}:${target}:${tagId}`));
+    stagedTags.value = stagedTags.value.filter(tag => !keys.has(`${tag.appId}:${tag.target || 'collection'}:${tag.tagId}`));
 
-    if (remove) {
-      stagedTags.value.push(...appIds.map(appId => ({ appId, tagId, remove: true })));
+    if (rest.remove) {
+      stagedTags.value.push(...appIds.map(appId => ({
+        appId,
+        tagId,
+        slug: rest.slug,
+        target,
+        private: Boolean(rest.previous?.private ?? rest.private),
+        previous: rest.previous,
+        remove: true,
+        overwrite: false
+      })));
       selectedApps.value = [];
       if (appIds.length) {
         snackbarStore.set('info', `Tag removed from ${countLabel(appIds.length, 'app')}`);
@@ -217,87 +234,37 @@
       return;
     }
 
-    if (previousTagId !== null && previousTagId !== tagId) {
-      const previousKeys = new Set(appIds.map(appId => `${appId}:${previousTagId}`));
-      stagedTags.value = stagedTags.value.filter(tag => !previousKeys.has(`${tag.appId}:${tag.tagId}`));
-      stagedTags.value.push(...appIds.map(appId => ({ appId, tagId: previousTagId, remove: true })));
-    }
-
     stagedTags.value.push(...appIds.map(appId => ({
       appId,
       tagId,
-      body: body ?? null,
+      slug: rest.slug,
+      value: rest.value,
+      private: Boolean(rest.private),
+      target,
+      previous: rest.previous,
+      remove: false,
       overwrite: true
     })));
     selectedApps.value = [];
     if (appIds.length) {
-      const verb = previousTagId === null ? 'added to' : 'updated on';
+      const verb = rest.previous ? 'updated on' : 'added to';
       snackbarStore.set('info', `Tag ${verb} ${countLabel(appIds.length, 'app')}`);
     }
   };
 
-  const mergedStagedTags = computed(() => {
-    const tags = new Map();
-    const removals = new Map();
-    for (const tag of stagedTags.value) {
-      const key = `${tag.appId}:${tag.tagId}`;
-      if (tag.remove) {
-        removals.set(key, tag);
-        continue;
-      }
-
-      const existing = tags.get(key);
-      if (existing?.overwrite && !tag.overwrite) {
-        continue;
-      }
-
-      if (tag.tagId === countTagId.value && existing && !tag.overwrite && !existing.overwrite) {
-        tags.set(key, { ...existing, body: `${(Number(existing.body) || 0) + (Number(tag.body) || 0)}` });
-        continue;
-      }
-
-      tags.set(key, tag);
-    }
-
-    for (const [key, tag] of removals) {
-      if (!tags.has(key)) {
-        tags.set(key, tag);
-      }
-    }
-
-    return [...tags.values()];
-  });
-
   const tagEditing = computed(() => ({
-    collectionType: collection.value?.type,
-    stagedTags: mergedStagedTags.value,
+    collectionType: effectiveCollectionType.value,
+    stagedTags: stagedTags.value,
     defer: true
   }));
 
-  const saveStagedTags = async (collectionId, appIds) => {
+  const saveStagedTags = (collectionId, appIds) => {
     const appIdSet = new Set(appIds);
-    const rows = mergedStagedTags.value.filter(tag => appIdSet.has(tag.appId));
-    const manualRows = rows.filter(tag => !tag.remove && tag.overwrite);
-    const importRows = rows.filter(tag => !tag.remove && !tag.overwrite);
-    const upsertedKeys = new Set(manualRows.map(tag => `${tag.appId}:${tag.tagId}`));
-    const removals = rows.filter(tag => tag.remove && !upsertedKeys.has(`${tag.appId}:${tag.tagId}`));
-
-    await Promise.all(removals.map(tag => Collection.deleteTag(supabase, {
+    return Collection.saveAppTags(supabase, {
       collectionId,
-      appId: tag.appId,
-      tagId: tag.tagId
-    })));
-
-    if (manualRows.length > 0) {
-      await Collection.upsertTags(supabase, manualRows.map(tag => ({
-        collectionId,
-        appId: tag.appId,
-        tagId: tag.tagId,
-        body: tag.body
-      })));
-    }
-
-    await saveImportTags(collectionId, importRows);
+      userId: collection.value?.userId || user.id,
+      rows: stagedTags.value.filter(tag => appIdSet.has(tag.appId))
+    });
   };
 
   const addCollections = (collections) => {
@@ -371,7 +338,7 @@
         return instance.addSubcollection(subInstance);
       }));
 
-      const stagedAppIds = [...new Set(mergedStagedTags.value.map(tag => tag.appId))];
+      const stagedAppIds = [...new Set(stagedTags.value.map(tag => tag.appId))];
       const remainingAppIds = stagedAppIds.length
         ? await Collection.filterAppIds(supabase, instance.id, stagedAppIds)
         : [];
@@ -554,8 +521,9 @@
 
                 <dialog-tag
                   :apps="selectedApps"
-                  :collection-type="collection.type"
+                  :collection-type="effectiveCollectionType"
                   defer
+                  :owner-id="collection.userId"
                   @submit="addTag"
                 >
                   <template #activator="attrs">
@@ -625,6 +593,8 @@
               <table-apps
                 v-model="selectedApps"
                 class="flex-grow-1"
+                :collection-owner-id="collection.userId"
+                :collection-type="effectiveCollectionType"
                 data-tour="collection-apps"
                 :exclude-apps="appidsToRemove"
                 :include-apps="isNew || empty ? null : appidsToAdd"

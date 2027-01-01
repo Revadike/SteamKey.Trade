@@ -1,6 +1,6 @@
-// Barter tag IDs that name a region lock; a null body means no specific region.
+// Barter tag IDs that name a region lock; OTHER means no specific region.
 const REGION_TAGS = Object.freeze({
-  26: null,
+  26: 'OTHER',
   27: 'RU',
   28: 'CIS',
   29: 'SA',
@@ -8,13 +8,13 @@ const REGION_TAGS = Object.freeze({
   31: 'TR',
   34: 'NA',
   35: 'EU',
-  346: null,
+  346: 'OTHER',
   364: 'PL',
   376: 'ROW',
   387: 'DE',
   398: 'IN',
   479: 'CN',
-  534: 'MEA',
+  534: 'MENA',
   624: 'JP'
 });
 
@@ -24,6 +24,14 @@ const EXPIRY_TAGS = [347, 402];
 // Barter tags that carry a Steam package ID in `extras`; subID takes precedence over combined.
 const PACKAGE_ID_TAGS = [336, 475];
 const SUBID_TAG = 475;
+const EDITION_TAGS = [1, 2, 6, 32, 337, 338, 476];
+const CONDITION_TAGS = Object.freeze({
+  353: 'already_used',
+  382: 'revoked',
+  357: 'censored',
+  370: 'alpha_beta',
+  335: 'giftable_only'
+});
 
 // Barter delivery type to vault entry type.
 const VAULT_TYPES = Object.freeze({
@@ -97,7 +105,7 @@ const extractNote = (text, matchedTitle) => {
 };
 
 /**
- * Convert a Barter package ID value into a tag body.
+ * Convert a Barter package ID value into a normalized numeric string.
  *
  * @param {number|null} extras - The Barter tag package ID
  * @returns {string|null} The package ID, when valid
@@ -128,44 +136,68 @@ const toDate = (extras) => {
  *
  * @returns {{
  *   barterTagsToTags: (barterTags: Array<Object>) => Array<Object>,
- *   countTagId: import('vue').ComputedRef<number|null>,
  *   decodeHtml: (text: string) => string,
  *   defaultVaultType: (type: string|null) => string,
- *   getItemTags: (item: Object) => Array<Object>,
+ *   getItemTags: (item: Object, options?: Object) => Array<Object>,
  *   getTitleTags: (text: string, matchedTitle: string|null) => Array<Object>,
- *   saveImportTags: (collectionId: string, rows: Array<Object>) => Promise<void>
+ *   saveImportTags: (collectionId: string, rows: Array<Object>, options?: Object) => Promise<void>
  * }} The import tag helpers
  */
 export const useImportTags = () => {
   const { Collection } = useORM();
   const supabase = useSupabaseClient();
   const tagsStore = useTagsStore();
-  const tagIds = computed(() => Object.fromEntries(
-    Object.entries(tagsStore.getNames()).map(([id, name]) => [name, Number(id)])
-  ));
 
-  const resolveTagId = title => tagIds.value[title] ?? null;
+  const makeTag = (slug, value) => {
+    const meta = tagsStore.resolveTag(slug);
+    const tagId = meta?.id ?? null;
+    if (!meta || tagId == null) {
+      return null;
+    }
+
+    return {
+      tagId,
+      slug,
+      scope: meta.scope,
+      value,
+      private: Boolean(meta.defaultPrivate)
+    };
+  };
+
+  const pushTag = (tags, slug, value) => {
+    if (value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0)) {
+      return;
+    }
+
+    const tag = makeTag(slug, value);
+    if (tag) {
+      tags.push(tag);
+    }
+  };
 
   const getTitleTags = (text, matchedTitle = null) => {
     const note = extractNote(text, matchedTitle);
-    const tagId = note ? resolveTagId('Note') : null;
-
-    return tagId ? [{ tagId, body: note }] : [];
+    return note ? [makeTag('note', note)].filter(Boolean) : [];
   };
 
   const barterTagsToTags = (barterTags = []) => {
     const notes = new Set();
+    const regions = new Set();
+    const conditions = new Set();
+    const editions = new Set();
     let hasRegion = false;
-    let region = null;
     let expiry = null;
     let packageId = null;
+    let nonSteam = false;
+    let mayKeep = false;
+    let noOffers = false;
 
     for (const { id, name, extras } of barterTags) {
       const tagId = Number(id);
 
       if (Object.prototype.hasOwnProperty.call(REGION_TAGS, tagId)) {
         hasRegion = true;
-        region = REGION_TAGS[tagId] ?? region;
+        regions.add(REGION_TAGS[tagId]);
         continue;
       }
 
@@ -178,118 +210,132 @@ export const useImportTags = () => {
         continue;
       }
 
-      const date = EXPIRY_TAGS.includes(tagId) ? toDate(extras) : null;
-      if (date) {
-        expiry = date;
-      } else if (name) {
-        const note = decodeHtml(name).trim();
-        notes.add(note ? `${note[0].toUpperCase()}${note.slice(1)}` : note);
+      if (EXPIRY_TAGS.includes(tagId)) {
+        const date = toDate(extras);
+        if (date) {
+          expiry = date;
+          continue;
+        }
+      }
+
+      if (tagId === 10) {
+        mayKeep = true;
+        continue;
+      }
+
+      if (tagId === 369) {
+        noOffers = true;
+        continue;
+      }
+
+      if (Object.prototype.hasOwnProperty.call(CONDITION_TAGS, tagId)) {
+        conditions.add(CONDITION_TAGS[tagId]);
+        continue;
+      }
+
+      if (EDITION_TAGS.includes(tagId)) {
+        const value = decodeHtml(name || extras || '').trim();
+        if (value) {
+          editions.add(value);
+        }
+
+        continue;
+      }
+
+      if (tagId === 612) {
+        nonSteam = true;
+        continue;
+      }
+
+      const value = decodeHtml(name || '').trim();
+      if (value) {
+        notes.add(value[0].toUpperCase() + value.slice(1));
       }
     }
 
     const tags = [];
-    const push = (title, body) => {
-      const tagId = resolveTagId(title);
-      if (tagId) {
-        tags.push({ tagId, body: body || null });
-      }
-    };
-
+    const regionTokens = [...regions].filter(token => token !== 'OTHER' || regions.size === 1);
     if (hasRegion) {
-      push('Region Lock', region);
+      pushTag(tags, 'region_lock', regionTokens.length ? regionTokens : ['OTHER']);
     }
-
     if (expiry) {
-      push('Expiry', expiry);
+      pushTag(tags, 'expiry', expiry);
     }
-
     if (packageId) {
-      push('Package ID', packageId);
+      pushTag(tags, 'package_id', [packageId]);
     }
-
-    if (notes.size > 0) {
-      push('Note', [...notes].join(', '));
+    if (conditions.size) {
+      pushTag(tags, 'condition', [...conditions]);
     }
-
-    return tags;
-  };
-
-  const countTagId = computed(() => resolveTagId('Count'));
-
-  const getItemTags = (item, { trackVaultCopies = false, existingVaultCounts = {} } = {}) => {
-    const tags = [...(item?.tags ?? [])].filter(tag => tag.tagId !== countTagId.value);
-    const valuesCount = item?.values?.filter(Boolean).length ?? 0;
-    const appId = Number(item?.appid ?? item?.appids?.[0] ?? null);
-    const count = trackVaultCopies
-      ? (Number(existingVaultCounts?.[appId]) || 0) + valuesCount
-      : Number(item?.count ?? 1);
-    const includeCount = trackVaultCopies ? count > 0 : count > 1;
-
-    // Tracked counts reflect unspent vault copies; otherwise imports record their duplicate count.
-    if (countTagId.value && includeCount && !tags.some(existing => existing.tagId === countTagId.value)) {
-      tags.push({ tagId: countTagId.value, body: `${count}`, derived: true });
+    if (editions.size) {
+      pushTag(tags, 'edition', [...editions].join(', '));
+    }
+    if (nonSteam) {
+      pushTag(tags, 'non_steam', true);
+    }
+    if (mayKeep) {
+      pushTag(tags, 'may_keep', true);
+    }
+    if (noOffers) {
+      pushTag(tags, 'no_offers', true);
+    }
+    if (notes.size) {
+      pushTag(tags, 'note', [...notes].join(', '));
     }
 
     return tags;
   };
 
-  const saveImportTags = async (collectionId, rows) => {
-    if (!rows.length) {
-      return;
-    }
-
-    const withCollection = rows.map(row => ({
-      ...row,
-      collectionId: row.collectionId ?? collectionId
-    }));
-    const countRows = countTagId.value ? withCollection.filter(row => row.tagId === countTagId.value) : [];
-    const otherRows = countTagId.value ? withCollection.filter(row => row.tagId !== countTagId.value) : withCollection;
-
-    if (otherRows.length > 0) {
-      await Collection.upsertTags(supabase, otherRows, { overwrite: false });
-    }
-
-    if (countRows.length === 0) {
-      return;
-    }
-
-    const countsByApp = new Map();
-    for (const row of countRows) {
-      const count = Number(row.body);
-      if (!Number.isFinite(count) || count <= 0) {
-        continue;
+  const getItemTags = (item, { contextType = null, count = null } = {}) => {
+    const tags = [...(item?.tags ?? [])].map((tag) => {
+      if (tag.slug && tag.tagId != null) {
+        const meta = tagsStore.resolveTag(tag.slug);
+        return {
+          ...tag,
+          scope: tag.scope || meta?.scope || 'collection',
+          private: tag.private ?? Boolean(meta?.defaultPrivate)
+        };
       }
 
-      countsByApp.set(row.appId, (countsByApp.get(row.appId) ?? 0) + count);
-    }
-
-    if (countsByApp.size === 0) {
-      return;
-    }
-
-    const appIds = [...countsByApp.keys()];
-    const existing = await Collection.getTags(supabase, {
-      collectionId,
-      tagId: countTagId.value,
-      appIds
+      return tag;
     });
 
-    const currentCounts = new Map(existing.map(tag => [
-      tag.appId,
-      Number.parseInt(tag.body, 10) || 0
-    ]));
+    const quantityTagId = tagsStore.getIdBySlug('quantity');
+    const copyCount = Number(count ?? item?.count ?? 1);
+    const includeQuantity = contextType === Collection.enums.type.tradelist
+      && Number.isFinite(copyCount)
+      && copyCount > 1
+      && quantityTagId != null
+      && !tags.some(tag => tag.tagId === quantityTagId);
 
-    await Collection.upsertTags(supabase, [...countsByApp].map(([appId, count]) => ({
-      collectionId,
-      appId,
-      tagId: countTagId.value,
-      body: `${(currentCounts.get(appId) ?? 0) + count}`
-    })));
+    if (includeQuantity) {
+      const quantityTag = makeTag('quantity', copyCount);
+      if (quantityTag) {
+        tags.push(quantityTag);
+      }
+    }
+
+    return tags;
   };
+
+  /**
+   * Persist import tags for a collection after apps exist.
+   *
+   * @param {string} collectionId - Target collection.
+   * @param {Array<Object>} rows - Tag assignments with appId, tagId, slug, value, private, target.
+   * @param {Object} [options] - Options.
+   * @param {string} [options.ownerId] - Owner user id for stock tags.
+   * @returns {Promise<void>}
+   */
+  const saveImportTags = (collectionId, rows, { ownerId = null } = {}) => Collection.saveAppTags(supabase, {
+    collectionId,
+    userId: ownerId,
+    rows,
+    overwrite: false
+  });
 
   return {
     barterTagsToTags,
-    countTagId,
     decodeHtml,
     defaultVaultType: type => VAULT_TYPES[`${type ?? ''}`.toLowerCase()] ?? 'key',
     getItemTags,

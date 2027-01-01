@@ -18,8 +18,18 @@ const HIDDEN_PATHS = new Set([
   '/rpc/is_allowed_host',
   '/rpc/normalize_app_title',
   '/rpc/slugify',
+  '/rpc/stock_tags_guard_vault_rows',
+  '/rpc/stock_tags_sync_manual_quantity',
+  '/rpc/sync_user_app_stock',
   '/rpc/updater_dequeue',
   '/rpc/updater_enqueue',
+  '/rpc/vault_entries_ensure_group',
+  '/rpc/vault_entries_sync_stock_delete',
+  '/rpc/vault_entries_sync_stock_insert',
+  '/rpc/vault_entries_sync_stock_update',
+  '/rpc/vault_tags_sync_stock_delete',
+  '/rpc/vault_tags_sync_stock_insert',
+  '/rpc/vault_tags_sync_stock_update',
   '/rpc/wilson_lower_bound'
 ]);
 

@@ -28,7 +28,7 @@ export const useCollectionExport = ({ getExportData, getCollectionTitle }) => {
     renderExport
   } = useExport();
   const { downloadTextFile } = useDownload();
-  const { createEmptyFilters, isFilterComplete, normalizeFilters } = useFilters();
+  const { createEmptyFilters, isFilterComplete, isTagFilterComplete, normalizeFilters } = useFilters();
 
   const normalizeConfig = (source = {}) => {
     const defaults = createDefaultExportConfig(source.format);
@@ -71,6 +71,7 @@ export const useCollectionExport = ({ getExportData, getCollectionTitle }) => {
   const filters = ref(createEmptyFilters());
   const fieldFilters = ref([]);
   const collectionFilters = ref(null);
+  const tagContext = ref(null);
   const state = ref(null);
   const config = ref(createDefaultExportConfig());
   const selectedPresetId = ref(null);
@@ -144,6 +145,7 @@ export const useCollectionExport = ({ getExportData, getCollectionTitle }) => {
       state.value = null;
       fieldFilters.value = [];
       collectionFilters.value = null;
+      tagContext.value = null;
       filters.value = createEmptyFilters();
       lastFiltersSignature = filtersSignature(filters.value);
     }
@@ -177,14 +179,17 @@ export const useCollectionExport = ({ getExportData, getCollectionTitle }) => {
       if (reset) {
         const snapshotFieldFilters = snapshot?.fieldFilters || [];
         const includeCollections = Array.isArray(snapshot?.collectionFilters);
+        const snapshotTagContext = snapshot?.tagContext ?? null;
 
         columnKeys.value = [...(snapshot?.columns || [])];
         state.value = snapshot?.state || null;
         fieldFilters.value = snapshotFieldFilters;
         collectionFilters.value = snapshot?.collectionFilters ?? null;
+        tagContext.value = snapshotTagContext;
         filters.value = normalizeFilters(snapshot?.state?.filters || createEmptyFilters(), {
           fieldFilters: snapshotFieldFilters,
-          includeCollections
+          includeCollections,
+          tagContext: snapshotTagContext
         });
         lastFiltersSignature = filtersSignature(filters.value);
       }
@@ -225,6 +230,10 @@ export const useCollectionExport = ({ getExportData, getCollectionTitle }) => {
     }
 
     if (filters.value?.fields?.some(filter => !isFilterComplete(filter))) {
+      return;
+    }
+
+    if (filters.value?.tags?.some(filter => !isTagFilterComplete(filter))) {
       return;
     }
 
@@ -409,6 +418,7 @@ export const useCollectionExport = ({ getExportData, getCollectionTitle }) => {
     filters,
     fieldFilters,
     collectionFilters,
+    tagContext,
     config,
     presetName,
     activeFormat,

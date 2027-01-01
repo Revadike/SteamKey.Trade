@@ -2,14 +2,13 @@
   import { useDisplay } from 'vuetify';
   import { getErrorMessage } from '~/assets/js/errors';
 
-  const { Collection, VaultEntry } = useORM();
-  const authStore = useAuthStore();
-  const { user } = authStore;
-  const { preferences } = storeToRefs(authStore);
+  const { Collection, Tag, VaultEntry } = useORM();
+  const { user } = useAuthStore();
   const { encrypt } = useVaultSecurity();
   const { notify } = useTutorial();
   const { smAndUp, xlAndUp, mobile } = useDisplay();
-  const { barterTagsToTags, countTagId, decodeHtml, defaultVaultType, getItemTags, getTitleTags, saveImportTags } = useImportTags();
+  const { barterTagsToTags, decodeHtml, defaultVaultType, getTitleTags, saveImportTags } = useImportTags();
+  const tagsStore = useTagsStore();
 
   const supabase = useSupabaseClient();
   const snackbarStore = useSnackbarStore();
@@ -120,21 +119,25 @@
           continue;
         }
 
-        const group = groups.get(appid) ?? {
-          appid,
-          name: source.title ? decodeHtml(source.title) : `${appid}`,
-          barterType: null,
-          tags: [],
-          count: 0
-        };
+        const deliveryType = defaultVaultType(source.type);
+        const tags = barterTagsToTags(source.tags ?? []);
+        const tagsSignature = tags.map(tag => `${tag.slug}:${JSON.stringify(tag.value)}`).join('|');
+        const key = `${appid}|${deliveryType}|${tagsSignature}`;
 
-        group.count++;
-        if (!group.barterType && source.type) {
-          group.barterType = source.type;
+        let group = groups.get(key);
+        if (!group) {
+          group = {
+            appid,
+            name: source.title ? decodeHtml(source.title) : `${appid}`,
+            barterType: source.type ?? null,
+            type: deliveryType,
+            tags,
+            count: 0
+          };
+          groups.set(key, group);
         }
 
-        group.tags.push(...(source.tags ?? []));
-        groups.set(appid, group);
+        group.count++;
       }
 
       const items = [...groups.values()].map(group => ({
@@ -144,11 +147,11 @@
         score: 0,
         quality: MATCH_QUALITIES.appid,
         suggestions: [],
-        type: defaultVaultType(group.barterType),
+        type: group.type,
         barter: true,
         count: group.count,
-        tags: barterTagsToTags(group.tags),
-        values: ['']
+        tags: group.tags,
+        values: Array(group.count).fill('')
       }));
 
       setImports(items);
@@ -241,40 +244,37 @@
   const hasUnresolvedMatches = computed(() => unresolvedMatches.value > 0);
 
   const addedAppTitles = reactive({});
-  const existingVaultCounts = ref({});
 
-  const loadExistingVaultCounts = async (items) => {
-    if (!preferences.value?.trackVaultCopies) {
-      existingVaultCounts.value = {};
-      return;
+  const normalizeTag = (tag) => {
+    if (!tag?.slug) {
+      return null;
     }
 
-    const appIds = items.flatMap(item => item.appids ?? []);
-    if (!appIds.length) {
-      existingVaultCounts.value = {};
-      return;
-    }
+    const meta = tagsStore.resolveTag(tag.slug);
 
-    try {
-      existingVaultCounts.value = await VaultEntry.getUnspentCounts(supabase, user.id, appIds);
-    } catch (error) {
-      console.error(error);
-    }
+    return {
+      tagId: tag.tagId ?? meta?.id ?? null,
+      slug: tag.slug,
+      scope: tag.scope || meta?.scope || 'collection',
+      value: tag.value,
+      private: ['note', 'source'].includes(tag.slug)
+        ? true
+        : (tag.private ?? Boolean(meta?.defaultPrivate ?? false))
+    };
   };
 
-  watch(() => preferences.value?.trackVaultCopies, () => {
-    loadExistingVaultCounts(imports.value);
-  });
+  const normalizeTags = tags => (tags ?? []).map(normalizeTag).filter(Boolean);
 
   const setImports = (items) => {
     imports.value = items.map(item => ({
       ...item,
       appids: item.appids?.length ? item.appids : (item.appid ? [Number(item.appid)] : []),
+      values: Array.isArray(item.values) ? item.values : [],
+      tags: normalizeTags(item.tags),
       searchMode: null,
       searchExpanded: false,
       searchSelection: null
     }));
-    loadExistingVaultCounts(imports.value);
   };
 
   // Adding an app to a key that already has an empty import card merges that card
@@ -302,11 +302,6 @@
       snackbarStore.set('warning', 'That app already has keys in this import');
     }
   };
-
-  const itemTags = item => getItemTags(item, {
-    trackVaultCopies: Boolean(preferences.value?.trackVaultCopies),
-    existingVaultCounts: existingVaultCounts.value
-  });
 
   const getImportTitles = item => ({
     ...addedAppTitles,
@@ -357,7 +352,6 @@
     item.score = suggestion.score;
     item.quality = suggestion.quality ?? null;
     closeCardSearch(item);
-    loadExistingVaultCounts(imports.value);
   };
 
   const onReplaceSelect = (item, appId) => {
@@ -373,6 +367,47 @@
 
   const removeItemTag = (item, tag) => {
     item.tags = (item.tags ?? []).filter(existing => existing.tagId !== tag.tagId);
+  };
+
+  const tagDialog = useTemplateRef('tagDialog');
+  const tagDialogTag = ref(null);
+  const tagDialogItem = ref(null);
+
+  const openTagDialog = (item, tag = null) => {
+    tagDialogItem.value = item;
+    tagDialogTag.value = tag;
+    nextTick(() => tagDialog.value?.open());
+  };
+
+  const onTagSubmit = (payload) => {
+    const item = tagDialogItem.value;
+    if (!item) {
+      return;
+    }
+
+    if (payload.remove) {
+      removeItemTag(item, payload);
+      return;
+    }
+
+    const meta = tagsStore.resolveTag(payload.slug);
+    const tag = {
+      tagId: payload.tagId,
+      slug: payload.slug,
+      scope: payload.scope || meta?.scope || 'collection',
+      value: payload.value,
+      private: Boolean(payload.private)
+    };
+    const tags = [...(item.tags ?? [])];
+    const index = tags.findIndex(existing => existing.tagId === tag.tagId);
+
+    if (index >= 0) {
+      tags.splice(index, 1, tag);
+    } else {
+      tags.push(tag);
+    }
+
+    item.tags = tags;
   };
 
   const hasBarterImports = computed(() => imports.value.some(item => item.barter));
@@ -392,16 +427,21 @@
 
     try {
       const linkedImports = imports.value.filter(item => item.appid !== null);
-      const trackVaultCopies = Boolean(preferences.value?.trackVaultCopies);
-
-      const vaultEntries = linkedImports.filter(item => item.values.filter(Boolean).length > 0);
-      const vaultCount = vaultEntries.reduce((acc, item) => acc + item.values.length * (item.appids?.length || 1), 0);
+      const vaultItems = linkedImports.filter(item => item.values.filter(Boolean).length > 0);
+      const vaultlessItems = linkedImports.filter(item => item.values.filter(Boolean).length === 0);
+      const vaultCount = vaultItems.reduce(
+        (acc, item) => acc + item.values.filter(Boolean).length * (item.appids?.length || 1),
+        0
+      );
 
       let tradelistCount = linkedImports.length;
+      let collection = null;
+      let memberAppIds = new Set();
+
       if (linkedImports.length > 0) {
         const appids = [...new Set(linkedImports.flatMap(item => item.appids?.length ? item.appids : [parseInt(item.appid)]))];
         tradelistCount = appids.length;
-        const collection = await Collection.getMasterTradelist(supabase, user.id);
+        collection = await Collection.getMasterTradelist(supabase, user.id);
         const existingApps = await Collection.getMasterCollectionsApps(
           supabase,
           user.id,
@@ -417,42 +457,141 @@
         }
 
         // Only apps that actually ended up in the tradelist can carry its tags.
-        const memberAppIds = new Set(await Collection.filterAppIds(supabase, collection.id, appids));
+        memberAppIds = new Set(await Collection.filterAppIds(supabase, collection.id, appids));
+      }
 
-        const seenTags = new Set();
-        const tagRows = [];
+      const vaultPayloads = vaultItems.map((item) => {
+        const tags = (item.tags ?? [])
+          .filter(tag => tagsStore.resolveTag(tag.slug)?.types?.includes('vault'))
+          .map(tag => ({
+            tagId: tag.tagId,
+            slug: tag.slug,
+            value: tag.value,
+            private: Boolean(tag.private)
+          }));
+
+        return {
+          appid: Number(item.appid),
+          appids: item.appids,
+          type: item.type,
+          values: item.values.filter(Boolean),
+          tags
+        };
+      });
+
+      // Added after the tradelist updates so vault sync can rebuild stock tags.
+      await VaultEntry.addValues(supabase, user.id, vaultPayloads);
+
+      const vaultlessAppIds = [...new Set(vaultlessItems.map(item => Number(item.appid)))];
+      const existingStockTags = vaultlessAppIds.length > 0
+        ? await Collection.getStockTags(supabase, { userId: user.id, appIds: vaultlessAppIds })
+        : [];
+      const vaultBackedAppIds = new Set(existingStockTags
+        .filter(tag => tag.source === Tag.enums.stockSource.vault)
+        .map(tag => String(tag.appId)));
+
+      const importTagRows = [];
+      const seenKeys = new Set();
+      const vaultItemSet = new Set(vaultItems);
+
+      if (collection) {
         for (const item of linkedImports) {
-          const appId = parseInt(item.appid);
+          const appId = Number(item.appid);
           if (!memberAppIds.has(appId)) {
             continue;
           }
 
-          for (const tag of itemTags(item)) {
-            // With tracked vault copies the database owns Count for apps that get new vault entries.
-            if (trackVaultCopies && tag.derived && tag.tagId === countTagId.value && item.values.filter(Boolean).length > 0) {
+          for (const tag of item.tags ?? []) {
+            if (tag.tagId == null || tagsStore.resolveTag(tag.slug)?.scope !== 'collection') {
               continue;
             }
 
-            const key = `${appId}:${tag.tagId}`;
-            if (seenTags.has(key)) {
+            if (tag.slug === 'note' && vaultItemSet.has(item)) {
               continue;
             }
 
-            seenTags.add(key);
-            tagRows.push({
-              collectionId: collection.id,
+            const key = `collection:${appId}:${tag.tagId}`;
+            if (seenKeys.has(key)) {
+              continue;
+            }
+
+            seenKeys.add(key);
+            importTagRows.push({
               appId,
               tagId: tag.tagId,
-              body: tag.body ?? null
+              slug: tag.slug,
+              value: tag.value,
+              private: Boolean(tag.private),
+              target: 'collection'
+            });
+          }
+        }
+      }
+
+      const deliveryCounts = new Map();
+      for (const item of vaultlessItems) {
+        const appId = Number(item.appid);
+        if (!memberAppIds.has(appId) || vaultBackedAppIds.has(String(appId))) {
+          continue;
+        }
+
+        const deliverySlug = Tag.deliverySlug(item.type);
+        const deliveryMeta = tagsStore.resolveTag(deliverySlug);
+        if (deliveryMeta?.id != null) {
+          const copyCount = Math.max(1, Number(item.count) || 1);
+          const key = `stock:${appId}:${deliveryMeta.id}`;
+          const current = deliveryCounts.get(key);
+          if (current) {
+            current.value += copyCount;
+          } else {
+            deliveryCounts.set(key, {
+              appId,
+              tagId: deliveryMeta.id,
+              slug: deliverySlug,
+              value: copyCount,
+              private: Boolean(deliveryMeta.defaultPrivate),
+              target: 'stock'
             });
           }
         }
 
-        await saveImportTags(collection.id, tagRows);
+        for (const tag of item.tags ?? []) {
+          if (tag.tagId == null) {
+            continue;
+          }
+
+          const meta = tagsStore.resolveTag(tag.slug);
+          if (!meta || meta.scope !== 'stock' || !meta.types?.includes('tradelist') || Tag.COUNT_SLUGS.includes(tag.slug)) {
+            continue;
+          }
+
+          const key = `stock:${appId}:${tag.tagId}`;
+          if (seenKeys.has(key)) {
+            continue;
+          }
+
+          seenKeys.add(key);
+          importTagRows.push({
+            appId,
+            tagId: tag.tagId,
+            slug: tag.slug,
+            value: tag.value,
+            private: Boolean(tag.private),
+            target: 'stock'
+          });
+        }
       }
 
-      // Added after the tradelist updates so the vault change can sync Count tags.
-      await VaultEntry.addValues(supabase, user.id, vaultEntries);
+      for (const [key, delivery] of deliveryCounts) {
+        if (!seenKeys.has(key)) {
+          seenKeys.add(key);
+          importTagRows.push(delivery);
+        }
+      }
+
+      if (collection && importTagRows.length > 0) {
+        await saveImportTags(collection.id, importTagRows, { ownerId: user.id });
+      }
 
       isLoading.value = false;
       await navigateTo('/vault');
@@ -460,7 +599,7 @@
     } catch (error) {
       console.error(error);
       isLoading.value = false;
-      snackbarStore.set('error', 'Could not save your vault entries. Please try again.');
+      snackbarStore.set('error', await getErrorMessage(error, 'Could not save your vault entries. Please try again.'));
     }
   };
 
@@ -795,10 +934,14 @@
                     src="/applogo.svg"
                   />
                   <app-tag-chips
-                    v-if="itemTags(item.raw).length"
                     class="import-app-header__tags"
                     closable
-                    :tags="itemTags(item.raw)"
+                    hover-add
+                    link
+                    :show-add="step !== 4"
+                    :tags="item.raw.tags"
+                    @add="openTagDialog(item.raw)"
+                    @tag-click="tag => openTagDialog(item.raw, tag)"
                     @tag-remove="tag => removeItemTag(item.raw, tag)"
                   />
                 </div>
@@ -971,6 +1114,14 @@
         </template>
       </v-data-iterator>
     </div>
+
+    <dialog-tag
+      ref="tagDialog"
+      defer
+      mode="import"
+      :tag="tagDialogTag"
+      @submit="onTagSubmit"
+    />
   </s-page-content>
 </template>
 
@@ -997,6 +1148,11 @@
         z-index: 2;
         gap: 4px;
         pointer-events: none;
+      }
+
+      &:hover :deep(.app-tag-chips__add),
+      &:focus-within :deep(.app-tag-chips__add) {
+        opacity: 1;
       }
     }
 

@@ -55,6 +55,17 @@ const { data: counts, refresh } = useSupabaseData('vault-counts');
 - Use `map-item` for async per-row transforms (e.g. decrypting vault values) and `Entity.labels`/`Entity.fields` instead of hard-coded strings.
 - `filters-in-url`, `sort-in-url`, `filters-in-header` and `quick-filters` (`{ fields: [{ field, operation, value }] }`) sync table state to the query string; without `filters-in-url` dialog and quick filters stay local to the table instance. `useTablesStore` persists sort and page size.
 - PostgREST constraints: a column used in an embedded filter must be included in the `!inner` projection, and top-level `order` cannot target an embedded relation's column — sort on parent columns.
+- `TableApps` needs `collection-owner-id` and `collection-type="tradelist"` whenever it runs inside a collection context: those props enable virtual `added_at`/`quantity` columns, optional sortable tag columns (`expiry`, `priority`, `playtime`), `stock_tags` embedding, tag filters, quick filters, and the shared `get_collection_filtered_apps` tag sorting RPC. `quantity` is hidden outside tradelists; tag columns only show when their definition is valid for the collection type.
+
+## Tags and regions
+
+- Canonical tag definitions live in `supabase/functions/_entities/Tag.js` (`Tag extends Entity`, accessed via `useORM()`) and are persisted in `public.tags`; read them from `useTagsStore()` (`resolveTag`, `getBySlug`, `getById`) or `Tag.getBySlug`, never duplicate tag slugs/titles. Use `Tag.resolveValue` / `Tag.fromTypedRow` (accepting camelCase or snake_case) and `Tag.toTypedColumns` instead of hand-mapping the four typed columns; every tag has a `private` flag.
+- Collection views and editors resolve effective tradelist hierarchy context through `useCollectionContext()` so client tag/stock scope matches `get_collection_filtered_apps`.
+- Use `DialogTag` (`mode` `collection`/`vault`/`import`, plus `defer` staging) for all tag editing and `AppTagChips` (`hover-add` when revealed on parent hover) for display. `TableApps` tag editing inside `CollectionEdit` stages edits via `tag-submit`; `defer` payloads carry `appIds`, `tagId`, `slug`, `scope`, `value`, `private`, `target`, and `previous`. Tag edits require an explicit Add/Save (including boolean tags); the privacy switch is always shown as “Hidden from other users”.
+- Quick filters and vault entry tag filters share `SChipFilters`/`SQuickFilters` slide-chip UI; keep tag filter operators aligned with field filters (booleans use `equals` Yes/No).
+- Vault-derived stock tags are read-only except count/delivery privacy; vault tags edit via `VaultEntry` group methods (`vaultGroupId`). Vaultless/manual stock tags edit via `Collection.saveAppTags` / `Collection.stockTags` (`source: 'manual'`). Never write `stock_tags` containing vault-backed apps from manual UI code.
+- Import tags come from `useImportTags()` (`barterTagsToTags`, `getTitleTags`, `getItemTags`, `saveImportTags`); vault import splits tags between `VaultEntry.addValues` (vault types) and collection/stock rows.
+- Region lock tokens and compatibility warnings live in `supabase/functions/_helpers/region.js` and are accessed in the client via `useRegions()` (`evaluateCopyRegion`, `getRegionLabel`, `getRegionWarning`, `getRegionTokenOptions`) across `InputRegionLock`, trade edit/view, vault selector, and filters.
 
 ## Pages and components
 

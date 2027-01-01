@@ -1,6 +1,7 @@
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import { App } from './App.js';
 import { Entity } from './BaseEntity.js';
+import { Tag } from './Tag.js';
 
 export class VaultEntry extends Entity {
   static get table() {
@@ -28,6 +29,34 @@ export class VaultEntry extends Entity {
         vaultEntryId: 'vault_entry_id',
         receiverId: 'receiver_id',
         value: 'value',
+        createdAt: 'created_at'
+      })
+    });
+  }
+
+  static get groups() {
+    return Object.freeze({
+      table: 'vault_groups',
+      fields: Object.freeze({
+        id: 'id',
+        userId: 'user_id',
+        createdAt: 'created_at'
+      })
+    });
+  }
+
+  static get tags() {
+    return Object.freeze({
+      table: 'vault_tags',
+      fields: Object.freeze({
+        vaultGroupId: 'vault_group_id',
+        tagId: 'tag_id',
+        valueNumber: 'value_number',
+        valueDate: 'value_date',
+        valueText: 'value_text',
+        valueTexts: 'value_texts',
+        private: 'private',
+        updatedAt: 'updated_at',
         createdAt: 'created_at'
       })
     });
@@ -122,6 +151,7 @@ export class VaultEntry extends Entity {
     return {
       ...super.labels,
       value: 'Value',
+      tags: 'Tags',
       from: 'Received From',
       to: 'Sent To',
       key: 'Steam Key',
@@ -129,6 +159,29 @@ export class VaultEntry extends Entity {
       link: 'Bundle Link',
       curator: 'Curator Connect'
     };
+  }
+
+  /**
+   * Fetch all vault entries for export (including `group_id` for tag lookup).
+   *
+   * @param {import('@supabase/supabase-js').SupabaseClient} supabase - The Supabase client.
+   * @param {string} userId - The owner user ID.
+   * @returns {Promise<Object[]>} Raw export rows from `get_vault_entries`.
+   */
+  static async getExportEntries(supabase, userId) {
+    if (!supabase || !userId) {
+      throw new Error('Missing required parameters');
+    }
+
+    const { data, error } = await supabase.rpc('get_vault_entries', {
+      p_user_id: userId
+    });
+
+    if (error) {
+      throw error;
+    }
+
+    return data || [];
   }
 
   async addValue(receiverId, value) {
@@ -153,12 +206,12 @@ export class VaultEntry extends Entity {
     return true;
   }
 
-  static getValues(supabase, userId, unsent = true, appids = [], receiverId = null) {
+  static async getValues(supabase, userId, unsent = true, appids = [], receiverId = null) {
     if (!supabase) {
       throw new Error('Missing required parameters');
     }
 
-    return Promise.all(appids.map(async (appid) => {
+    const entries = (await Promise.all(appids.map(async (appid) => {
       let query = supabase
         .from(VaultEntry.table)
         .select(`*,
@@ -187,11 +240,158 @@ export class VaultEntry extends Entity {
       return data.map((entry) => {
         const values = entry.values.map(value => value.value);
         return {
-          ...this.fromDB(entry),
+          ...VaultEntry.fromDB(entry),
           [VaultEntry.values.fields.value]: values[0]
         };
       });
-    })).then(results => results.flat());
+    }))).flat();
+
+    const groupIds = [...new Set(entries.map(entry => entry.groupId).filter(Boolean))];
+    if (groupIds.length === 0) {
+      return entries.map(entry => ({
+        ...entry,
+        tags: []
+      }));
+    }
+
+    const groupTags = await VaultEntry.getGroupTags(supabase, groupIds);
+    const tagsByGroup = {};
+    for (const tag of groupTags) {
+      (tagsByGroup[tag.vaultGroupId] ||= []).push(tag);
+    }
+
+    return entries.map(entry => ({
+      ...entry,
+      tags: tagsByGroup[entry.groupId] || []
+    }));
+  }
+
+  /**
+   * Get the tags of the given vault groups.
+   * @param {import('@supabase/supabase-js').SupabaseClient} supabase - The Supabase client.
+   * @param {Array<string>} groupIds - The vault group IDs.
+   * @returns {Promise<Object[]>} The vault tag rows.
+   */
+  static async getGroupTags(supabase, groupIds) {
+    if (!supabase) {
+      throw new Error('Missing required parameters');
+    }
+
+    if (!Array.isArray(groupIds)) {
+      throw new Error('Invalid group IDs');
+    }
+
+    const ids = [...new Set(groupIds)].filter(Boolean);
+    if (ids.length === 0) {
+      return [];
+    }
+
+    const { fields, table } = VaultEntry.tags;
+    const batchSize = 200;
+    const rows = [];
+
+    for (let i = 0; i < ids.length; i += batchSize) {
+      const batchIds = ids.slice(i, i + batchSize);
+      const { data, error } = await supabase
+        .from(table)
+        .select('*')
+        .in(fields.vaultGroupId, batchIds);
+
+      if (error) {
+        throw error;
+      }
+
+      rows.push(...data);
+    }
+
+    return rows.map(record => VaultEntry.fromDB(record, fields));
+  }
+
+  /**
+   * Create or update vault group tags.
+   * @param {import('@supabase/supabase-js').SupabaseClient} supabase - The Supabase client.
+   * @param {Object|Object[]} data - The vault tag rows.
+   * @param {Object} [options] - Options.
+   * @param {boolean} [options.overwrite=true] - Whether existing tags are replaced.
+   * @returns {Promise<Object[]>} The upserted vault tag rows.
+   */
+  static async upsertGroupTags(supabase, data, { overwrite = true } = {}) {
+    if (!supabase || !data) {
+      throw new Error('Missing required parameters');
+    }
+
+    const { fields, table } = VaultEntry.tags;
+    const onConflict = [fields.vaultGroupId, fields.tagId].join(',');
+    const records = (Array.isArray(data) ? data : [data]).map(record => VaultEntry.toDB(record, fields));
+    const batchSize = 500;
+    const upsertedRows = [];
+
+    for (let i = 0; i < records.length; i += batchSize) {
+      const batchRecords = records.slice(i, i + batchSize);
+      const { data: upserted, error } = await supabase
+        .from(table)
+        .upsert(batchRecords, { onConflict, ignoreDuplicates: !overwrite })
+        .select();
+
+      if (error) {
+        throw error;
+      }
+
+      upsertedRows.push(...upserted);
+    }
+
+    return upsertedRows.map(record => VaultEntry.fromDB(record, fields));
+  }
+
+  /**
+   * Update a vault group tag.
+   * @param {import('@supabase/supabase-js').SupabaseClient} supabase - The Supabase client.
+   * @param {Object} key - The vault tag identity (`vaultGroupId`, `tagId`).
+   * @param {Object} patch - The camelCase fields to update.
+   * @returns {Promise<Object[]>} The updated vault tag rows.
+   */
+  static async updateGroupTag(supabase, { vaultGroupId, tagId }, patch) {
+    if (!supabase || !vaultGroupId || !tagId || !patch) {
+      throw new Error('Missing required parameters');
+    }
+
+    const { fields, table } = VaultEntry.tags;
+    const { data: updated, error } = await supabase
+      .from(table)
+      .update(VaultEntry.toDB(patch, fields))
+      .match(VaultEntry.toDB({ vaultGroupId, tagId }, fields))
+      .select();
+
+    if (error) {
+      throw error;
+    }
+
+    return updated.map(record => VaultEntry.fromDB(record, fields));
+  }
+
+  /**
+   * Delete a vault group tag.
+   * @param {import('@supabase/supabase-js').SupabaseClient} supabase - The Supabase client.
+   * @param {Object} key - The vault tag identity (`vaultGroupId`, `tagId`).
+   * @returns {Promise<Object[]>} The deleted vault tag rows.
+   */
+  static async deleteGroupTag(supabase, { vaultGroupId, tagId }) {
+    if (!supabase || !vaultGroupId || !tagId) {
+      throw new Error('Missing required parameters');
+    }
+
+    const { fields, table } = VaultEntry.tags;
+    const { data: deleted, error } = await supabase
+      .from(table)
+      .delete()
+      .match(VaultEntry.toDB({ vaultGroupId, tagId }, fields))
+      .select();
+
+    if (error) {
+      throw error;
+    }
+
+    return deleted.map(record => VaultEntry.fromDB(record, fields));
   }
 
   /**
@@ -282,8 +482,11 @@ export class VaultEntry extends Entity {
       return [];
     }
 
+    const groups = [];
+    const groupIds = new Set();
     const entries = [];
     const values = [];
+    const tags = [];
     const created = [];
     for (const item of items) {
       if (!Object.values(this.enums.type).includes(item.type)) {
@@ -291,10 +494,19 @@ export class VaultEntry extends Entity {
       }
 
       const appids = [...new Set([item.appid, ...(item.appids || [])].map(appid => parseInt(appid)))];
+      const itemTags = Array.isArray(item.tags) ? item.tags : [];
       // Every vault item (key/gift/link) has a vault entry per activated app and every vault
       // entry has 1 or more values (1 encrypted value per designated user)
       for (const value of item.values) {
         const groupId = this.generateID();
+        if (!groupIds.has(groupId)) {
+          groupIds.add(groupId);
+          groups.push({
+            [VaultEntry.groups.fields.id]: groupId,
+            [VaultEntry.groups.fields.userId]: userId
+          });
+        }
+
         for (const appid of appids) {
           const entryId = this.generateID();
           entries.push({
@@ -313,36 +525,65 @@ export class VaultEntry extends Entity {
 
           created.push({ id: entryId, appId: appid, groupId });
         }
+
+        const uniqueTags = new Map();
+        for (const tag of itemTags) {
+          if (!tag) {
+            continue;
+          }
+
+          const tagId = tag.tagId ?? tag.tag_id;
+          if (tagId == null) {
+            continue;
+          }
+
+          uniqueTags.set(tagId, tag);
+        }
+
+        for (const [tagId, tag] of uniqueTags) {
+          const definition = tag.slug ? Tag.getBySlug(tag.slug) : null;
+          const typed = tag.slug ? Tag.toTypedColumns(tag.slug, tag.value) : tag;
+
+          tags.push({
+            value_number: null,
+            value_date: null,
+            value_text: null,
+            value_texts: null,
+            ...VaultEntry.toDB({
+              vaultGroupId: groupId,
+              tagId,
+              ...typed,
+              private: tag.private ?? definition?.defaultPrivate ?? false
+            }, VaultEntry.tags.fields)
+          });
+        }
       }
     }
 
-    const { error: entriesError } = await supabase.rpc('bulk_insert', {
-      p_table: VaultEntry.table,
-      p_records: entries
-    });
-
-    if (entriesError) {
-      if (entriesError instanceof FunctionsHttpError) {
-        const message = await entriesError.context.json();
-        throw new Error(message.error);
+    const bulkInsert = async (pTable, records) => {
+      if (records.length === 0) {
+        return;
       }
 
-      throw entriesError;
-    }
+      const { error } = await supabase.rpc('bulk_insert', {
+        p_table: pTable,
+        p_records: records
+      });
 
-    const { error: valuesError } = await supabase.rpc('bulk_insert', {
-      p_table: VaultEntry.values.table,
-      p_records: values
-    });
+      if (error) {
+        if (error instanceof FunctionsHttpError) {
+          const message = await error.context.json();
+          throw new Error(message.error);
+        }
 
-    if (valuesError) {
-      if (valuesError instanceof FunctionsHttpError) {
-        const message = await valuesError.context.json();
-        throw new Error(message.error);
+        throw error;
       }
+    };
 
-      throw valuesError;
-    }
+    await bulkInsert(VaultEntry.groups.table, groups);
+    await bulkInsert(VaultEntry.table, entries);
+    await bulkInsert(VaultEntry.values.table, values);
+    await bulkInsert(VaultEntry.tags.table, tags);
 
     return created;
   }

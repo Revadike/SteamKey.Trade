@@ -21,6 +21,7 @@
     filters,
     fieldFilters,
     collectionFilters,
+    tagContext,
     config,
     presetName,
     activeFormat,
@@ -457,13 +458,14 @@
 
           <div class="export-content">
             <div
-              v-if="fieldFilters.length || Array.isArray(collectionFilters)"
+              v-if="fieldFilters.length || Array.isArray(collectionFilters) || tagContext"
               class="export-filters"
             >
               <table-filter-editor
                 v-model="filters"
                 :collection-filters="collectionFilters"
                 :field-filters="fieldFilters"
+                :tag-context="tagContext"
               />
             </div>
 

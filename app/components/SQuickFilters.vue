@@ -60,18 +60,21 @@
   });
 
   // Handle navigation when a filter is clicked
-  const handleFilterClick = (filterValue) => {
-    const isActive = activeFilter.value === filterValue;
-
+  const handleFilterUpdate = (filterValue) => {
     if (!props.filtersInUrl) {
+      if (filterValue == null) {
+        emit('update:modelValue', null);
+        return;
+      }
+
       const filter = encodedFilters.value.find(({ value }) => value === filterValue);
-      emit('update:modelValue', isActive ? null : filter?.title || null);
+      emit('update:modelValue', filter?.title || null);
       return;
     }
 
     const currentQuery = { ...route.query };
 
-    if (isActive) {
+    if (filterValue == null) {
       // If clicking the active filter, remove the filter
       delete currentQuery.filters;
     } else {
@@ -84,33 +87,10 @@
 </script>
 
 <template>
-  <v-chip-group
+  <s-chip-filters
+    :chip-size="chipSize"
+    :filters="encodedFilters"
     :model-value="activeFilter"
-    show-arrows
-  >
-    <v-chip
-      v-for="filter in encodedFilters"
-      :key="filter.title"
-      filter
-      prepend-icon="mdi-filter"
-      :size="chipSize"
-      :text="filter.title"
-      :value="filter.value"
-      variant="tonal"
-      @click="handleFilterClick(filter.value)"
-    />
-  </v-chip-group>
+    @update:model-value="handleFilterUpdate"
+  />
 </template>
-
-<style lang="scss" scoped>
-  :deep(.v-slide-group__content) {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-  }
-
-  :deep(.v-slide-group__prev--disabled),
-  :deep(.v-slide-group__next--disabled) {
-    display: none;
-  }
-</style>
